@@ -151,6 +151,9 @@ export interface HistoryPoint {
   total_listed_th: number | null;
   available_th: number | null;
   regime_signal: RegimeSignal | null;
+  newly_rented_th?: number | null;
+  implied_vol_usd_24h?: number | null;
+  turnover_rate_pct?: number | null;
 }
 
 export interface HistoryPayload {

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import {
   Area,
+  Bar,
   CartesianGrid,
   ComposedChart,
   Line,
@@ -11,7 +12,18 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { formatBtc, formatPct, formatSats, formatSignedPct, formatUtcShort, formatUtcTimestamp } from "@/lib/format";
+import { KpiInfoTooltip } from "@/components/KpiInfoTooltip";
+import {
+  formatBtc,
+  formatHashrateTh,
+  formatPct,
+  formatSats,
+  formatSignedPct,
+  formatUsd,
+  formatUtcShort,
+  formatUtcTime,
+  formatUtcTimestamp,
+} from "@/lib/format";
 import type { HistoryPayload, HistoryRange } from "@/lib/types";
 
 interface HashrateTrendChartProps {
@@ -20,6 +32,7 @@ interface HashrateTrendChartProps {
 }
 
 const CHART_RANGES: Array<{ id: HistoryRange; label: string }> = [
+  { id: "1d", label: "1D" },
   { id: "7d", label: "7D" },
   { id: "30d", label: "30D" },
   { id: "90d", label: "90D" },
@@ -40,7 +53,8 @@ export function HashrateTrendChart({ initialHistory, isPreview }: HashrateTrendC
     setError(null);
 
     if (isPreview) {
-      const days = nextRange === "7d" ? 7 : nextRange === "30d" ? 30 : 90;
+      const days =
+        nextRange === "1d" ? 2 : nextRange === "7d" ? 7 : nextRange === "30d" ? 30 : 90;
       const sliced =
         nextRange === "all"
           ? initialHistory.points
@@ -67,13 +81,37 @@ export function HashrateTrendChart({ initialHistory, isPreview }: HashrateTrendC
     }
   }
 
+  const firstTs =
+    history.points.length > 0 ? new Date(history.points[0].snapshot_ts).getTime() : 0;
+  const lastTs =
+    history.points.length > 0
+      ? new Date(history.points[history.points.length - 1].snapshot_ts).getTime()
+      : 0;
+  const visibleSpanHours =
+    history.points.length > 1 && Number.isFinite(firstTs) && Number.isFinite(lastTs)
+      ? (lastTs - firstTs) / 3_600_000
+      : 0;
+  const useIntradayTicks = range === "1d" || visibleSpanHours <= 48;
+
   const chartData = history.points.map((pt) => ({
     ts: pt.snapshot_ts,
-    label: formatUtcShort(pt.snapshot_ts),
+    label: useIntradayTicks ? formatUtcTime(pt.snapshot_ts) : formatUtcShort(pt.snapshot_ts),
     p50: unit === "sats" ? pt.rent_p50_median : pt.rent_btc_th_day_p50,
     yieldVal: unit === "sats" ? pt.network_yield_native : pt.network_yield_btc_th_day,
     utilization: pt.utilization_pct,
+    newlyRentedTh: pt.newly_rented_th ?? null,
   }));
+
+  const maxFlowTh = chartData.reduce(
+    (acc, d) => (d.newlyRentedTh !== null && d.newlyRentedTh > acc ? d.newlyRentedTh : acc),
+    0
+  );
+  const hasFlowBars = maxFlowTh > 0;
+
+  const latestPoint = history.points.length > 0 ? history.points[history.points.length - 1] : null;
+  const latestTurnover = latestPoint?.turnover_rate_pct ?? null;
+  const latestNewFlow = latestPoint?.newly_rented_th ?? null;
+  const latestVol24h = latestPoint?.implied_vol_usd_24h ?? null;
 
   return (
     <section aria-label="P50 vs Intrinsic Network Yield Trend" className="panel p-5 sm:p-6">
@@ -173,6 +211,7 @@ export function HashrateTrendChart({ initialHistory, isPreview }: HashrateTrendC
                 minTickGap={28}
               />
               <YAxis
+                yAxisId="price"
                 tick={{ fill: "#6B7280", fontSize: 11, fontFamily: "var(--font-ibm-plex-mono), monospace" }}
                 axisLine={false}
                 tickLine={false}
@@ -182,6 +221,14 @@ export function HashrateTrendChart({ initialHistory, isPreview }: HashrateTrendC
                   unit === "sats" ? v.toLocaleString("en-US") : v.toFixed(6)
                 }
               />
+              {hasFlowBars && (
+                <YAxis
+                  yAxisId="flow"
+                  orientation="right"
+                  hide
+                  domain={[0, Math.ceil(maxFlowTh * 3.5)]}
+                />
+              )}
               <Tooltip
                 contentStyle={{
                   backgroundColor: "#FFFFFF",
@@ -203,12 +250,30 @@ export function HashrateTrendChart({ initialHistory, isPreview }: HashrateTrendC
                 }}
                 formatter={(value, name) => {
                   const numeric = typeof value === "number" ? value : Number(value);
+                  if (name === "newlyRentedTh") {
+                    return [formatHashrateTh(numeric), "New Rental Flow"];
+                  }
                   const formatted =
                     unit === "sats" ? formatSats(numeric, 0) : formatBtc(numeric, 8);
                   return [formatted, name === "p50" ? "P50 Clearing Rate" : "Intrinsic Network Yield"];
                 }}
               />
+              {hasFlowBars && (
+                <Bar
+                  yAxisId="flow"
+                  dataKey="newlyRentedTh"
+                  name="newlyRentedTh"
+                  fill="#FF5700"
+                  fillOpacity={0.18}
+                  stroke="#E2DFD7"
+                  strokeWidth={0.5}
+                  radius={[2, 2, 0, 0]}
+                  maxBarSize={14}
+                  isAnimationActive={false}
+                />
+              )}
               <Area
+                yAxisId="price"
                 type="monotone"
                 dataKey="p50"
                 name="p50"
@@ -218,6 +283,7 @@ export function HashrateTrendChart({ initialHistory, isPreview }: HashrateTrendC
                 isAnimationActive={false}
               />
               <Line
+                yAxisId="price"
                 type="monotone"
                 dataKey="yieldVal"
                 name="yieldVal"
@@ -234,7 +300,7 @@ export function HashrateTrendChart({ initialHistory, isPreview }: HashrateTrendC
       </div>
 
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-hairline pt-3 text-[11px] text-muted">
-        <div className="flex items-center gap-5">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
           <span className="inline-flex items-center gap-2">
             <span className="h-0.5 w-4 bg-baton" aria-hidden="true" />
             <span className="font-medium text-ink">Arc Hash Index P50</span>
@@ -243,10 +309,53 @@ export function HashrateTrendChart({ initialHistory, isPreview }: HashrateTrendC
             <span className="h-0 w-4 border-t-2 border-dashed border-charcoal" aria-hidden="true" />
             <span className="font-medium text-ink">Intrinsic Network Yield</span>
           </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span
+              className="h-2.5 w-2.5 rounded-[2px] border border-hairline bg-baton/20"
+              aria-hidden="true"
+            />
+            <span className="font-medium text-ink">New Flow (TH/s)</span>
+            <KpiInfoTooltip
+              label="New Rental Flow"
+              definition="Flow bars show newly rented TH/s per snapshot interval (t vs t−1 diff), helping distinguish quiet markets from active clearing."
+              formula="New Flow = Newly Rented TH/s (snapshot t vs t−1)"
+              desktopAlign="left"
+            />
+          </span>
         </div>
-        <span className="font-mono tabular-nums">
-          {loading ? "Refreshing..." : `${history.points.length} delayed observations`}
-        </span>
+
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono tabular-nums">
+          <span>
+            Turnover:{" "}
+            <span className="font-medium text-ink">
+              {latestTurnover !== null ? formatPct(latestTurnover, 1) : "—"}
+            </span>
+          </span>
+          <span className="text-hairline-strong" aria-hidden="true">
+            ·
+          </span>
+          <span>
+            New Flow:{" "}
+            <span className="font-medium text-ink">
+              {latestNewFlow !== null ? formatHashrateTh(latestNewFlow) : "—"}
+            </span>
+          </span>
+          <span className="text-hairline-strong" aria-hidden="true">
+            ·
+          </span>
+          <span>
+            Est. 24h Vol:{" "}
+            <span className="font-medium text-ink">
+              {latestVol24h !== null ? formatUsd(latestVol24h, 0) : "—"}
+            </span>
+          </span>
+          <span className="text-hairline-strong" aria-hidden="true">
+            ·
+          </span>
+          <span>
+            {loading ? "Refreshing..." : `${history.points.length} delayed observations`}
+          </span>
+        </div>
       </div>
 
       {history.monthly_teasers.length > 0 && (

@@ -272,8 +272,16 @@ describe("Public API v1 routes", () => {
     expect(emptyRes.status).toBe(404);
   });
 
-  it("GET /api/v1/index/history enforces valid range, xbt_blake2b, and is_public_teaser = true", async () => {
-    for (const range of ["7d", "30d", "90d", "quarterly", "all"] as const) {
+  it("GET /api/v1/index/history enforces valid range (incl. 1d), xbt_blake2b, is_public_teaser = true, and merges v2.0 flow fields", async () => {
+    mockState.tableData.survey_snapshots = [
+      {
+        snapshot_ts: sampleDelayedRow.snapshot_ts,
+        newly_rented_th: 245.5,
+        implied_vol_usd_24h: 21400,
+        turnover_rate_pct: 3.4,
+      },
+    ];
+    for (const range of ["1d", "7d", "30d", "90d", "quarterly", "all"] as const) {
       mockState.recordedCalls = [];
       const req = new NextRequest(`http://localhost:3000/api/v1/index/history?range=${range}`);
       const res = await getHistory(req);
@@ -281,6 +289,9 @@ describe("Public API v1 routes", () => {
       const json = await res.json();
       expect(json.range).toBe(range);
       expect(json.points).toHaveLength(1);
+      expect(json.points[0].newly_rented_th).toBe(245.5);
+      expect(json.points[0].implied_vol_usd_24h).toBe(21400);
+      expect(json.points[0].turnover_rate_pct).toBe(3.4);
       expect(json.monthly_teasers).toHaveLength(1);
 
       const rollupCall = mockState.recordedCalls.find((c) => c.table === "monthly_rollups");

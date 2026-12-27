@@ -121,6 +121,7 @@ function getRangeCutoffIso(range: HistoryRange): string | null {
     return null;
   }
   const daysMap: Record<Exclude<HistoryRange, "all">, number> = {
+    "1d": 1,
     "7d": 7,
     "30d": 30,
     "90d": 90,
@@ -286,7 +287,23 @@ export async function fetchIndexHistory(
     rollupQuery = rollupQuery.eq("period_type", "quarterly");
   }
 
-  const [snapRes, rollupRes] = await Promise.all([snapQuery, rollupQuery]);
+  // Best-effort non-fatal fetch of v2.0 flow fields from delayed survey_snapshots
+  let flowQuery = client
+    .from("survey_snapshots")
+    .select("snapshot_ts,newly_rented_th,implied_vol_usd_24h,turnover_rate_pct")
+    .eq("chain_id", CHAIN_ID)
+    .order("snapshot_ts", { ascending: true })
+    .limit(2000);
+
+  if (cutoffIso) {
+    flowQuery = flowQuery.gte("snapshot_ts", cutoffIso);
+  }
+
+  const [snapRes, rollupRes, flowRes] = await Promise.all([
+    snapQuery,
+    rollupQuery,
+    Promise.resolve(flowQuery).catch(() => ({ data: null, error: { message: "unavailable" } })),
+  ]);
 
   if (snapRes.error) {
     throw new Error(`Failed to fetch history snapshots: ${snapRes.error.message}`);
@@ -295,12 +312,41 @@ export async function fetchIndexHistory(
     throw new Error(`Failed to fetch teaser monthly rollups: ${rollupRes.error.message}`);
   }
 
-  const rows = (snapRes.data ?? []) as unknown as PublicIndexDelayedRow[];
+  const flowByTs = new Map<
+    string,
+    {
+      newly_rented_th: number | null;
+      implied_vol_usd_24h: number | null;
+      turnover_rate_pct: number | null;
+    }
+  >();
+  if (!flowRes.error && Array.isArray(flowRes.data)) {
+    for (const row of flowRes.data as unknown as Array<Record<string, unknown>>) {
+      const rawTs = row.snapshot_ts;
+      if (typeof rawTs !== "string") continue;
+      const iso = new Date(rawTs).toISOString();
+      flowByTs.set(iso, {
+        newly_rented_th: num(row.newly_rented_th),
+        implied_vol_usd_24h: num(row.implied_vol_usd_24h),
+        turnover_rate_pct: num(row.turnover_rate_pct),
+      });
+    }
+  }
+
+  const rows = (snapRes.data ?? []) as unknown as Array<
+    PublicIndexDelayedRow & {
+      newly_rented_th?: number | null;
+      implied_vol_usd_24h?: number | null;
+      turnover_rate_pct?: number | null;
+    }
+  >;
   const points: HistoryPoint[] = rows.map((row) => {
     const p50 = num(row.rent_p50_median) ?? 0;
     const yieldNative = num(row.network_yield_native);
+    const isoTs = new Date(row.snapshot_ts).toISOString();
+    const flow = flowByTs.get(isoTs);
     return {
-      snapshot_ts: new Date(row.snapshot_ts).toISOString(),
+      snapshot_ts: isoTs,
       rent_p50_median: p50,
       rent_btc_th_day_p50: p50 / SATS_PER_BTC,
       network_yield_native: yieldNative,
@@ -314,6 +360,9 @@ export async function fetchIndexHistory(
       total_listed_th: num(row.total_listed_th),
       available_th: num(row.available_th),
       regime_signal: row.regime_signal ?? null,
+      newly_rented_th: flow?.newly_rented_th ?? num(row.newly_rented_th),
+      implied_vol_usd_24h: flow?.implied_vol_usd_24h ?? num(row.implied_vol_usd_24h),
+      turnover_rate_pct: flow?.turnover_rate_pct ?? num(row.turnover_rate_pct),
     };
   });
 
@@ -349,10 +398,10 @@ export async function fetchDashboardData(): Promise<IndexDashboardData> {
   }
 
   try {
-    const [latest, ticker, history] = await Promise.all([
+    const [latest, ticker, initialHistory] = await Promise.all([
       fetchLatestDelayedIndex(),
       fetchLatestDailyTicker(),
-      fetchIndexHistory("30d"),
+      fetchIndexHistory("1d"),
     ]);
 
     if (!latest) {
@@ -360,6 +409,9 @@ export async function fetchDashboardData(): Promise<IndexDashboardData> {
         "Preview mode: connected to Supabase, awaiting the first delayed xbt_blake2b snapshot (30-min publication delay)."
       );
     }
+
+    const history =
+      initialHistory.points.length > 0 ? initialHistory : await fetchIndexHistory("30d");
 
     const fallback = buildPreviewDashboardData("");
     return {

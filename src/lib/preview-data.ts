@@ -42,6 +42,9 @@ export function buildPreviewDashboardData(reason: string): IndexDashboardData {
       total_listed_th: 37295.88,
       available_th: 21878.57,
       regime_signal: p50 < yieldNative * 0.8 ? "RENT_HASH" : p50 > yieldNative * 1.15 ? "BUY_SPOT" : "NEUTRAL",
+      newly_rented_th: Number((180 + Math.abs(Math.sin((29 - day) / 2.3)) * 420).toFixed(1)),
+      implied_vol_usd_24h: Math.round(18_500 + Math.abs(Math.cos((29 - day) / 3.1)) * 12_000),
+      turnover_rate_pct: Number((2.4 + Math.abs(Math.sin((29 - day) / 2.8)) * 3.1).toFixed(1)),
     });
   }
 

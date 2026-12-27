@@ -15,7 +15,7 @@ export const PLACEHOLDER_XBT_PAYMENT_ADDRESS =
 export const PLACEHOLDER_LIGHTNING_ADDRESS = "pro@arcxbt.net (placeholder)";
 export const DEFAULT_XBT_EXPLORER_API_BASE = "https://mempool.kilombino.com/api";
 
-export const VALID_HISTORY_RANGES = ["7d", "30d", "90d", "quarterly", "all"] as const;
+export const VALID_HISTORY_RANGES = ["1d", "7d", "30d", "90d", "quarterly", "all"] as const;
 
 export const DEFAULT_INDIFFERENCE_BUFFER_PCT = 15;
 export const MIN_EFFICIENCY_PCT = 75;
