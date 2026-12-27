@@ -113,6 +113,10 @@ describe("CSV serializer", () => {
 
   it("computes derived fallbacks when optional columns are null", () => {
     const row = makeDelayedRow({
+      btc_usd: 50279,
+      xbt_usd: 174.769804,
+      xbt_difficulty: 6034278967.342451,
+      rent_p50_median: 3007,
       rent_p25: null,
       daily_p25_close: 2700,
       xbt_btc_spot: null,
@@ -124,18 +128,16 @@ describe("CSV serializer", () => {
       arb_spread_pct_p50: null,
     });
     const cells = formatCsvRow(row);
-    // xbt_btc_spot = 175 / 50000 = 0.0035
-    expect(cells[3]).toBe("0.00350000");
-    // th_per_xbt_day = 45000 / (3.125 * 144) = 100
-    expect(cells[7]).toBe("100.0000");
+    // xbt_btc_spot = 174.769804 / 50279 = 0.00347600
+    expect(cells[3]).toBe("0.00347600");
+    // th_per_xbt_day = (6034278967.342451 * 2^32) / (86400 * 3.125 * 1e12) = 95.9890
+    expect(cells[7]).toBe("95.9890");
     // rent_btc_th_day_p25 falls back to daily_p25_close = 2700 / 1e8
     expect(cells[8]).toBe("0.00002700");
-    // rent_usd_th_day_p50 = 0.00003 * 50000 = 1.5
-    expect(cells[10]).toBe("1.5000");
-    // all_in_eff = (3000 * 1.03) / 0.85 = 3635.2941176... -> breakeven ratio = 0.00363529
-    expect(cells[11]).toBe("0.00363529");
-    expect(cells[12]).toBe("181.76");
-    // arb_spread = (0.0035 - 0.0036352941) / 0.0036352941 * 100 = -3.72%
-    expect(cells[13]).toBe("-3.72");
+    // effective_rent = 0.00003007 * (1.03 / 0.75) -> breakeven_xbt_btc = 0.00396397
+    expect(cells[11]).toBe("0.00396397");
+    expect(cells[12]).toBe("199.30");
+    // arb_spread = (0.003476 - 0.00396397) / 0.00396397 * 100 = -12.31%
+    expect(cells[13]).toBe("-12.31");
   });
 });

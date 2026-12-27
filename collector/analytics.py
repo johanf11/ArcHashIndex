@@ -12,9 +12,13 @@ from collector.config import (
     ChainSiloConfig,
     DEFAULT_DELIVERY_EFFICIENCY,
     DEFAULT_TENANT_ID,
+    DIFFICULTY_1_HASHES,
+    EFFECTIVE_DELIVERY_EFFICIENCY,
+    HASHES_PER_TH,
     MARKETPLACE_FEE_RATE,
     MAX_DELIVERY_EFFICIENCY,
     MIN_DELIVERY_EFFICIENCY,
+    SECONDS_PER_DAY,
 )
 from collector.models import (
     DailyTickerRecord,
@@ -224,20 +228,42 @@ def compute_survey_snapshot(
     if btc_usd is not None and btc_usd > 0:
         rent_usd_th_day_p50 = (rent_p50_median / silo.btc_to_native_multiplier) * btc_usd
 
-    if telemetry is not None and telemetry.net_hash_ths > 0 and telemetry.block_reward > 0:
-        xbt_difficulty = float(telemetry.difficulty)
+    if telemetry is not None and telemetry.block_reward > 0 and (
+        telemetry.difficulty > 0 or telemetry.net_hash_ths > 0
+    ):
+        xbt_difficulty = float(telemetry.difficulty) if telemetry.difficulty > 0 else None
         xbt_block_reward = float(telemetry.block_reward)
-        xbt_net_hash_ths = float(telemetry.net_hash_ths)
+        xbt_net_hash_ths = float(telemetry.net_hash_ths) if telemetry.net_hash_ths > 0 else None
 
         unit_to_th = unit_scale_h(silo.price_hash_unit) / 1e12
-        coins_per_unit_day = (
-            telemetry.block_reward * telemetry.blocks_per_day * unit_to_th
-        ) / telemetry.net_hash_ths
 
-        if coins_per_unit_day > 0:
-            th_per_xbt_day = 1.0 / coins_per_unit_day
-            all_in_btc_per_unit_day = rent_all_in_eff_p50 / silo.btc_to_native_multiplier
-            breakeven_xbt_btc_p50 = all_in_btc_per_unit_day / coins_per_unit_day
+        # Difficulty-derived TH/s required to mine 1.00 XBT/day:
+        #   th_per_xbt_day = (difficulty * 2^32) / (86,400 * block_reward * 10^12)
+        # Reconciles 100% with both Simple and Advanced Google Sheets calculators (~95.99 TH/s).
+        if xbt_difficulty is not None and xbt_difficulty > 0:
+            th_per_xbt_day = (xbt_difficulty * DIFFICULTY_1_HASHES) / (
+                SECONDS_PER_DAY * xbt_block_reward * HASHES_PER_TH
+            )
+            coins_per_unit_day = unit_to_th / th_per_xbt_day if th_per_xbt_day > 0 else 0.0
+        elif xbt_net_hash_ths is not None and xbt_net_hash_ths > 0:
+            coins_per_unit_day = (
+                xbt_block_reward * telemetry.blocks_per_day * unit_to_th
+            ) / xbt_net_hash_ths
+            th_per_xbt_day = 1.0 / coins_per_unit_day if coins_per_unit_day > 0 else None
+        else:
+            coins_per_unit_day = 0.0
+
+        # Raw vs. Effective Spread Assumptions:
+        # - `arb_spread_pct_p50` is the **Effective Spread** (all-in w/ 3.00% checkout fee &
+        #   75.00% delivered efficiency, multiplier 1.03 / 0.75), matching the Advanced Calculator.
+        # - The Simple Calculator displays the **Raw Spread** (0% fee, 100% efficiency) on the
+        #   same difficulty-derived `th_per_xbt_day` base.
+        if th_per_xbt_day is not None and th_per_xbt_day > 0:
+            rent_btc_th_day_p50 = rent_p50_median / silo.btc_to_native_multiplier
+            effective_rent_btc_th_day_p50 = rent_btc_th_day_p50 * (
+                (1.0 + MARKETPLACE_FEE_RATE) / EFFECTIVE_DELIVERY_EFFICIENCY
+            )
+            breakeven_xbt_btc_p50 = th_per_xbt_day * effective_rent_btc_th_day_p50
             if btc_usd is not None and btc_usd > 0:
                 breakeven_xbt_usd_p50 = breakeven_xbt_btc_p50 * btc_usd
 

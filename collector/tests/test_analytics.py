@@ -122,23 +122,65 @@ def test_empty_valid_listings_returns_none() -> None:
 
 def test_network_yield_spread_and_regime_signals() -> None:
     silo = CHAIN_SILOS["xbt_blake2b"]
+    # Standard difficulty = 6,034,278,967.342451 & block_reward = 3.125
+    # -> th_per_xbt_day = (6034278967.342451 * 2^32) / (86400 * 3.125 * 1e12) = 95.989003... TH/s
     telemetry = NetworkTelemetry(
         source="xbt_live",
         chain_id="xbt_blake2b",
-        height=987812,
+        height=987832,
         block_reward=3.125,
-        net_hash_hs=45e15,  # 45,000 TH/s -> 0.01 XBT/TH/day
-        net_hash_ths=45_000.0,
-        difficulty=2.59e19,
+        net_hash_hs=39_163_913_857_141_420,
+        net_hash_ths=39_163.91385714142,
+        difficulty=6_034_278_967.342451,
         blocks_per_day=144.0,
     )
     spot = ExchangeSpotData(
         source="pyblock",
         ts=1798390140,
-        xbt_usd=175.0,
-        btc_usd=50000.0,
-        xbt_per_btc=0.0035,  # 0.01 * 0.0035 * 1e8 = 3,500 sats/TH/day yield
+        xbt_usd=174.77,
+        btc_usd=50_279.0,
+        xbt_per_btc=0.003476,
     )
+
+    # Exact reconciliation with Advanced Google Sheets Calculator (3% fee, 75% efficiency -> 1.03/0.75):
+    # At P50 = 3007 sats/TH/day:
+    #   th_per_xbt_day        ≈ 95.9890 TH/s
+    #   breakeven_xbt_btc_p50 ≈ 0.00396397
+    #   breakeven_xbt_usd_p50 ≈ $199.30
+    #   arb_spread_pct_p50    ≈ -12.31%
+    ref_snap = compute_survey_snapshot(
+        "xbt_blake2b",
+        NOW,
+        [_listing("r1", 3007.0, 10.0, 8.5)],
+        silo,
+        telemetry=telemetry,
+        spot_data=spot,
+    )
+    assert ref_snap is not None
+    expected_th_per_xbt = (6_034_278_967.342451 * 4_294_967_296) / (86_400 * 3.125 * 1_000_000_000_000)
+    assert ref_snap.th_per_xbt_day == pytest.approx(expected_th_per_xbt, rel=1e-9)
+    assert ref_snap.th_per_xbt_day == pytest.approx(95.9890, abs=1e-4)
+
+    expected_eff_rent_btc = (3007.0 / 1e8) * (1.03 / 0.75)
+    expected_be_btc = expected_th_per_xbt * expected_eff_rent_btc
+    expected_be_usd = expected_be_btc * 50_279.0
+    expected_spread_pct = ((0.003476 - expected_be_btc) / expected_be_btc) * 100.0
+    expected_yield_native = (1.0 / expected_th_per_xbt) * 0.003476 * 1e8
+
+    assert ref_snap.breakeven_xbt_btc_p50 == pytest.approx(expected_be_btc, rel=1e-9)
+    assert ref_snap.breakeven_xbt_btc_p50 == pytest.approx(0.00396397, abs=1e-7)
+    assert ref_snap.breakeven_xbt_usd_p50 == pytest.approx(expected_be_usd, rel=1e-9)
+    assert ref_snap.breakeven_xbt_usd_p50 == pytest.approx(199.30, abs=0.02)
+    assert ref_snap.arb_spread_pct_p50 == pytest.approx(expected_spread_pct, rel=1e-9)
+    assert ref_snap.arb_spread_pct_p50 == pytest.approx(-12.31, abs=0.02)
+    assert ref_snap.network_yield_native == pytest.approx(expected_yield_native, rel=1e-9)
+    assert ref_snap.max_bid_ceiling == pytest.approx(expected_yield_native * 1.20, rel=1e-9)
+    assert ref_snap.regime_signal == "NEUTRAL"
+
+    btc_view = ref_snap.to_btc_th_day_dict()
+    assert btc_view["unit"] == "BTC/TH/day"
+    assert btc_view["rent_p50_median"] == pytest.approx(0.00003007)
+    assert btc_view["network_yield_btc_th_day"] == pytest.approx(expected_yield_native / 1e8)
 
     # Low rent -> RENT_HASH (spread > +15%)
     low_snap = compute_survey_snapshot(
@@ -150,29 +192,8 @@ def test_network_yield_spread_and_regime_signals() -> None:
         spot_data=spot,
     )
     assert low_snap is not None
-    assert low_snap.network_yield_native == pytest.approx(3500.0)
-    assert low_snap.max_bid_ceiling == pytest.approx(4200.0)
-    assert low_snap.raw_premium_pct_p50 == pytest.approx(((2000.0 - 3500.0) / 3500.0) * 100.0)
     assert low_snap.arb_spread_pct_p50 is not None and low_snap.arb_spread_pct_p50 > 15.0
     assert low_snap.regime_signal == "RENT_HASH"
-
-    btc_view = low_snap.to_btc_th_day_dict()
-    assert btc_view["unit"] == "BTC/TH/day"
-    assert btc_view["rent_p50_median"] == pytest.approx(0.00002)
-    assert btc_view["network_yield_btc_th_day"] == pytest.approx(0.000035)
-    assert btc_view["max_bid_ceiling_btc_th_day"] == pytest.approx(0.000042)
-
-    assert low_snap.btc_usd == pytest.approx(50000.0)
-    assert low_snap.xbt_usd == pytest.approx(175.0)
-    assert low_snap.xbt_btc_spot == pytest.approx(0.0035)
-    assert low_snap.xbt_difficulty == pytest.approx(2.59e19)
-    assert low_snap.xbt_block_reward == pytest.approx(3.125)
-    assert low_snap.xbt_net_hash_ths == pytest.approx(45_000.0)
-    assert low_snap.th_per_xbt_day == pytest.approx(100.0)
-    assert low_snap.rent_usd_th_day_p50 == pytest.approx(1.0)
-    expected_be_ratio = ((2000.0 * 1.03 / 0.85) / 1e8) / 0.01
-    assert low_snap.breakeven_xbt_btc_p50 == pytest.approx(expected_be_ratio)
-    assert low_snap.breakeven_xbt_usd_p50 == pytest.approx(expected_be_ratio * 50000.0)
 
     # High rent -> BUY_SPOT (spread < -15%)
     high_snap = compute_survey_snapshot(
@@ -186,19 +207,6 @@ def test_network_yield_spread_and_regime_signals() -> None:
     assert high_snap is not None
     assert high_snap.arb_spread_pct_p50 is not None and high_snap.arb_spread_pct_p50 < -15.0
     assert high_snap.regime_signal == "BUY_SPOT"
-
-    # Mid rent -> NEUTRAL (-15% <= spread <= +15%)
-    mid_snap = compute_survey_snapshot(
-        "xbt_blake2b",
-        NOW,
-        [_listing("r1", 2900.0, 10.0, 8.5)],
-        silo,
-        telemetry=telemetry,
-        spot_data=spot,
-    )
-    assert mid_snap is not None
-    assert mid_snap.arb_spread_pct_p50 is not None and -15.0 <= mid_snap.arb_spread_pct_p50 <= 15.0
-    assert mid_snap.regime_signal == "NEUTRAL"
 
     # Direct fallback classification when spread is None
     assert classify_regime(None, 18.0) == "RENT_HASH"

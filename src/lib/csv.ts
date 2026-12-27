@@ -1,7 +1,6 @@
 import {
   DEFAULT_BLOCKS_PER_DAY,
   MARKETPLACE_FEE_RATE,
-  REFERENCE_EFFICIENCY,
   SATS_PER_BTC,
 } from "./constants";
 import type { PublicIndexDelayedRow } from "./types";
@@ -103,14 +102,12 @@ export function formatCsvRow(row: PublicIndexDelayedRow): string[] {
   }
 
   let thPerXbtDay = toFiniteNumber(row.th_per_xbt_day);
-  if (
-    thPerXbtDay === null &&
-    xbtNetHashThs !== null &&
-    xbtNetHashThs > 0 &&
-    xbtBlockReward !== null &&
-    xbtBlockReward > 0
-  ) {
-    thPerXbtDay = xbtNetHashThs / (xbtBlockReward * DEFAULT_BLOCKS_PER_DAY);
+  if (thPerXbtDay === null && xbtBlockReward !== null && xbtBlockReward > 0) {
+    if (xbtDifficulty !== null && xbtDifficulty > 0) {
+      thPerXbtDay = (xbtDifficulty * 4_294_967_296) / (86_400 * xbtBlockReward * 1_000_000_000_000);
+    } else if (xbtNetHashThs !== null && xbtNetHashThs > 0) {
+      thPerXbtDay = xbtNetHashThs / (xbtBlockReward * DEFAULT_BLOCKS_PER_DAY);
+    }
   }
 
   let rentUsdThDayP50 = toFiniteNumber(row.rent_usd_th_day_p50);
@@ -118,15 +115,14 @@ export function formatCsvRow(row: PublicIndexDelayedRow): string[] {
     rentUsdThDayP50 = rentBtcThDayP50 * btcUsd;
   }
 
-  const allInEffP50Sats =
-    toFiniteNumber(row.rent_all_in_eff_p50) ??
-    (p50Sats !== null
-      ? (p50Sats * (1 + MARKETPLACE_FEE_RATE)) / REFERENCE_EFFICIENCY
-      : null);
+  // Effective Spread assumption: 3.00% fee & 75.00% delivered efficiency (1.03 / 0.75),
+  // matching the Advanced Calculator (Simple Calculator shows Raw Spread: 0% fee, 100% eff).
+  const effectiveRentBtcThDayP50 =
+    rentBtcThDayP50 !== null ? rentBtcThDayP50 * ((1 + MARKETPLACE_FEE_RATE) / 0.75) : null;
 
   let breakevenXbtBtcP50 = toFiniteNumber(row.breakeven_xbt_btc_p50);
-  if (breakevenXbtBtcP50 === null && allInEffP50Sats !== null && thPerXbtDay !== null) {
-    breakevenXbtBtcP50 = (allInEffP50Sats / SATS_PER_BTC) * thPerXbtDay;
+  if (breakevenXbtBtcP50 === null && effectiveRentBtcThDayP50 !== null && thPerXbtDay !== null) {
+    breakevenXbtBtcP50 = thPerXbtDay * effectiveRentBtcThDayP50;
   }
 
   let breakevenXbtUsdP50 = toFiniteNumber(row.breakeven_xbt_usd_p50);
