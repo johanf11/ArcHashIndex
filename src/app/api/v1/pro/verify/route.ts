@@ -4,10 +4,11 @@ import {
   buildProLockedPayload,
   fetchLiveProIndex,
   normalizeXbtAddress,
+  verifyAdminSecretCode,
   verifyProSubscription,
 } from "@/lib/pro-queries";
 import { SupabaseAdminConfigError } from "@/lib/supabase-admin";
-import type { ProVerifySuccessPayload } from "@/lib/types";
+import type { ProLiveIndexPayload, ProVerifySuccessPayload } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
@@ -16,24 +17,61 @@ const NO_STORE_HEADERS = {
 };
 
 export async function POST(request: NextRequest) {
-  let body: { xbt_address?: unknown } | null = null;
+  let body: { xbt_address?: unknown; admin_code?: unknown } | null = null;
   try {
-    body = (await request.json()) as { xbt_address?: unknown };
+    body = (await request.json()) as { xbt_address?: unknown; admin_code?: unknown };
   } catch {
     return NextResponse.json(
-      { error: "Invalid JSON body. Expected { \"xbt_address\": \"...\" }." },
+      { error: "Invalid JSON body. Expected { \"xbt_address\": \"...\" } or { \"admin_code\": \"...\" }." },
       { status: 400, headers: NO_STORE_HEADERS }
     );
   }
 
-  const address = normalizeXbtAddress(
-    typeof body?.xbt_address === "string" ? body.xbt_address : null
-  );
+  const rawAdminCode = typeof body?.admin_code === "string" ? body.admin_code : null;
+  const rawAddress = typeof body?.xbt_address === "string" ? body.xbt_address : null;
+
+  // Check server-side admin secret code (accepted via explicit admin_code or directly in the unlock input)
+  const adminSubscription =
+    verifyAdminSecretCode(rawAdminCode) ?? verifyAdminSecretCode(rawAddress);
+
+  if (adminSubscription) {
+    let live: ProLiveIndexPayload | null = null;
+    try {
+      live = await fetchLiveProIndex(adminSubscription);
+    } catch (error) {
+      if (!(error instanceof SupabaseAdminConfigError)) {
+        const message = error instanceof Error ? error.message : "Failed to fetch live Pro index";
+        return NextResponse.json({ error: message }, { status: 500, headers: NO_STORE_HEADERS });
+      }
+    }
+
+    const payload: ProVerifySuccessPayload = {
+      authorized: true,
+      chain_id: CHAIN_ID,
+      subscription: adminSubscription,
+      live,
+    };
+
+    return NextResponse.json(payload, {
+      status: 200,
+      headers: NO_STORE_HEADERS,
+    });
+  }
+
+  // If caller explicitly submitted admin_code and it didn't match, reject cleanly
+  if (rawAdminCode !== null && rawAddress === null) {
+    return NextResponse.json(
+      { error: "Invalid admin unlock code." },
+      { status: 403, headers: NO_STORE_HEADERS }
+    );
+  }
+
+  const address = normalizeXbtAddress(rawAddress);
   if (!address) {
     return NextResponse.json(
       {
         error:
-          "Please provide a valid public XBT wallet address (8–128 alphanumeric characters).",
+          "Please provide a valid public XBT wallet address (8–128 alphanumeric characters) or admin unlock code.",
       },
       { status: 400, headers: NO_STORE_HEADERS }
     );

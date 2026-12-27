@@ -235,7 +235,7 @@ describe("Pro Wallet-Gated API routes (/api/v1/pro/*)", () => {
     expect(json.live.rent_p25).toBe(2860);
   });
 
-  it("returns 403 with 30d/90d pass options and ZERO Pro fields when address is not found", async () => {
+  it("returns 403 with 1/2/3-month pass options and ZERO Pro fields when address is not found", async () => {
     mockAdminState.subscriptions = [];
     const req = new NextRequest("http://localhost:3000/api/v1/pro/index?xbt_address=bc1qunknownwallet999");
     const res = await getProIndex(req);
@@ -244,8 +244,8 @@ describe("Pro Wallet-Gated API routes (/api/v1/pro/*)", () => {
     const json = await res.json();
     expect(json.authorized).toBe(false);
     expect(json.code).toBe("PRO_SUBSCRIPTION_REQUIRED");
-    expect(json.pass_options).toHaveLength(2);
-    expect(json.pass_options.map((p: { duration_days: number }) => p.duration_days)).toEqual([30, 90]);
+    expect(json.pass_options).toHaveLength(3);
+    expect(json.pass_options.map((p: { duration_days: number }) => p.duration_days)).toEqual([30, 60, 90]);
     for (const field of PRO_ONLY_FIELDS) {
       expect(json).not.toHaveProperty(field);
     }
@@ -267,11 +267,57 @@ describe("Pro Wallet-Gated API routes (/api/v1/pro/*)", () => {
       const json = await res.json();
       expect(json.authorized).toBe(false);
       expect(json.code).toBe("PRO_SUBSCRIPTION_EXPIRED");
-      expect(json.pass_options).toHaveLength(2);
+      expect(json.pass_options).toHaveLength(3);
       for (const field of PRO_ONLY_FIELDS) {
         expect(json).not.toHaveProperty(field);
       }
       expect(mockAdminState.recordedCalls.some((c) => c.table === "v_pro_index_live")).toBe(false);
+    }
+  });
+
+  it("unlocks Pro live data with a valid PRO_ADMIN_SECRET and rejects invalid admin codes", async () => {
+    const prevSecret = process.env.PRO_ADMIN_SECRET;
+    process.env.PRO_ADMIN_SECRET = "test-admin-secret-code-1234";
+    mockAdminState.subscriptions = [];
+
+    try {
+      // Valid admin code submitted via main unlock input (xbt_address)
+      const verifyReq = new NextRequest("http://localhost:3000/api/v1/pro/verify", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ xbt_address: "test-admin-secret-code-1234" }),
+      });
+      const verifyRes = await postProVerify(verifyReq);
+      expect(verifyRes.status).toBe(200);
+      const verifyJson = await verifyRes.json();
+      expect(verifyJson.authorized).toBe(true);
+      expect(verifyJson.subscription.tier).toBe("admin");
+      expect(verifyJson.live.rent_p25).toBe(2860);
+
+      // Valid admin code submitted via x-admin-code header on GET /api/v1/pro/index
+      const indexReq = new NextRequest("http://localhost:3000/api/v1/pro/index", {
+        headers: { "x-admin-code": "test-admin-secret-code-1234" },
+      });
+      const indexRes = await getProIndex(indexReq);
+      expect(indexRes.status).toBe(200);
+      const indexJson = await indexRes.json();
+      expect(indexJson.subscription.tier).toBe("admin");
+      expect(indexJson.rent_p50_median).toBe(2955);
+
+      // Wrong explicit admin_code rejected with 403
+      const badAdminReq = new NextRequest("http://localhost:3000/api/v1/pro/verify", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ admin_code: "wrong-code" }),
+      });
+      const badAdminRes = await postProVerify(badAdminReq);
+      expect(badAdminRes.status).toBe(403);
+    } finally {
+      if (prevSecret === undefined) {
+        delete process.env.PRO_ADMIN_SECRET;
+      } else {
+        process.env.PRO_ADMIN_SECRET = prevSecret;
+      }
     }
   });
 
@@ -295,7 +341,7 @@ describe("Pro Wallet-Gated API routes (/api/v1/pro/*)", () => {
     expect(unconfigured.status).toBe(503);
   });
 
-  it("never imports supabase-admin or references SUPABASE_SERVICE_ROLE_KEY in client components or public routes", () => {
+  it("never imports supabase-admin or references server secrets in client components or public routes", () => {
     const srcRoot = path.resolve(process.cwd(), "src");
     const allowedAdminFiles = new Set([
       path.join(srcRoot, "lib", "supabase-admin.ts"),
@@ -311,6 +357,7 @@ describe("Pro Wallet-Gated API routes (/api/v1/pro/*)", () => {
         expect(content, `SUPABASE_SERVICE_ROLE_KEY leaked in ${file}`).not.toContain(
           "SUPABASE_SERVICE_ROLE_KEY"
         );
+        expect(content, `PRO_ADMIN_SECRET leaked in ${file}`).not.toContain("PRO_ADMIN_SECRET");
         expect(content, `supabase-admin imported in ${file}`).not.toContain("supabase-admin");
         expect(content, `pro-queries imported in ${file}`).not.toContain("pro-queries");
       }

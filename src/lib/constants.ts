@@ -7,7 +7,7 @@ export const MAX_BID_CEILING_MULTIPLIER = 1.2;
 
 export const DEFAULT_SITE_URL = "https://arcxbt.net";
 export const DEFAULT_GOOGLE_SHEET_URL =
-  "https://docs.google.com/spreadsheets/d/1LcBFJthmhRmd21Pge77RY6oYI9aFUSI2tGskTF7I7HM/edit";
+  "https://docs.google.com/spreadsheets/d/1TrY17XciCSvg02p7depolk0wIBGC4ysA2diZqAPIs6g/edit";
 
 export const VALID_HISTORY_RANGES = ["7d", "30d", "90d", "quarterly", "all"] as const;
 
@@ -16,7 +16,7 @@ export const MIN_EFFICIENCY_PCT = 75;
 export const MAX_EFFICIENCY_PCT = 90;
 
 export interface ProPassOption {
-  id: "pro_30d" | "pro_90d";
+  id: "pro_30d" | "pro_60d" | "pro_90d";
   label: string;
   duration_days: number;
   tier: "pro";
@@ -28,20 +28,29 @@ export interface ProPassOption {
 export const PRO_PASS_OPTIONS: readonly ProPassOption[] = [
   {
     id: "pro_30d",
-    label: "30-Day XBT Pro Pass",
+    label: "1-Month Pass (30 Days)",
     duration_days: 30,
     tier: "pro",
     price_sats: 50_000,
     price_btc: 0.0005,
-    summary: "Real-time P10–P90 order-book feed, bargain P25 scanner, and live arbitrage spreads for 30 days.",
+    summary: "Real-time P10–P90 order-book feed, bargain P25 scanner, and Pro arbitrage calculator for 30 days.",
+  },
+  {
+    id: "pro_60d",
+    label: "2-Month Pass (60 Days)",
+    duration_days: 60,
+    tier: "pro",
+    price_sats: 90_000,
+    price_btc: 0.0009,
+    summary: "60-day Pro access with 10% sat savings, live delivered efficiency, and full spreadsheet export.",
   },
   {
     id: "pro_90d",
-    label: "90-Day XBT Pro Pass",
+    label: "3-Month Pass (90 Days)",
     duration_days: 90,
     tier: "pro",
     price_sats: 125_000,
     price_btc: 0.00125,
-    summary: "Full 90-day quarterly Pro access with 17% sat savings, live delivered efficiency, and API feed.",
+    summary: "Full 90-day quarterly Pro access with 17% sat savings, live P10–P90 matrix, and API feed.",
   },
 ] as const;

@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { CHAIN_ID, PRO_PASS_OPTIONS } from "./constants";
 import { getServiceRoleSupabaseClient } from "./supabase-admin";
@@ -10,6 +11,37 @@ import type {
 } from "./types";
 
 const XBT_ADDRESS_REGEX = /^[A-Za-z0-9:_-]{8,128}$/;
+
+/**
+ * Constant-time verification of a server-side admin secret code (`PRO_ADMIN_SECRET`).
+ * Uses SHA-256 digest comparison via `crypto.timingSafeEqual` so length differences
+ * never leak timing information. Returns a synthetic admin subscription on match.
+ */
+export function verifyAdminSecretCode(
+  candidate: string | null | undefined
+): ProSubscriptionInfo | null {
+  const configured = process.env.PRO_ADMIN_SECRET?.trim();
+  if (!configured || typeof candidate !== "string") {
+    return null;
+  }
+  const provided = candidate.trim();
+  if (!provided) {
+    return null;
+  }
+
+  const expectedDigest = crypto.createHash("sha256").update(configured, "utf8").digest();
+  const providedDigest = crypto.createHash("sha256").update(provided, "utf8").digest();
+  if (!crypto.timingSafeEqual(expectedDigest, providedDigest)) {
+    return null;
+  }
+
+  return {
+    xbt_address: "ADMIN_ACCESS",
+    tier: "admin",
+    expires_at: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString(),
+    chain_id: CHAIN_ID,
+  };
+}
 
 const PRO_LIVE_COLUMNS = [
   "id",
@@ -101,7 +133,7 @@ export function buildProLockedPayload(
     return {
       authorized: false,
       code: "PRO_SUBSCRIPTION_EXPIRED",
-      error: `Pro sat pass for ${result.xbt_address} expired on ${result.expired_at}. Renew with a 30-day or 90-day pass to unlock live P10–P90 telemetry.`,
+      error: `Pro sat pass for ${result.xbt_address} expired on ${result.expired_at}. Renew with a 1-month, 2-month, or 3-month sat pass to unlock the Pro Calculator.`,
       chain_id: CHAIN_ID,
       xbt_address: result.xbt_address,
       expired_at: result.expired_at,
@@ -112,7 +144,7 @@ export function buildProLockedPayload(
   return {
     authorized: false,
     code: "PRO_SUBSCRIPTION_REQUIRED",
-    error: `No active Pro sat pass found for ${result.xbt_address}. Activate a 30-day or 90-day XBT pass to unlock live P10–P90 telemetry.`,
+    error: `No active Pro sat pass found for ${result.xbt_address}. Activate a 1-month, 2-month, or 3-month XBT sat pass to unlock the Pro Calculator.`,
     chain_id: CHAIN_ID,
     xbt_address: result.xbt_address,
     expired_at: null,
