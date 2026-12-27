@@ -96,8 +96,8 @@ export function KpiScorecard({ latest }: KpiScorecardProps) {
             {formatBtc(latest.rent_all_in_85_eff_p50 / 100_000_000, 8)} / TH/d
           </div>
         </div>
-        <div className="mt-3 border-t border-hairline pt-2.5 text-[11px] text-muted">
-          Includes 3.0% fee &amp; 15% delivery haircut
+        <div className="mt-3 border-t border-hairline pt-2.5 text-[11px] tracking-[-0.01em] text-muted whitespace-nowrap">
+          Inc. 3.0% fee &amp; 15% delivery haircut
         </div>
       </article>
 
