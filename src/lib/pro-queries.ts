@@ -1,6 +1,12 @@
 import crypto from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { CHAIN_ID, PRO_PASS_OPTIONS } from "./constants";
+import {
+  buildMrrMarketplaceUrl,
+  buildMrrRigUrl,
+  MRR_MARKETPLACE_URL,
+  NICEHASH_MARKETPLACE_URL,
+} from "./mrr-links";
 import { getServiceRoleSupabaseClient } from "./supabase-admin";
 import type {
   ProListingDto,
@@ -291,18 +297,29 @@ const RAW_LISTING_COLUMNS = [
   "raw_payload",
 ].join(",");
 
-export const MRR_MARKETPLACE_URL = "https://www.miningrigrentals.com/rigs/blake2b";
-export const NICEHASH_MARKETPLACE_URL = "https://www.nicehash.com/my/marketplace/BLAKE2B_SIA";
+export { MRR_MARKETPLACE_URL, NICEHASH_MARKETPLACE_URL };
 
-export function buildListingDeepLink(source: string, rigId: string): string {
+export function getConfiguredMrrReferral(): string | null {
+  return (
+    process.env.MRR_REFERRAL_CODE?.trim() ||
+    process.env.NEXT_PUBLIC_MRR_REFERRAL_PARAM?.trim() ||
+    null
+  );
+}
+
+export function buildListingDeepLink(
+  source: string,
+  rigId: string,
+  referralCode: string | null | undefined = getConfiguredMrrReferral()
+): string {
   const normalized = source.trim().toLowerCase();
   if (normalized === "mrr") {
-    return `https://www.miningrigrentals.com/rigs/${encodeURIComponent(rigId.trim())}`;
+    return buildMrrRigUrl(rigId, referralCode);
   }
   if (normalized === "nicehash") {
     return NICEHASH_MARKETPLACE_URL;
   }
-  return MRR_MARKETPLACE_URL;
+  return buildMrrMarketplaceUrl(referralCode);
 }
 
 function extractRawPayloadFields(rawPayload: unknown): {

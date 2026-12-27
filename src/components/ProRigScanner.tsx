@@ -9,15 +9,13 @@ import {
   Search,
 } from "lucide-react";
 import { formatHashrateTh, formatPct, formatUtcTimestamp } from "@/lib/format";
+import { MRR_MARKETPLACE_URL, NICEHASH_MARKETPLACE_URL } from "@/lib/mrr-links";
 import type {
   ProListingDto,
   ProListingsPayload,
   ProListingsStatusFilter,
   ProLockedPayload,
 } from "@/lib/types";
-
-const MRR_BLAKE2B_URL = "https://www.miningrigrentals.com/rigs/blake2b";
-const NICEHASH_BLAKE2B_URL = "https://www.nicehash.com/my/marketplace/BLAKE2B_SIA";
 
 export interface ProRigScannerProps {
   maxAskSats: number;
@@ -28,6 +26,8 @@ export interface ProRigScannerProps {
   expanded: boolean;
   onExpandedChange: (expanded: boolean) => void;
   scanNonce: number;
+  mrrMarketplaceUrl?: string;
+  hasMrrReferral?: boolean;
   onSessionLocked?: (locked: ProLockedPayload) => void;
 }
 
@@ -60,6 +60,8 @@ export function ProRigScanner({
   expanded,
   onExpandedChange,
   scanNonce,
+  mrrMarketplaceUrl = MRR_MARKETPLACE_URL,
+  hasMrrReferral = false,
   onSessionLocked,
 }: ProRigScannerProps) {
   const [statusFilter, setStatusFilter] = useState<ProListingsStatusFilter>("available");
@@ -181,7 +183,7 @@ export function ProRigScanner({
             </span>
             <span className="inline-flex items-center gap-2.5 font-mono text-[11px]">
               <a
-                href={MRR_BLAKE2B_URL}
+                href={mrrMarketplaceUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-0.5 text-muted underline-offset-2 transition-colors hover:text-baton hover:underline"
@@ -193,7 +195,7 @@ export function ProRigScanner({
                 ·
               </span>
               <a
-                href={NICEHASH_BLAKE2B_URL}
+                href={NICEHASH_MARKETPLACE_URL}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-0.5 text-muted underline-offset-2 transition-colors hover:text-baton hover:underline"
@@ -447,6 +449,13 @@ export function ProRigScanner({
               ascending, posted TH/s descending).
             </div>
           )}
+        </div>
+      )}
+
+      {hasMrrReferral && (
+        <div className="border-t border-hairline bg-canvas/40 px-4 py-2 text-[11px] text-muted sm:px-5">
+          MRR links include our referral code — no extra cost to you, and it helps keep Arc Hash
+          Index independent.
         </div>
       )}
     </section>

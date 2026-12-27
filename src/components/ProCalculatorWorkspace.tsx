@@ -55,6 +55,8 @@ interface ProCalculatorWorkspaceProps {
   googleSheetUrl: string;
   xbtPaymentAddress: string;
   lightningPaymentAddress: string;
+  mrrMarketplaceUrl: string;
+  hasMrrReferral: boolean;
 }
 
 const REGIME_BADGE_MAP: Record<
@@ -88,6 +90,8 @@ export function ProCalculatorWorkspace({
   googleSheetUrl,
   xbtPaymentAddress,
   lightningPaymentAddress,
+  mrrMarketplaceUrl,
+  hasMrrReferral,
 }: ProCalculatorWorkspaceProps) {
   // Pro pass & early access unlock state (strictly verified server-side)
   const [walletInput, setWalletInput] = useState("");
@@ -1268,6 +1272,8 @@ export function ProCalculatorWorkspace({
               expanded={scannerExpanded}
               onExpandedChange={setScannerExpanded}
               scanNonce={scannerNonce}
+              mrrMarketplaceUrl={mrrMarketplaceUrl}
+              hasMrrReferral={hasMrrReferral}
               onSessionLocked={handleScannerSessionLocked}
             />
           </>

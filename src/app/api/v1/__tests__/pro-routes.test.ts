@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { appendMrrReferral, buildMrrMarketplaceUrl } from "@/lib/mrr-links";
 import type { ProLiveIndexRow, ProRawListingRow, ProSubscriptionRow } from "@/lib/types";
 
 interface RecordedCall {
@@ -530,6 +531,40 @@ describe("Pro Wallet-Gated API routes (/api/v1/pro/*)", () => {
         delete process.env.PRO_ADMIN_SECRET;
       } else {
         process.env.PRO_ADMIN_SECRET = prevSecret;
+      }
+    }
+  });
+
+  it("appends MRR_REFERRAL_CODE to MRR rig and marketplace links only when configured", async () => {
+    const prevRef = process.env.MRR_REFERRAL_CODE;
+    process.env.MRR_REFERRAL_CODE = "arcxbt42";
+    try {
+      expect(buildMrrMarketplaceUrl("arcxbt42")).toBe(
+        "https://www.miningrigrentals.com/rigs/blake2b?ref=arcxbt42"
+      );
+      expect(buildMrrMarketplaceUrl(null)).toBe("https://www.miningrigrentals.com/rigs/blake2b");
+      expect(
+        appendMrrReferral("https://www.miningrigrentals.com/rigs/241589", "ref=custom99")
+      ).toBe("https://www.miningrigrentals.com/rigs/241589?ref=custom99");
+
+      const req = new NextRequest(
+        `http://localhost:3000/api/v1/pro/listings?xbt_address=${ACTIVE_SUB.xbt_address}&status=available&limit=10`
+      );
+      const res = await getProListings(req);
+      expect(res.status).toBe(200);
+      const json = await res.json();
+
+      const mrrListing = json.listings.find((l: { rig_id: string }) => l.rig_id === "241589");
+      const nhListing = json.listings.find((l: { source: string }) => l.source === "nicehash");
+      expect(mrrListing?.deep_link).toBe(
+        "https://www.miningrigrentals.com/rigs/241589?ref=arcxbt42"
+      );
+      expect(nhListing?.deep_link).toBe("https://www.nicehash.com/my/marketplace/BLAKE2B_SIA");
+    } finally {
+      if (prevRef === undefined) {
+        delete process.env.MRR_REFERRAL_CODE;
+      } else {
+        process.env.MRR_REFERRAL_CODE = prevRef;
       }
     }
   });
