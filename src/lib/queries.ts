@@ -135,7 +135,7 @@ export async function fetchDelayedCsvRows(opts?: {
   client?: SupabaseClient;
 }): Promise<PublicIndexDelayedRow[]> {
   const client = opts?.client ?? getPublicSupabaseClient();
-  const limit = Math.min(Math.max(opts?.limit ?? 2000, 1), 5000);
+  const limit = Math.min(Math.max(opts?.limit ?? 1344, 1), 1344);
   const ascending = opts?.order === "asc";
 
   const { data, error } = await client

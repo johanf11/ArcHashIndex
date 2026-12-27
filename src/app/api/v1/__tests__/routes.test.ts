@@ -208,6 +208,21 @@ describe("Public API v1 routes", () => {
     expect(aliasRes.status).toBe(200);
     expect(aliasRes.headers.get("content-disposition")).toBe('attachment; filename="arc-hash-index.csv"');
     expect(await aliasRes.text()).toBe(body);
+
+    // Default limit=1344 (14 days × 96 15m snapshots) and newest-first desc ordering
+    mockState.recordedCalls = [];
+    const defaultRes = await getArcHashCsv(new NextRequest("http://localhost:3000/api/v1/arc-hash-index.csv"));
+    expect(defaultRes.status).toBe(200);
+    expect(mockState.recordedCalls[0].limit).toBe(1344);
+    expect(mockState.recordedCalls[0].order).toEqual({ col: "snapshot_ts", ascending: false });
+
+    // Oversized limit requests are capped at 1344
+    mockState.recordedCalls = [];
+    const cappedRes = await getArcHashCsv(
+      new NextRequest("http://localhost:3000/api/v1/arc-hash-index.csv?limit=5000")
+    );
+    expect(cappedRes.status).toBe(200);
+    expect(mockState.recordedCalls[0].limit).toBe(1344);
   });
 
   it("GET /api/v1/index/latest returns delayed summary and handles 404 when empty", async () => {

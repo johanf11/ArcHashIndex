@@ -5,12 +5,16 @@ import { SupabaseConfigError } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
 
+const CSV_MAX_ROWS = 1344; // 14 days × 96 15-minute snapshots/day
+
 export async function GET(request: NextRequest) {
   try {
     const searchParams = request.nextUrl.searchParams;
     const rawLimit = searchParams.get("limit");
-    const parsedLimit = rawLimit ? Number.parseInt(rawLimit, 10) : 2000;
-    const limit = Number.isFinite(parsedLimit) ? Math.min(Math.max(parsedLimit, 1), 5000) : 2000;
+    const parsedLimit = rawLimit ? Number.parseInt(rawLimit, 10) : CSV_MAX_ROWS;
+    const limit = Number.isFinite(parsedLimit)
+      ? Math.min(Math.max(parsedLimit, 1), CSV_MAX_ROWS)
+      : CSV_MAX_ROWS;
 
     const rawOrder = searchParams.get("order")?.toLowerCase();
     const order: "asc" | "desc" = rawOrder === "asc" ? "asc" : "desc";
