@@ -1,4 +1,11 @@
-import { formatBtc, formatPct, formatSats, formatSignedPct, formatUsd } from "@/lib/format";
+import {
+  formatBtc,
+  formatHashrateTh,
+  formatPct,
+  formatSats,
+  formatSignedPct,
+  formatUsd,
+} from "@/lib/format";
 import type { LatestIndexPayload } from "@/lib/types";
 
 interface KpiScorecardProps {
@@ -135,14 +142,21 @@ export function KpiScorecard({ latest }: KpiScorecardProps) {
             />
           </div>
         </div>
-        <div className="mt-3 border-t border-hairline pt-2 text-[11px] text-ink-muted tabular-nums">
-          {utilizationClamped > 80
-            ? "Seller squeeze (>80% rented)"
-            : utilizationClamped < 40
-              ? "Idle overhang (<40% rented)"
-              : latest.active_rigs_count !== null
-                ? `${latest.active_rigs_count.toLocaleString("en-US")} active valid rigs`
-                : "Balanced order-book depth"}
+        <div className="mt-3 space-y-1 border-t border-hairline pt-2 font-mono text-[11px] text-ink-muted tabular-nums">
+          <div className="flex items-center justify-between gap-2">
+            <span>Listed: {formatHashrateTh(latest.total_listed_th)}</span>
+            <span className="text-ink-secondary">Avail: {formatHashrateTh(latest.available_th)}</span>
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <span>
+              Providers: {latest.provider_count !== null ? latest.provider_count : "—"}
+            </span>
+            <span>
+              {latest.active_rigs_count !== null
+                ? `${latest.active_rigs_count.toLocaleString("en-US")} rigs`
+                : "—"}
+            </span>
+          </div>
         </div>
       </article>
     </section>

@@ -142,6 +142,7 @@ def compute_survey_snapshot(
     sum_posted_th = float(df["posted_hash_th"].sum())
     total_listed_th = available_th + rented_th if (available_th + rented_th) >= sum_posted_th else sum_posted_th
     active_rigs_count = int(len(df))
+    provider_count = len({str(rec.source).strip().lower() for rec in valid if str(rec.source).strip()})
     utilization_pct = (
         min(max((rented_th / total_listed_th) * 100.0, 0.0), 100.0)
         if total_listed_th > 0
@@ -289,6 +290,7 @@ def compute_survey_snapshot(
         rent_usd_th_day_p50=_finite_or_none(rent_usd_th_day_p50),
         breakeven_xbt_btc_p50=_finite_or_none(breakeven_xbt_btc_p50),
         breakeven_xbt_usd_p50=_finite_or_none(breakeven_xbt_usd_p50),
+        provider_count=provider_count,
     )
 
 

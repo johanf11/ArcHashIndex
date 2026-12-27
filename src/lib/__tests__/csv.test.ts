@@ -41,12 +41,15 @@ function makeDelayedRow(overrides: Partial<PublicIndexDelayedRow> = {}): PublicI
     rent_usd_th_day_p50: 1.5,
     breakeven_xbt_btc_p50: 0.00363529,
     breakeven_xbt_usd_p50: 181.76,
+    provider_count: 1,
+    total_listed_th: 37295.88,
+    available_th: 21878.57,
     ...overrides,
   };
 }
 
 describe("CSV serializer", () => {
-  it("exports the exact 16 required headers in order", () => {
+  it("exports columns A–P unchanged plus Q–S (19 headers total)", () => {
     expect(CSV_HEADERS).toEqual([
       "timestamp_utc",
       "btc_usd",
@@ -64,6 +67,9 @@ describe("CSV serializer", () => {
       "arb_spread_pct_p50",
       "active_rigs_count",
       "regime_signal",
+      "provider_count",
+      "total_listed_th",
+      "available_th",
     ]);
   });
 
@@ -81,7 +87,7 @@ describe("CSV serializer", () => {
   it("formats stored telemetry and normalizes timestamps cleanly", () => {
     const row = makeDelayedRow({ snapshot_ts: "2026-12-27T16:30:00.000+00:00" });
     const cells = formatCsvRow(row);
-    expect(cells).toHaveLength(16);
+    expect(cells).toHaveLength(19);
     expect(cells[0]).toBe("2026-12-27T16:30:00.000Z");
     expect(cells[1]).toBe("50000.00");
     expect(cells[2]).toBe("175.00");
@@ -97,6 +103,9 @@ describe("CSV serializer", () => {
     expect(cells[13]).toBe("18.25");
     expect(cells[14]).toBe("1008");
     expect(cells[15]).toBe("RENT_HASH");
+    expect(cells[16]).toBe("1");
+    expect(cells[17]).toBe("37295.88");
+    expect(cells[18]).toBe("21878.57");
   });
 
   it("computes derived fallbacks when optional columns are null", () => {

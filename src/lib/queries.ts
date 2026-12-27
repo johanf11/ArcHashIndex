@@ -59,6 +59,9 @@ const DELAYED_VIEW_COLUMNS = [
   "rent_usd_th_day_p50",
   "breakeven_xbt_btc_p50",
   "breakeven_xbt_usd_p50",
+  "provider_count",
+  "total_listed_th",
+  "available_th",
 ].join(",");
 
 const DAILY_TICKER_COLUMNS = [
@@ -194,6 +197,9 @@ export async function fetchLatestDelayedIndex(
     max_bid_ceiling: maxBidCeiling,
     arb_spread_pct_p50: num(row.arb_spread_pct_p50),
     active_rigs_count: num(row.active_rigs_count),
+    provider_count: num(row.provider_count),
+    total_listed_th: num(row.total_listed_th),
+    available_th: num(row.available_th),
     btc_usd: btcUsd,
     xbt_usd: num(row.xbt_usd),
     xbt_btc_spot: num(row.xbt_btc_spot),
@@ -299,6 +305,9 @@ export async function fetchIndexHistory(
       max_bid_ceiling:
         num(row.max_bid_ceiling) ??
         (yieldNative !== null ? yieldNative * MAX_BID_CEILING_MULTIPLIER : null),
+      provider_count: num(row.provider_count),
+      total_listed_th: num(row.total_listed_th),
+      available_th: num(row.available_th),
       regime_signal: row.regime_signal ?? null,
     };
   });

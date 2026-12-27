@@ -44,6 +44,10 @@ export interface PublicIndexDelayedRow {
   rent_usd_th_day_p50: number | null;
   breakeven_xbt_btc_p50: number | null;
   breakeven_xbt_usd_p50: number | null;
+  // Appended in migration 003
+  provider_count: number | null;
+  total_listed_th: number | null;
+  available_th: number | null;
 }
 
 /** Row shape returned by public.daily_tickers. */
@@ -98,6 +102,9 @@ export interface LatestIndexPayload {
   max_bid_ceiling: number | null;
   arb_spread_pct_p50: number | null;
   active_rigs_count: number | null;
+  provider_count: number | null;
+  total_listed_th: number | null;
+  available_th: number | null;
   btc_usd: number | null;
   xbt_usd: number | null;
   xbt_btc_spot: number | null;
@@ -133,6 +140,9 @@ export interface HistoryPoint {
   network_yield_btc_th_day: number | null;
   utilization_pct: number | null;
   max_bid_ceiling: number | null;
+  provider_count: number | null;
+  total_listed_th: number | null;
+  available_th: number | null;
   regime_signal: RegimeSignal | null;
 }
 
@@ -189,6 +199,7 @@ export interface ProLiveIndexRow {
   available_th: number;
   rented_th: number;
   active_rigs_count: number;
+  provider_count: number;
   utilization_pct: number | null;
   posted_hash_th: number | null;
   delivered_hash_th: number | null;
@@ -232,6 +243,7 @@ export interface ProLiveIndexPayload {
   available_th: number;
   rented_th: number;
   active_rigs_count: number;
+  provider_count: number;
   utilization_pct: number | null;
   avg_delivery_eff_pct: number | null;
   avg_rpi_score: number | null;

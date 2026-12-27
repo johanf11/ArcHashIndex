@@ -37,6 +37,9 @@ export function buildPreviewDashboardData(reason: string): IndexDashboardData {
       network_yield_btc_th_day: Number((yieldNative / SATS_PER_BTC).toFixed(8)),
       utilization_pct: utilization,
       max_bid_ceiling: Number((yieldNative * MAX_BID_CEILING_MULTIPLIER).toFixed(2)),
+      provider_count: 1,
+      total_listed_th: 37295.88,
+      available_th: 21878.57,
       regime_signal: p50 < yieldNative * 0.8 ? "RENT_HASH" : p50 > yieldNative * 1.15 ? "BUY_SPOT" : "NEUTRAL",
     });
   }
@@ -63,6 +66,9 @@ export function buildPreviewDashboardData(reason: string): IndexDashboardData {
     max_bid_ceiling: latestPoint.max_bid_ceiling,
     arb_spread_pct_p50: 2.74,
     active_rigs_count: 1008,
+    provider_count: 1,
+    total_listed_th: 37295.88,
+    available_th: 21878.57,
     btc_usd: btcUsd,
     xbt_usd: xbtUsd,
     xbt_btc_spot: 0.00348129,

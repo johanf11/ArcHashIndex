@@ -113,6 +113,9 @@ const sampleDelayedRow: PublicIndexDelayedRow = {
   rent_usd_th_day_p50: 1.4747,
   breakeven_xbt_btc_p50: 0.00350481,
   breakeven_xbt_usd_p50: 174.9,
+  provider_count: 1,
+  total_listed_th: 37295.88,
+  available_th: 21878.57,
 };
 
 const sampleTickerRow: DailyTickerRow = {
@@ -207,6 +210,9 @@ describe("Public API v1 routes", () => {
     expect(json.network_yield_native).toBe(4031);
     expect(json.max_bid_ceiling).toBe(4837.2);
     expect(json.regime_signal).toBe("NEUTRAL");
+    expect(json.provider_count).toBe(1);
+    expect(json.total_listed_th).toBe(37295.88);
+    expect(json.available_th).toBe(21878.57);
     expect(json.rent_all_in_85_eff_p50).toBeCloseTo((2955 * 1.03) / 0.85, 4);
 
     mockState.tableData.v_public_index_delayed = [];

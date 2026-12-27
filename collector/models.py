@@ -198,6 +198,8 @@ class SurveySnapshotRecord:
     rent_usd_th_day_p50: float | None = None
     breakeven_xbt_btc_p50: float | None = None
     breakeven_xbt_usd_p50: float | None = None
+    # Active distinct rental provider count (migration 003)
+    provider_count: int = 0
 
     def to_db_dict(self) -> dict[str, Any]:
         """Serialize strictly to public.survey_snapshots columns."""
@@ -241,6 +243,7 @@ class SurveySnapshotRecord:
                 "rent_usd_th_day_p50": self.rent_usd_th_day_p50,
                 "breakeven_xbt_btc_p50": self.breakeven_xbt_btc_p50,
                 "breakeven_xbt_usd_p50": self.breakeven_xbt_usd_p50,
+                "provider_count": int(self.provider_count),
             }
         )
 

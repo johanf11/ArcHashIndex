@@ -23,6 +23,7 @@ import {
 } from "@/lib/constants";
 import {
   formatBtc,
+  formatHashrateTh,
   formatPct,
   formatSats,
   formatSignedPct,
@@ -438,8 +439,11 @@ export function ProCalculatorWorkspace({
               </p>
             </div>
             <span className="font-mono text-xs text-ink-secondary tabular-nums">
-              {proLive.active_rigs_count.toLocaleString("en-US")} valid rigs · Util{" "}
-              {formatPct(proLive.utilization_pct, 1)} · Delivered Eff{" "}
+              {proLive.provider_count} {proLive.provider_count === 1 ? "provider" : "providers"} ·{" "}
+              {proLive.active_rigs_count.toLocaleString("en-US")} rigs · Listed{" "}
+              {formatHashrateTh(proLive.total_listed_th)} · Avail{" "}
+              {formatHashrateTh(proLive.available_th)} · Util{" "}
+              {formatPct(proLive.utilization_pct, 1)} · Eff{" "}
               {formatPct(proLive.avg_delivery_eff_pct, 1)}
             </span>
           </div>
@@ -612,12 +616,32 @@ export function ProCalculatorWorkspace({
             </div>
           </div>
 
-          {/* Reference Network Telemetry Footer */}
+          {/* Reference Network & Marketplace Telemetry Footer */}
           <div className="mt-5 grid grid-cols-2 gap-2 border-t border-hairline pt-4 font-mono text-[11px] text-ink-muted tabular-nums">
             <div>BTC/USD: {formatUsd(activeBtcUsd, 0)}</div>
             <div>XBT/USD: {formatUsd(activeXbtUsd, 2)}</div>
             <div>Spot XBT/BTC: {activeSpotRatio.toFixed(8)}</div>
             <div>Net Hash: {(activeNetHashThs / 1000).toFixed(2)} PH/s</div>
+            <div>
+              Providers:{" "}
+              {proLive ? proLive.provider_count : (initialDelayed.provider_count ?? "—")}
+            </div>
+            <div>
+              Listed:{" "}
+              {formatHashrateTh(proLive ? proLive.total_listed_th : initialDelayed.total_listed_th)}
+            </div>
+            <div>
+              Available:{" "}
+              {formatHashrateTh(proLive ? proLive.available_th : initialDelayed.available_th)}
+            </div>
+            <div>
+              Active Rigs:{" "}
+              {proLive
+                ? proLive.active_rigs_count.toLocaleString("en-US")
+                : initialDelayed.active_rigs_count !== null
+                  ? initialDelayed.active_rigs_count.toLocaleString("en-US")
+                  : "—"}
+            </div>
           </div>
         </section>
 

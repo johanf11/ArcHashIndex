@@ -121,6 +121,7 @@ const SAMPLE_LIVE_ROW: ProLiveIndexRow = {
   available_th: 21698,
   rented_th: 15477,
   active_rigs_count: 1015,
+  provider_count: 1,
   utilization_pct: 41.63,
   posted_hash_th: 37175,
   delivered_hash_th: 31598.75,
@@ -200,6 +201,9 @@ describe("Pro Wallet-Gated API routes (/api/v1/pro/*)", () => {
     expect(json.avg_delivery_eff_pct).toBe(85.0);
     expect(json.arb_spread_pct_p50).toBe(-0.67);
     expect(json.regime_signal).toBe("NEUTRAL");
+    expect(json.provider_count).toBe(1);
+    expect(json.total_listed_th).toBe(37175);
+    expect(json.available_th).toBe(21698);
     expect(json.subscription.xbt_address).toBe(ACTIVE_SUB.xbt_address);
 
     const liveCall = mockAdminState.recordedCalls.find((c) => c.table === "v_pro_index_live");

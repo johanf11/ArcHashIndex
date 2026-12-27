@@ -40,6 +40,19 @@ export function formatSignedPct(value: number | null | undefined, digits = 2): s
   return `${sign}${value.toFixed(digits)}%`;
 }
 
+export function formatHashrateTh(value: number | null | undefined): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) {
+    return "—";
+  }
+  if (value >= 1000) {
+    return `${(value / 1000).toFixed(2)} PH/s`;
+  }
+  return `${value.toLocaleString("en-US", {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  })} TH/s`;
+}
+
 export function formatUtcShort(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) {

@@ -3,7 +3,7 @@ import { DailyTickerStrip } from "@/components/DailyTickerStrip";
 import { HashrateTrendChart } from "@/components/HashrateTrendChart";
 import { ImportDataCtaBanner } from "@/components/ImportDataCtaBanner";
 import { KpiScorecard } from "@/components/KpiScorecard";
-import { formatUtcTimestamp } from "@/lib/format";
+import { formatHashrateTh, formatUtcTimestamp } from "@/lib/format";
 import type { IndexDashboardData, RegimeSignal } from "@/lib/types";
 
 interface IndexDashboardProps {
@@ -44,6 +44,11 @@ export function IndexDashboard({ initialData, siteUrl, googleSheetUrl }: IndexDa
           <p className="mt-1 text-sm text-ink-secondary">
             Blake2b rental clearing rates (<code className="font-mono text-xs text-ink">xbt_blake2b</code>) ·{" "}
             {latest.delay_minutes}-minute delayed public tier
+          </p>
+          <p className="mt-1.5 font-mono text-xs text-ink-muted tabular-nums">
+            Providers: <span className="text-ink-secondary">{latest.provider_count ?? "—"}</span> ·
+            Total Listed: <span className="text-ink-secondary">{formatHashrateTh(latest.total_listed_th)}</span> ·
+            Available: <span className="text-ink-secondary">{formatHashrateTh(latest.available_th)}</span>
           </p>
         </div>
 

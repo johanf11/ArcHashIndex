@@ -23,6 +23,9 @@ export const CSV_HEADERS = [
   "arb_spread_pct_p50",
   "active_rigs_count",
   "regime_signal",
+  "provider_count",
+  "total_listed_th",
+  "available_th",
 ] as const;
 
 export function escapeCsvCell(value: string): string {
@@ -71,9 +74,9 @@ function normalizeUtcIso(raw: string): string {
 }
 
 /**
- * Formats one delayed index row into the exact 16-column CSV contract
- * for Google Sheets `=IMPORTDATA(...)`, computing safe fallbacks when any
- * derived telemetry column is null.
+ * Formats one delayed index row into the 19-column CSV contract
+ * for Google Sheets `=IMPORTDATA(...)` (columns A–P unchanged, Q–S appended),
+ * computing safe fallbacks when any derived telemetry column is null.
  */
 export function formatCsvRow(row: PublicIndexDelayedRow): string[] {
   const btcUsd = toFiniteNumber(row.btc_usd);
@@ -82,6 +85,9 @@ export function formatCsvRow(row: PublicIndexDelayedRow): string[] {
   const xbtBlockReward = toFiniteNumber(row.xbt_block_reward);
   const xbtNetHashThs = toFiniteNumber(row.xbt_net_hash_ths);
   const activeRigsCount = toFiniteNumber(row.active_rigs_count);
+  const providerCount = toFiniteNumber(row.provider_count);
+  const totalListedTh = toFiniteNumber(row.total_listed_th);
+  const availableTh = toFiniteNumber(row.available_th);
 
   const p50Sats = toFiniteNumber(row.rent_p50_median);
   const p25Sats = toFiniteNumber(row.rent_p25) ?? toFiniteNumber(row.daily_p25_close);
@@ -153,6 +159,9 @@ export function formatCsvRow(row: PublicIndexDelayedRow): string[] {
     fmtNum(arbSpreadPctP50, 2),
     fmtInt(activeRigsCount),
     row.regime_signal ?? "",
+    fmtInt(providerCount),
+    fmtNum(totalListedTh, 2),
+    fmtNum(availableTh, 2),
   ];
 }
 
