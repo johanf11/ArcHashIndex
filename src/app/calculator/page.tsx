@@ -7,6 +7,7 @@ import {
   PLACEHOLDER_XBT_PAYMENT_ADDRESS,
 } from "@/lib/constants";
 import { buildMrrMarketplaceUrl } from "@/lib/mrr-links";
+import { fetchMonthlyPricing } from "@/lib/pricing";
 import { fetchDashboardData } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
@@ -18,7 +19,10 @@ export const metadata: Metadata = {
 };
 
 export default async function CalculatorPage() {
-  const data = await fetchDashboardData();
+  const [data, initialPricing] = await Promise.all([
+    fetchDashboardData(),
+    fetchMonthlyPricing(),
+  ]);
   const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL ?? DEFAULT_SITE_URL).replace(/\/+$/, "");
   const googleSheetUrl = process.env.NEXT_PUBLIC_GOOGLE_SHEET_URL ?? DEFAULT_GOOGLE_SHEET_URL;
   const xbtPaymentAddress =
@@ -34,6 +38,7 @@ export default async function CalculatorPage() {
   return (
     <ProCalculatorWorkspace
       initialDelayed={data.latest}
+      initialPricing={initialPricing}
       isPreview={data.isPreview}
       siteUrl={siteUrl}
       googleSheetUrl={googleSheetUrl}

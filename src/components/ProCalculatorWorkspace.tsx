@@ -26,7 +26,6 @@ import {
   isPlaceholderPaymentValue,
   MAX_EFFICIENCY_PCT,
   MIN_EFFICIENCY_PCT,
-  PRO_PASS_OPTIONS,
   SATS_PER_BTC,
 } from "@/lib/constants";
 import {
@@ -38,6 +37,7 @@ import {
   formatUsd,
   formatUtcTimestamp,
 } from "@/lib/format";
+import type { PricingPayload } from "@/lib/pricing";
 import type {
   LatestIndexPayload,
   ProLiveIndexPayload,
@@ -50,6 +50,7 @@ import { ProRigScanner } from "./ProRigScanner";
 
 interface ProCalculatorWorkspaceProps {
   initialDelayed: LatestIndexPayload;
+  initialPricing: PricingPayload;
   isPreview: boolean;
   siteUrl: string;
   googleSheetUrl: string;
@@ -85,6 +86,7 @@ const REGIME_BADGE_MAP: Record<
 
 export function ProCalculatorWorkspace({
   initialDelayed,
+  initialPricing,
   isPreview,
   siteUrl,
   googleSheetUrl,
@@ -368,7 +370,15 @@ export function ProCalculatorWorkspace({
   }
 
   const profitPositive = outputs.netDailyProfitUsd >= 0;
-  const passOptions = lockedPayload?.pass_options ?? PRO_PASS_OPTIONS;
+  const isFoundingPhase = initialPricing.active_phase === "founding";
+  const activePricingTiers = initialPricing.tiers;
+  const phase2Tiers = initialPricing.upcoming_phase2_tiers;
+  const refBtcUsdFormatted = Math.round(initialPricing.reference_btc_usd_30d).toLocaleString(
+    "en-US"
+  );
+  const p2OneMonth = phase2Tiers.find((t) => t.id === "1_month");
+  const p2ThreeMonths = phase2Tiers.find((t) => t.id === "3_months");
+  const p2SixMonths = phase2Tiers.find((t) => t.id === "6_months");
   const activePayAddress = paymentRail === "xbt" ? xbtPaymentAddress : lightningPaymentAddress;
   const activePayIsPlaceholder = isPlaceholderPaymentValue(activePayAddress);
 
@@ -407,7 +417,9 @@ export function ProCalculatorWorkspace({
                   ? isAdminSession
                     ? "Early Access Pro session active — real-time P10–P90 feed & Pro Google Sheet unlocked"
                     : "Live real-time P10–P90 feed unlocked via verified XBT sat pass"
-                  : "Locked to active XBT sat pass holders (1, 2, or 3-month passes)"}
+                  : isFoundingPhase
+                    ? "Locked to active XBT sat pass holders — Founding Miner Intro rates active"
+                    : "Locked to active XBT sat pass holders (1, 3, or 6-month passes)"}
               </p>
             </div>
 
@@ -523,28 +535,47 @@ export function ProCalculatorWorkspace({
                 </div>
               )}
 
-              {/* 1-Month / 2-Month / 3-Month Sat Pass Options */}
+              {/* Locked Monthly Sat Pass Tiers (Phase 1 Founding Miner / Phase 2 Standard) */}
               <div className="mt-8 border-t border-hairline pt-6">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <h3 className="text-sm font-semibold text-ink">
-                      Sat Pass Access Tiers
-                    </h3>
-                    <p className="mt-0.5 text-xs text-muted">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="text-sm font-semibold text-ink">
+                        Sat Pass Access Tiers
+                      </h3>
+                      {isFoundingPhase ? (
+                        <span
+                          id="founding-miner-rate-badge"
+                          className="rounded-md border border-baton/30 bg-baton/10 px-2.5 py-0.5 font-mono text-[10px] font-semibold tracking-[0.08em] text-baton uppercase"
+                        >
+                          FOUNDING MINER RATE
+                        </span>
+                      ) : (
+                        <span className="rounded-md border border-hairline bg-surface px-2.5 py-0.5 font-mono text-[10px] font-semibold tracking-[0.08em] text-muted uppercase">
+                          STANDARD RATE
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-1 text-xs text-muted">
                       Pay in sats to activate instant wallet-bound access — zero recurring billing.
                     </p>
                   </div>
-                  <span className="font-mono text-[11px] font-medium text-muted uppercase">
-                    1-Month · 2-Month · 3-Month
+                  <span className="font-mono text-[11px] font-medium text-muted uppercase tabular-nums">
+                    Locked {initialPricing.reset_cycle.locked_month} ·{" "}
+                    {isFoundingPhase ? "1-Month · 3-Month" : "1-Month · 3-Month · 6-Month"}
                   </span>
                 </div>
 
-                <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-3">
-                  {passOptions.map((pass) => {
-                    const isBestValue = pass.duration_days === 90;
+                <div
+                  className={`mt-4 grid grid-cols-1 gap-4 ${
+                    activePricingTiers.length === 2 ? "md:grid-cols-2" : "md:grid-cols-3"
+                  }`}
+                >
+                  {activePricingTiers.map((tier) => {
+                    const isBestValue = tier.badge === "Best Value";
                     return (
                       <div
-                        key={pass.id}
+                        key={tier.id}
                         className={`flex flex-col justify-between rounded-xl border p-4 transition-colors ${
                           isBestValue
                             ? "border-baton bg-canvas"
@@ -553,23 +584,42 @@ export function ProCalculatorWorkspace({
                       >
                         <div>
                           <div className="flex items-center justify-between gap-2">
-                            <span className="text-xs font-bold text-ink">{pass.label}</span>
-                            {isBestValue && (
-                              <span className="rounded-md bg-baton px-2 py-0.5 font-mono text-[10px] font-semibold tracking-[0.04em] text-white uppercase">
-                                Best Value
+                            <span className="text-xs font-bold text-ink">{tier.label}</span>
+                            {tier.badge && (
+                              <span
+                                className={`rounded-md px-2 py-0.5 font-mono text-[10px] font-semibold tracking-[0.04em] uppercase ${
+                                  isBestValue
+                                    ? "bg-baton text-white"
+                                    : "border border-hairline bg-surface text-ink"
+                                }`}
+                              >
+                                {tier.badge}
                               </span>
                             )}
                           </div>
                           <div className="mt-3 flex items-baseline gap-1.5">
                             <span className="font-mono text-2xl font-semibold tracking-tight text-baton tabular-nums">
-                              {pass.price_sats.toLocaleString("en-US")}
+                              {tier.price_sats.toLocaleString("en-US")}
                             </span>
                             <span className="font-mono text-xs font-medium text-muted">sats</span>
                           </div>
                           <div className="mt-0.5 font-mono text-[11px] text-muted tabular-nums">
-                            {pass.price_btc.toFixed(5)} BTC · {pass.duration_days} days
+                            {tier.months === 1 ? (
+                              <>
+                                ~${tier.usd_anchor}/mo
+                                {isFoundingPhase && " · Save vs. $50/mo standard"}
+                              </>
+                            ) : (
+                              <>
+                                ~${tier.usd_anchor} total · ~
+                                {tier.sats_per_month.toLocaleString("en-US")} sats/mo
+                              </>
+                            )}
                           </div>
-                          <p className="mt-3 text-xs leading-relaxed text-muted">{pass.summary}</p>
+                          <div className="mt-0.5 font-mono text-[10px] text-muted tabular-nums">
+                            {tier.price_btc.toFixed(5)} BTC · {tier.duration_days} days
+                          </div>
+                          <p className="mt-3 text-xs leading-relaxed text-muted">{tier.summary}</p>
                         </div>
 
                         <div className="mt-4 border-t border-hairline pt-3">
@@ -586,7 +636,7 @@ export function ProCalculatorWorkspace({
                                 className="h-3.5 w-3.5 shrink-0 text-status-healthy"
                                 aria-hidden="true"
                               />
-                              <span>Interactive efficiency &amp; spread engine</span>
+                              <span>Pro Rig Scanner &amp; 1-click MRR deep links</span>
                             </li>
                             <li className="flex items-center gap-1.5">
                               <CheckCircle2
@@ -601,6 +651,36 @@ export function ProCalculatorWorkspace({
                     );
                   })}
                 </div>
+
+                {/* Transparent Phase 2 & Monthly Reset Note */}
+                <p
+                  id="pricing-reset-note"
+                  className="mt-4 rounded-lg border border-hairline bg-surface/70 px-3.5 py-2.5 text-[11px] leading-relaxed text-muted"
+                >
+                  Sat prices are locked for the calendar month and reset on the 1st using the
+                  30-day trailing avg BTC/USD from Arc Hash Index (currently{" "}
+                  <span className="font-mono font-medium text-ink tabular-nums">
+                    ~${refBtcUsdFormatted}
+                  </span>
+                  ).{" "}
+                  {isFoundingPhase && p2OneMonth && p2ThreeMonths && p2SixMonths && (
+                    <>
+                      Founding Miner rates lock in early access ahead of Phase 2 standard pricing (
+                      <span className="font-mono font-medium text-ink tabular-nums">
+                        {p2OneMonth.price_sats.toLocaleString("en-US")} sats/mo
+                      </span>{" "}
+                      ·{" "}
+                      <span className="font-mono font-medium text-ink tabular-nums">
+                        {p2ThreeMonths.price_sats.toLocaleString("en-US")} sats/3 mo
+                      </span>{" "}
+                      ·{" "}
+                      <span className="font-mono font-medium text-ink tabular-nums">
+                        {p2SixMonths.price_sats.toLocaleString("en-US")} sats/6 mo
+                      </span>
+                      ).
+                    </>
+                  )}
+                </p>
               </div>
 
               {/* Pay & Activate Pass Section (XBT On-Chain + Lightning) */}
@@ -609,8 +689,9 @@ export function ProCalculatorWorkspace({
                   <div>
                     <h3 className="text-sm font-semibold text-ink">Pay &amp; Activate Pass</h3>
                     <p className="mt-0.5 text-xs text-muted">
-                      Send the exact sat tier amount below. Your sending address is auto-whitelisted
-                      every 15 minutes, or paste your TXID for instant unlock.
+                      Send the locked sat tier amount below (add a unique sat suffix, e.g. +1 to +99
+                      sats, if desired for unambiguous on-chain TXID matching), then paste your TXID
+                      for instant unlock.
                     </p>
                   </div>
 
@@ -698,8 +779,8 @@ export function ProCalculatorWorkspace({
                         Already sent XBT? Verify TXID for instant unlock
                       </div>
                       <p className="mt-0.5 text-[11px] text-muted">
-                        Checks the XBT (Blake2b) chain immediately and whitelists your wallet for
-                        30, 60, or 90 days based on the amount sent.
+                        Checks the XBT (Blake2b) chain immediately and whitelists your wallet based
+                        on the locked monthly sat tier sent.
                       </p>
                       <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                         <input
@@ -724,8 +805,13 @@ export function ProCalculatorWorkspace({
                         />
                       </div>
                       <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-mono text-[11px] text-muted">
-                          50k sats = 30d · 90k sats = 60d · 125k sats = 90d
+                        <span className="font-mono text-[11px] text-muted tabular-nums">
+                          {activePricingTiers
+                            .map(
+                              (t) =>
+                                `${t.price_sats.toLocaleString("en-US")} sats = ${t.duration_days}d`
+                            )
+                            .join(" · ")}
                         </span>
                         <button
                           id="verify-payment-claim-btn"
@@ -748,10 +834,16 @@ export function ProCalculatorWorkspace({
                     </form>
                   ) : (
                     <p className="mt-3 text-xs leading-relaxed text-muted">
-                      Send <span className="font-mono font-semibold text-ink">50,000</span>,{" "}
-                      <span className="font-mono font-semibold text-ink">90,000</span>, or{" "}
-                      <span className="font-mono font-semibold text-ink">125,000 sats</span> via
-                      Lightning and include your public XBT wallet address in the payment
+                      Send{" "}
+                      {activePricingTiers.map((t, idx) => (
+                        <span key={t.id}>
+                          {idx > 0 && (idx === activePricingTiers.length - 1 ? " or " : ", ")}
+                          <span className="font-mono font-semibold text-ink tabular-nums">
+                            {t.price_sats.toLocaleString("en-US")} sats
+                          </span>
+                        </span>
+                      ))}{" "}
+                      via Lightning and include your public XBT wallet address in the payment
                       comment/memo to whitelist your pass.
                     </p>
                   )}
