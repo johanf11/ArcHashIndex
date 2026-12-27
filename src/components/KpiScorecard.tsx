@@ -1,3 +1,4 @@
+import { KpiInfoTooltip } from "@/components/KpiInfoTooltip";
 import {
   formatBtc,
   formatHashrateTh,
@@ -34,10 +35,16 @@ export function KpiScorecard({ latest }: KpiScorecardProps) {
       {/* 1. Arc Hash Index P50 */}
       <article className="panel flex flex-col justify-between p-4">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[11px] font-semibold tracking-[0.06em] text-muted uppercase">
-            Arc Hash Index P50
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-[0.06em] text-muted uppercase">
+            <span className="h-1.5 w-1.5 rounded-full bg-baton" aria-hidden="true" />
+            <span>Arc Hash Index P50</span>
           </span>
-          <span className="h-2 w-2 rounded-full bg-baton" aria-hidden="true" />
+          <KpiInfoTooltip
+            label="Arc Hash Index P50"
+            definition="Median (middle) daily rental ask for 1 TH/s of BLAKE2b hashrate across active marketplace listings—resistant to extreme idle-rig outliers. Fuel Price shows the same rate in USD."
+            formula="P50 = Median(BTC/TH/d) | Fuel = P50 × BTC/USD"
+            desktopAlign="left"
+          />
         </div>
         <div className="mt-3">
           <div className="font-mono text-2xl font-semibold tracking-tight text-baton tabular-nums">
@@ -63,8 +70,15 @@ export function KpiScorecard({ latest }: KpiScorecardProps) {
 
       {/* 2. Intrinsic Network Yield */}
       <article className="panel flex flex-col justify-between p-4">
-        <div className="text-[11px] font-semibold tracking-[0.06em] text-muted uppercase">
-          Intrinsic Network Yield
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[11px] font-semibold tracking-[0.06em] text-muted uppercase">
+            Intrinsic Network Yield
+          </span>
+          <KpiInfoTooltip
+            label="Intrinsic Network Yield"
+            definition="Theoretical daily revenue earned by 1 TH/s at 100% uptime and 0% pool fee, converted to sats/TH/d at spot. Serves as the baseline floor for comparing rental asks."
+            formula="Yield = (1 / TH_per_XBT_d) × (XBT/BTC) × 10^8"
+          />
         </div>
         <div className="mt-3">
           <div className="font-mono text-2xl font-semibold tracking-tight text-ink tabular-nums">
@@ -85,8 +99,15 @@ export function KpiScorecard({ latest }: KpiScorecardProps) {
 
       {/* 3. All-In Cost @ 85% Eff */}
       <article className="panel flex flex-col justify-between p-4">
-        <div className="text-[11px] font-semibold tracking-[0.06em] text-muted uppercase">
-          All-In Cost @ 85% Eff
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[11px] font-semibold tracking-[0.06em] text-muted uppercase">
+            All-In Cost @ 85% Eff
+          </span>
+          <KpiInfoTooltip
+            label="All-In Cost @ 85% Eff"
+            definition="True effective cost per delivered TH/d after accounting for the 3.0% marketplace checkout fee and a 15% delivery haircut (stale shares, disconnects, routing loss)."
+            formula="All-In = P50 × (1 + 0.03) / 0.85"
+          />
         </div>
         <div className="mt-3">
           <div className="font-mono text-2xl font-semibold tracking-tight text-ink tabular-nums">
@@ -103,8 +124,15 @@ export function KpiScorecard({ latest }: KpiScorecardProps) {
 
       {/* 4. Target Max Bid Ceiling (+20%) */}
       <article className="panel flex flex-col justify-between p-4">
-        <div className="text-[11px] font-semibold tracking-[0.06em] text-muted uppercase">
-          Target Max Bid (+20%)
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[11px] font-semibold tracking-[0.06em] text-muted uppercase">
+            Target Max Bid (+20%)
+          </span>
+          <KpiInfoTooltip
+            label="Target Max Bid (+20%)"
+            definition="Disciplined raw bid ceiling set at 20% above intrinsic network yield. Bidding above this cap leaves little margin once fees and efficiency loss are applied."
+            formula="Max Bid = Intrinsic Yield × 1.20"
+          />
         </div>
         <div className="mt-3">
           <div className="font-mono text-2xl font-semibold tracking-tight text-ink tabular-nums">
@@ -123,8 +151,15 @@ export function KpiScorecard({ latest }: KpiScorecardProps) {
 
       {/* 5. Utilization % */}
       <article className="panel flex flex-col justify-between p-4">
-        <div className="text-[11px] font-semibold tracking-[0.06em] text-muted uppercase">
-          Utilization Rate
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[11px] font-semibold tracking-[0.06em] text-muted uppercase">
+            Utilization Rate
+          </span>
+          <KpiInfoTooltip
+            label="Utilization Rate"
+            definition="Share of total listed BLAKE2b hashrate currently rented. Higher utilization indicates tight supply (seller's market); lower utilization signals idle rig overhang."
+            formula="(Listed TH - Available TH) / Listed TH"
+          />
         </div>
         <div className="mt-3">
           <div className="font-mono text-2xl font-semibold tracking-tight text-ink tabular-nums">
