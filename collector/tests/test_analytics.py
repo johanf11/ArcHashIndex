@@ -275,3 +275,72 @@ def test_daily_ticker_rollup_bands_and_deltas() -> None:
     high = compute_daily_ticker_record("xbt_blake2b", target, high_snaps, prior)
     assert high is not None
     assert high.ref_band_label == "HIGH"
+
+
+def test_v2_baseline_flow_bid_ask_concentration_and_volumes() -> None:
+    silo = CHAIN_SILOS["xbt_blake2b"]
+    # 6 distinct owners totaling 100 TH/s: top 5 control 95 TH/s -> 95.0%
+    listings = [
+        _listing("r1", 3200.0, 30.0, None, status="available", owner="o1"),
+        _listing("r2", 3400.0, 25.0, None, status="available", owner="o2"),
+        _listing("r3", 2600.0, 20.0, None, status="rented", owner="o3"),
+        _listing("r4", 2800.0, 12.0, None, status="rented", owner="o4"),
+        _listing("r5", 3000.0, 8.0, None, status="rented", owner="o5"),
+        _listing("r6", 3600.0, 5.0, None, status="available", owner="o6"),
+    ]
+    # Previous snapshot (t-1): r3 & r4 were available (newly rented = 32 TH, 2 rigs);
+    # r1 was rented (released = 30 TH); r5 stayed rented; r2 stayed available.
+    prev_listings = [
+        {"source": "mrr", "rig_id": "r1", "status": "rented", "posted_hash_th": 30.0},
+        {"source": "mrr", "rig_id": "r2", "status": "available", "posted_hash_th": 25.0},
+        {"source": "mrr", "rig_id": "r3", "status": "available", "posted_hash_th": 20.0},
+        {"source": "mrr", "rig_id": "r4", "status": "available", "posted_hash_th": 12.0},
+        {"source": "mrr", "rig_id": "r5", "status": "rented", "posted_hash_th": 8.0},
+    ]
+    spot = ExchangeSpotData(
+        source="pyblock",
+        ts=1798408320,
+        xbt_usd=170.0,
+        btc_usd=50_000.0,
+        xbt_per_btc=0.0034,
+        spot_vol_btc_24h=7.25,
+        spot_vol_usd_24h=362_500.0,
+    )
+
+    snap = compute_survey_snapshot(
+        "xbt_blake2b",
+        NOW,
+        listings,
+        silo,
+        spot_data=spot,
+        previous_listings=prev_listings,
+    )
+    assert snap is not None
+    assert snap.schema_version == "v2.0"
+    assert snap.rent_p50_available == pytest.approx(3400.0)
+    assert snap.rent_p50_rented == pytest.approx(2800.0)
+    assert snap.owner_concentration_top5_pct == pytest.approx(95.0)
+    assert snap.newly_rented_th == pytest.approx(32.0)
+    assert snap.newly_rented_rigs_count == 2
+    assert snap.released_th == pytest.approx(30.0)
+    # Turnover = (32 + 30) / 100 * 100 = 62.0%
+    assert snap.turnover_rate_pct == pytest.approx(62.0)
+    # Implied 24h vol = rented_th (40) * rent_p50_rented (2800 / 1e8) = 0.00112 BTC ($56)
+    assert snap.implied_vol_btc_24h == pytest.approx(40.0 * (2800.0 / 1e8))
+    assert snap.implied_vol_usd_24h == pytest.approx(40.0 * (2800.0 / 1e8) * 50_000.0)
+    assert snap.spot_vol_btc_24h == pytest.approx(7.25)
+    assert snap.spot_vol_usd_24h == pytest.approx(362_500.0)
+
+    db_row = snap.to_db_dict()
+    assert db_row["schema_version"] == "v2.0"
+    assert db_row["newly_rented_rigs_count"] == 2
+    assert db_row["owner_concentration_top5_pct"] == pytest.approx(95.0)
+
+    # Without previous_listings, flow metrics must stay None (never fabricated zeros)
+    no_prev = compute_survey_snapshot("xbt_blake2b", NOW, listings, silo, spot_data=spot)
+    assert no_prev is not None
+    assert no_prev.newly_rented_th is None
+    assert no_prev.newly_rented_rigs_count is None
+    assert no_prev.released_th is None
+    assert no_prev.turnover_rate_pct is None
+

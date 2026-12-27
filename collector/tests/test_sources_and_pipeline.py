@@ -236,6 +236,7 @@ def test_pyblock_and_xbt_live_parsers() -> None:
                     "ask": 0.00354,
                     "spm_usd": 49846,
                     "btc_usd": 176.21,
+                    "vol24_btc": 2000.0,
                     "stale": False,
                 },
             },
@@ -263,6 +264,8 @@ def test_pyblock_and_xbt_live_parsers() -> None:
     assert spot.xbt_usd == pytest.approx(176.21)
     assert spot.btc_usd == pytest.approx(49846.0)
     assert spot.xbt_per_btc == pytest.approx(0.00353517)
+    assert spot.spot_vol_btc_24h == pytest.approx(2000.0 * 0.00353517)
+    assert spot.spot_vol_usd_24h == pytest.approx(2000.0 * 176.21)
 
     assert telem is not None
     assert telem.source == "xbt_live"

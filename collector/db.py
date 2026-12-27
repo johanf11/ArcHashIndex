@@ -59,6 +59,59 @@ class SupabaseRepository:
         logger.info("Upserted %d rows into public.raw_listings", len(rows))
         return len(rows)
 
+    def fetch_previous_raw_listings(
+        self,
+        chain_id: str,
+        before_snapshot_ts: datetime,
+        page_size: int = 1000,
+    ) -> list[dict[str, Any]] | None:
+        """Fetch valid raw_listings from the most recent prior snapshot (< before_snapshot_ts)."""
+        cutoff_iso = before_snapshot_ts.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+        snap_resp = (
+            self.client.table("survey_snapshots")
+            .select("snapshot_ts")
+            .eq("chain_id", chain_id)
+            .lt("snapshot_ts", cutoff_iso)
+            .order("snapshot_ts", desc=True)
+            .limit(1)
+            .execute()
+        )
+        snap_rows = getattr(snap_resp, "data", None) or []
+        if not snap_rows:
+            return None
+
+        prev_ts = snap_rows[0].get("snapshot_ts")
+        if not prev_ts:
+            return None
+
+        rows: list[dict[str, Any]] = []
+        offset = 0
+        while True:
+            resp = (
+                self.client.table("raw_listings")
+                .select("source,rig_id,status,posted_hash_th")
+                .eq("chain_id", chain_id)
+                .eq("snapshot_ts", prev_ts)
+                .eq("is_outlier_filtered", False)
+                .range(offset, offset + page_size - 1)
+                .execute()
+            )
+            chunk = getattr(resp, "data", None) or []
+            if not chunk:
+                break
+            rows.extend(chunk)
+            if len(chunk) < page_size:
+                break
+            offset += page_size
+
+        logger.info(
+            "Loaded %d previous raw_listings for %s from %s for t vs t-1 diff",
+            len(rows),
+            chain_id,
+            prev_ts,
+        )
+        return rows if rows else None
+
     def upsert_survey_snapshot(self, record: SurveySnapshotRecord) -> dict[str, Any]:
         """Idempotent upsert into public.survey_snapshots (ON CONFLICT chain_id, snapshot_ts)."""
         payload = record.to_db_dict()

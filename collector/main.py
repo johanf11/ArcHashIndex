@@ -161,10 +161,21 @@ def run_collection(
             )
             sources_status["nicehash"] = {"ok": False, "error": str(exc)}
 
-        # 5. Outlier filtering & Section 4 metric aggregation
+        # 5. Outlier filtering & Section 4 + v2.0 metric aggregation
         filtered_listings = apply_outlier_filters(raw_listings, silo)
         valid_count = sum(1 for r in filtered_listings if not r.is_outlier_filtered)
         outlier_count = len(filtered_listings) - valid_count
+
+        previous_listings = None
+        if not dry_run and repo is not None and hasattr(repo, "fetch_previous_raw_listings"):
+            try:
+                previous_listings = repo.fetch_previous_raw_listings(PRIMARY_CHAIN_ID, snapshot_ts)
+            except Exception as exc:
+                logger.warning(
+                    "Failed to fetch previous raw_listings for t vs t-1 diff (%s): %s; leaving flow metrics null",
+                    type(exc).__name__,
+                    exc,
+                )
 
         snapshot = compute_survey_snapshot(
             chain_id=PRIMARY_CHAIN_ID,
@@ -174,6 +185,7 @@ def run_collection(
             tenant_id=settings.tenant_id,
             telemetry=xbt_telemetry,
             spot_data=spot_data,
+            previous_listings=previous_listings,
         )
 
         if snapshot is None:

@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from dotenv import load_dotenv
 
 PRIMARY_CHAIN_ID = "xbt_blake2b"
+SCHEMA_VERSION = "v2.0"
 DEFAULT_TENANT_ID = "00000000-0000-0000-0000-000000000001"
 MARKETPLACE_FEE_RATE = 0.03
 MIN_DELIVERY_EFFICIENCY = 0.75

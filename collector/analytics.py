@@ -18,6 +18,7 @@ from collector.config import (
     MARKETPLACE_FEE_RATE,
     MAX_DELIVERY_EFFICIENCY,
     MIN_DELIVERY_EFFICIENCY,
+    SCHEMA_VERSION,
     SECONDS_PER_DAY,
 )
 from collector.models import (
@@ -92,6 +93,7 @@ def compute_survey_snapshot(
     telemetry: NetworkTelemetry | None = None,
     spot_data: ExchangeSpotData | None = None,
     interval_granularity: str = "15m",
+    previous_listings: Sequence[Mapping[str, Any]] | None = None,
 ) -> SurveySnapshotRecord | None:
     """Aggregate valid (non-outlier) listings into a SurveySnapshotRecord.
 
@@ -140,6 +142,12 @@ def compute_survey_snapshot(
         float(np.dot(asks, weights) / total_weight) if total_weight > 0 else rent_mean_unweighted
     )
 
+    # v2.0 True bid-ask / clearing split (available asks vs. actually rented rigs)
+    avail_asks = df.loc[df["status"] == "available", "ask_native_day"].to_numpy(dtype=float)
+    rented_asks = df.loc[df["status"] == "rented", "ask_native_day"].to_numpy(dtype=float)
+    rent_p50_available = float(np.percentile(avail_asks, 50)) if len(avail_asks) > 0 else None
+    rent_p50_rented = float(np.percentile(rented_asks, 50)) if len(rented_asks) > 0 else None
+
     # Section 4B: Market Capacity, Supply & Utilization
     available_th = float(df.loc[df["status"] == "available", "posted_hash_th"].sum())
     rented_th = float(df.loc[df["status"] == "rented", "posted_hash_th"].sum())
@@ -147,18 +155,70 @@ def compute_survey_snapshot(
     total_listed_th = available_th + rented_th if (available_th + rented_th) >= sum_posted_th else sum_posted_th
     active_rigs_count = int(len(df))
     provider_count = len({str(rec.source).strip().lower() for rec in valid if str(rec.source).strip()})
-    owner_handles = {
-        f"{str(rec.source).strip().lower()}:{owner_val.lower()}"
-        for rec in valid
-        for owner_val in [str(rec.owner or rec.raw_payload.get("owner") or "").strip()]
-        if owner_val
-    }
-    unique_owners_count = len(owner_handles) if owner_handles else None
+
+    # v2.0 Market structure & oligopoly tracking (top-5 owner concentration %)
+    owner_th_map: dict[str, float] = {}
+    for rec in valid:
+        owner_val = str(rec.owner or rec.raw_payload.get("owner") or "").strip()
+        if owner_val:
+            owner_key = f"{str(rec.source).strip().lower()}:{owner_val.lower()}"
+            owner_th_map[owner_key] = owner_th_map.get(owner_key, 0.0) + max(0.0, float(rec.posted_hash_th))
+    unique_owners_count = len(owner_th_map) if owner_th_map else None
+    total_owner_th = sum(owner_th_map.values())
+    if owner_th_map and total_owner_th > 0:
+        top5_th = sum(sorted(owner_th_map.values(), reverse=True)[:5])
+        owner_concentration_top5_pct: float | None = min(max((top5_th / total_owner_th) * 100.0, 0.0), 100.0)
+    else:
+        owner_concentration_top5_pct = None
+
     utilization_pct = (
         min(max((rented_th / total_listed_th) * 100.0, 0.0), 100.0)
         if total_listed_th > 0
         else None
     )
+
+    # v2.0 Volume & marketplace velocity (diffing raw_listings t vs t-1)
+    newly_rented_th: float | None = None
+    newly_rented_rigs_count: int | None = None
+    released_th: float | None = None
+    turnover_rate_pct: float | None = None
+    if previous_listings:
+        prev_map: dict[tuple[str, str], tuple[str, float]] = {}
+        for prev in previous_listings:
+            p_src = str(prev.get("source") or "").strip().lower()
+            p_rig = str(prev.get("rig_id") or "").strip()
+            if not p_src or not p_rig:
+                continue
+            p_status = str(prev.get("status") or "").strip().lower()
+            try:
+                p_th = max(0.0, float(prev.get("posted_hash_th") or 0.0))
+            except (TypeError, ValueError):
+                p_th = 0.0
+            prev_map[(p_src, p_rig)] = (p_status, p_th)
+
+        if prev_map:
+            new_th = 0.0
+            new_cnt = 0
+            rel_th = 0.0
+            for rec in valid:
+                key = (str(rec.source).strip().lower(), str(rec.rig_id).strip())
+                prev_entry = prev_map.get(key)
+                if prev_entry is None:
+                    continue
+                prev_status, prev_th = prev_entry
+                curr_status = str(rec.status).strip().lower()
+                curr_th = max(0.0, float(rec.posted_hash_th))
+                if curr_status == "rented" and prev_status != "rented":
+                    new_th += curr_th
+                    new_cnt += 1
+                elif curr_status == "available" and prev_status == "rented":
+                    rel_th += curr_th if curr_th > 0 else prev_th
+
+            newly_rented_th = new_th
+            newly_rented_rigs_count = new_cnt
+            released_th = rel_th
+            if total_listed_th > 0:
+                turnover_rate_pct = ((new_th + rel_th) / total_listed_th) * 100.0
 
     # Section 4C: Posted vs. Delivered Hashrate (nullable when telemetry omitted)
     posted_hash_th = sum_posted_th
@@ -293,6 +353,33 @@ def compute_survey_snapshot(
 
             regime_signal = classify_regime(arb_spread_pct_eff_p50, raw_premium_pct_p50)
 
+    # v2.0 Implied 24h rental run-rate volume & spot 24h volume comparison
+    clearing_rate_sats = (
+        rent_p50_rented
+        if rent_p50_rented is not None and rent_p50_rented > 0
+        else rent_p50_median
+    )
+    implied_vol_btc_24h: float | None = (
+        rented_th * (clearing_rate_sats / silo.btc_to_native_multiplier)
+        if rented_th >= 0 and clearing_rate_sats > 0
+        else None
+    )
+    implied_vol_usd_24h: float | None = (
+        implied_vol_btc_24h * btc_usd
+        if implied_vol_btc_24h is not None and btc_usd is not None and btc_usd > 0
+        else None
+    )
+    spot_vol_btc_24h: float | None = (
+        float(spot_data.spot_vol_btc_24h)
+        if spot_data is not None and spot_data.spot_vol_btc_24h and spot_data.spot_vol_btc_24h > 0
+        else None
+    )
+    spot_vol_usd_24h: float | None = (
+        float(spot_data.spot_vol_usd_24h)
+        if spot_data is not None and spot_data.spot_vol_usd_24h and spot_data.spot_vol_usd_24h > 0
+        else None
+    )
+
     return SurveySnapshotRecord(
         tenant_id=tenant_id,
         chain_id=chain_id,
@@ -335,6 +422,18 @@ def compute_survey_snapshot(
         breakeven_xbt_usd_p50=_finite_or_none(breakeven_xbt_usd_p50),
         provider_count=provider_count,
         unique_owners_count=unique_owners_count,
+        newly_rented_th=_finite_or_none(newly_rented_th),
+        newly_rented_rigs_count=newly_rented_rigs_count,
+        released_th=_finite_or_none(released_th),
+        implied_vol_btc_24h=_finite_or_none(implied_vol_btc_24h),
+        implied_vol_usd_24h=_finite_or_none(implied_vol_usd_24h),
+        turnover_rate_pct=_finite_or_none(turnover_rate_pct),
+        rent_p50_available=_finite_or_none(rent_p50_available),
+        rent_p50_rented=_finite_or_none(rent_p50_rented),
+        owner_concentration_top5_pct=_finite_or_none(owner_concentration_top5_pct),
+        spot_vol_btc_24h=_finite_or_none(spot_vol_btc_24h),
+        spot_vol_usd_24h=_finite_or_none(spot_vol_usd_24h),
+        schema_version=SCHEMA_VERSION,
     )
 
 

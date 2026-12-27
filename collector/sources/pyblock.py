@@ -49,6 +49,18 @@ def parse_pyblock_payload(payload: dict[str, Any]) -> ExchangeSpotData | None:
     ts_raw = now_obj.get("ts")
     ts = int(ts_raw) if isinstance(ts_raw, (int, float)) and not isinstance(ts_raw, bool) else None
 
+    # On PyBLØCK, `btc` = XBT/BLAKE2b, so `now.vol24_btc` is 24h volume in XBT units.
+    vol24_xbt = _safe_float(now_obj.get("vol24_btc"))
+    spot_vol_btc_24h: float | None = None
+    spot_vol_usd_24h: float | None = None
+    if vol24_xbt is not None and vol24_xbt > 0:
+        if xbt_per_btc is not None and xbt_per_btc > 0:
+            spot_vol_btc_24h = vol24_xbt * xbt_per_btc
+        if xbt_usd is not None and xbt_usd > 0:
+            spot_vol_usd_24h = vol24_xbt * xbt_usd
+        elif spot_vol_btc_24h is not None and btc_usd is not None and btc_usd > 0:
+            spot_vol_usd_24h = spot_vol_btc_24h * btc_usd
+
     return ExchangeSpotData(
         source="pyblock",
         ts=ts,
@@ -58,6 +70,8 @@ def parse_pyblock_payload(payload: dict[str, Any]) -> ExchangeSpotData | None:
         bid=_safe_float(now_obj.get("bid")),
         ask=_safe_float(now_obj.get("ask")),
         stale=bool(now_obj.get("stale", False)),
+        spot_vol_btc_24h=spot_vol_btc_24h,
+        spot_vol_usd_24h=spot_vol_usd_24h,
     )
 
 

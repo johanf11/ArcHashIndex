@@ -97,6 +97,8 @@ class ExchangeSpotData:
     bid: float | None = None
     ask: float | None = None
     stale: bool = False
+    spot_vol_btc_24h: float | None = None
+    spot_vol_usd_24h: float | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return _sanitize_dict(
@@ -109,6 +111,8 @@ class ExchangeSpotData:
                 "bid": self.bid,
                 "ask": self.ask,
                 "stale": self.stale,
+                "spot_vol_btc_24h": self.spot_vol_btc_24h,
+                "spot_vol_usd_24h": self.spot_vol_usd_24h,
             }
         )
 
@@ -206,6 +210,19 @@ class SurveySnapshotRecord:
     unique_owners_count: int | None = None
     # Effective Spread % at P50 with 3% fee & 75% delivered efficiency (migration 005)
     arb_spread_pct_eff_p50: float | None = None
+    # Schema v2.0 baseline metrics (migration 006)
+    newly_rented_th: float | None = None
+    newly_rented_rigs_count: int | None = None
+    released_th: float | None = None
+    implied_vol_btc_24h: float | None = None
+    implied_vol_usd_24h: float | None = None
+    turnover_rate_pct: float | None = None
+    rent_p50_available: float | None = None
+    rent_p50_rented: float | None = None
+    owner_concentration_top5_pct: float | None = None
+    spot_vol_btc_24h: float | None = None
+    spot_vol_usd_24h: float | None = None
+    schema_version: str = "v2.0"
 
     def to_db_dict(self) -> dict[str, Any]:
         """Serialize strictly to public.survey_snapshots columns."""
@@ -256,6 +273,22 @@ class SurveySnapshotRecord:
                     if self.unique_owners_count is not None
                     else None
                 ),
+                "newly_rented_th": self.newly_rented_th,
+                "newly_rented_rigs_count": (
+                    int(self.newly_rented_rigs_count)
+                    if self.newly_rented_rigs_count is not None
+                    else None
+                ),
+                "released_th": self.released_th,
+                "implied_vol_btc_24h": self.implied_vol_btc_24h,
+                "implied_vol_usd_24h": self.implied_vol_usd_24h,
+                "turnover_rate_pct": self.turnover_rate_pct,
+                "rent_p50_available": self.rent_p50_available,
+                "rent_p50_rented": self.rent_p50_rented,
+                "owner_concentration_top5_pct": self.owner_concentration_top5_pct,
+                "spot_vol_btc_24h": self.spot_vol_btc_24h,
+                "spot_vol_usd_24h": self.spot_vol_usd_24h,
+                "schema_version": self.schema_version,
             }
         )
 
