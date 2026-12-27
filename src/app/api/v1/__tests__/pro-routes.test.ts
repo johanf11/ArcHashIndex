@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ProLiveIndexRow, ProSubscriptionRow } from "@/lib/types";
+import type { ProLiveIndexRow, ProRawListingRow, ProSubscriptionRow } from "@/lib/types";
 
 interface RecordedCall {
   table: string;
@@ -14,6 +14,7 @@ const mockAdminState = {
   recordedCalls: [] as RecordedCall[],
   subscriptions: [] as ProSubscriptionRow[],
   liveRows: [] as ProLiveIndexRow[],
+  rawListings: [] as ProRawListingRow[],
 };
 
 function createFakeAdminClient() {
@@ -29,6 +30,10 @@ function createFakeAdminClient() {
           call.filters.push({ op: "eq", col, val });
           return builder;
         },
+        lte(col: string, val: unknown) {
+          call.filters.push({ op: "lte", col, val });
+          return builder;
+        },
         in(col: string, val: unknown) {
           call.filters.push({ op: "in", col, val });
           return builder;
@@ -40,12 +45,14 @@ function createFakeAdminClient() {
           return builder;
         },
         then(onFulfilled: (v: { data: unknown[]; error: null }) => unknown) {
-          const data =
-            table === "pro_subscriptions"
-              ? mockAdminState.subscriptions
-              : table === "v_pro_index_live"
-                ? mockAdminState.liveRows
-                : [];
+          let data: unknown[] = [];
+          if (table === "pro_subscriptions") {
+            data = mockAdminState.subscriptions;
+          } else if (table === "v_pro_index_live") {
+            data = mockAdminState.liveRows;
+          } else if (table === "raw_listings") {
+            data = mockAdminState.rawListings;
+          }
           return Promise.resolve({ data, error: null }).then(onFulfilled);
         },
       };
@@ -72,6 +79,7 @@ vi.mock("@/lib/supabase-admin", async () => {
 
 import { POST as postProVerify } from "@/app/api/v1/pro/verify/route";
 import { GET as getProIndex } from "@/app/api/v1/pro/index/route";
+import { GET as getProListings } from "@/app/api/v1/pro/listings/route";
 
 const ACTIVE_SUB: ProSubscriptionRow = {
   id: 1,
@@ -176,12 +184,92 @@ function collectFiles(dir: string): string[] {
   return out;
 }
 
+const SAMPLE_RAW_LISTINGS: ProRawListingRow[] = [
+  {
+    source: "mrr",
+    rig_id: "241590",
+    ask_native_day: 2950,
+    posted_hash_th: 18.0,
+    delivered_hash_th: 16.2,
+    rpi_score: 96.4,
+    status: "available",
+    snapshot_ts: "2026-12-27T20:15:00Z",
+    raw_payload: {
+      region: "eu-de",
+      minhours: 6,
+      maxhours: 72,
+      owner: "miner_eu",
+      secret_internal: "must_not_leak",
+    },
+  },
+  {
+    source: "mrr",
+    rig_id: "241589",
+    ask_native_day: 2710,
+    posted_hash_th: 24.5,
+    delivered_hash_th: 21.8,
+    rpi_score: 99.2,
+    status: "available",
+    snapshot_ts: "2026-12-27T20:15:00Z",
+    raw_payload: {
+      region: "us-east",
+      minhours: "3",
+      maxhours: "168",
+      owner: "miner_us",
+    },
+  },
+  {
+    source: "mrr",
+    rig_id: "241588",
+    ask_native_day: 2710,
+    posted_hash_th: 10.0,
+    delivered_hash_th: 8.5,
+    rpi_score: 94.0,
+    status: "available",
+    snapshot_ts: "2026-12-27T20:15:00Z",
+    raw_payload: {
+      region: "us-west",
+      minhours: 3,
+      maxhours: 48,
+    },
+  },
+  {
+    source: "nicehash",
+    rig_id: "BLAKE2B_SIA:USA:9911",
+    ask_native_day: 2800,
+    posted_hash_th: 40.0,
+    delivered_hash_th: null,
+    rpi_score: null,
+    status: "available",
+    snapshot_ts: "2026-12-27T20:15:00Z",
+    raw_payload: {
+      market: "USA",
+    },
+  },
+  {
+    source: "mrr",
+    rig_id: "241599",
+    ask_native_day: 2650,
+    posted_hash_th: 30.0,
+    delivered_hash_th: 27.0,
+    rpi_score: 98.1,
+    status: "rented",
+    snapshot_ts: "2026-12-27T20:15:00Z",
+    raw_payload: {
+      region: "ap-sg",
+      minhours: 12,
+      maxhours: 120,
+    },
+  },
+];
+
 describe("Pro Wallet-Gated API routes (/api/v1/pro/*)", () => {
   beforeEach(() => {
     mockAdminState.configError = false;
     mockAdminState.recordedCalls = [];
     mockAdminState.subscriptions = [ACTIVE_SUB];
     mockAdminState.liveRows = [SAMPLE_LIVE_ROW];
+    mockAdminState.rawListings = [...SAMPLE_RAW_LISTINGS];
   });
 
   it("GET /api/v1/pro/index returns 200 with full real-time Pro metrics for an active wallet pass", async () => {
@@ -341,6 +429,111 @@ describe("Pro Wallet-Gated API routes (/api/v1/pro/*)", () => {
     expect(unconfigured.status).toBe(503);
   });
 
+  it("GET /api/v1/pro/listings enforces Pro auth (403 unauthorized, never queries raw_listings)", async () => {
+    mockAdminState.subscriptions = [];
+    const req = new NextRequest(
+      "http://localhost:3000/api/v1/pro/listings?xbt_address=bc1qunknownwallet999&max_sats=3000"
+    );
+    const res = await getProListings(req);
+
+    expect(res.status).toBe(403);
+    expect(res.headers.get("cache-control")).toContain("no-store");
+    const json = await res.json();
+    expect(json.authorized).toBe(false);
+    expect(json.code).toBe("PRO_SUBSCRIPTION_REQUIRED");
+    expect(json).not.toHaveProperty("listings");
+    expect(json).not.toHaveProperty("summary");
+    expect(mockAdminState.recordedCalls.some((c) => c.table === "raw_listings")).toBe(false);
+
+    // Missing/malformed address returns 400 and never queries raw_listings
+    mockAdminState.recordedCalls = [];
+    const badReq = new NextRequest("http://localhost:3000/api/v1/pro/listings");
+    const badRes = await getProListings(badReq);
+    expect(badRes.status).toBe(400);
+    expect(mockAdminState.recordedCalls.some((c) => c.table === "raw_listings")).toBe(false);
+  });
+
+  it("GET /api/v1/pro/listings filters, sorts, builds MRR/NiceHash deep links, and strips raw_payload", async () => {
+    const req = new NextRequest(
+      `http://localhost:3000/api/v1/pro/listings?xbt_address=${ACTIVE_SUB.xbt_address}&max_sats=2850&status=available&limit=2`
+    );
+    const res = await getProListings(req);
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("private, no-store, max-age=0");
+    const json = await res.json();
+
+    expect(json.chain_id).toBe("xbt_blake2b");
+    expect(json.snapshot_ts).toBe("2026-12-27T20:15:00.000Z");
+    expect(json.max_sats).toBe(2850);
+    expect(json.status_filter).toBe("available");
+
+    // 3 available rigs <= 2850 sats: #241589 (2710, 24.5 TH), #241588 (2710, 10.0 TH), nicehash (2800, 40.0 TH)
+    expect(json.summary).toEqual({
+      matching_rigs: 3,
+      matching_available_th: 74.5,
+      cheapest_sats: 2710,
+    });
+
+    // Limited to 2, sorted by ask_native_day ASC then posted_hash_th DESC
+    expect(json.listings).toHaveLength(2);
+    expect(json.listings[0]).toEqual({
+      source: "mrr",
+      rig_id: "241589",
+      ask_sats_th_day: 2710,
+      posted_hash_th: 24.5,
+      delivered_hash_th: 21.8,
+      delivered_eff_pct: 88.98,
+      rpi_score: 99.2,
+      status: "available",
+      region: "us-east",
+      min_hours: 3,
+      max_hours: 168,
+      deep_link: "https://www.miningrigrentals.com/rigs/241589",
+    });
+    expect(json.listings[1].rig_id).toBe("241588");
+    expect(json.listings[1].deep_link).toBe("https://www.miningrigrentals.com/rigs/241588");
+    expect(json.listings[0]).not.toHaveProperty("raw_payload");
+    expect(json.listings[0]).not.toHaveProperty("owner");
+
+    // Verify DB query filters strictly enforce xbt_blake2b and is_outlier_filtered = false
+    const rawCalls = mockAdminState.recordedCalls.filter((c) => c.table === "raw_listings");
+    expect(rawCalls.length).toBeGreaterThanOrEqual(2);
+    for (const call of rawCalls) {
+      expect(call.filters).toContainEqual({ op: "eq", col: "chain_id", val: "xbt_blake2b" });
+      expect(call.filters).toContainEqual({ op: "eq", col: "is_outlier_filtered", val: false });
+    }
+
+    // Verify status=all + x-admin-code header returns rented rigs and NiceHash deep link
+    const prevSecret = process.env.PRO_ADMIN_SECRET;
+    process.env.PRO_ADMIN_SECRET = "test-listings-admin-secret";
+    try {
+      const adminReq = new NextRequest(
+        "http://localhost:3000/api/v1/pro/listings?status=all&limit=10",
+        { headers: { "x-admin-code": "test-listings-admin-secret" } }
+      );
+      const adminRes = await getProListings(adminReq);
+      expect(adminRes.status).toBe(200);
+      const adminJson = await adminRes.json();
+      expect(adminJson.status_filter).toBe("all");
+      expect(adminJson.summary.matching_rigs).toBe(5);
+      // Rented rig #241599 (2650 sats) sorts first when status=all, but does not inflate matching_available_th
+      expect(adminJson.listings[0].rig_id).toBe("241599");
+      expect(adminJson.listings[0].status).toBe("rented");
+      expect(adminJson.summary.matching_available_th).toBe(92.5);
+      const nhListing = adminJson.listings.find(
+        (l: { source: string }) => l.source === "nicehash"
+      );
+      expect(nhListing?.deep_link).toBe("https://www.nicehash.com/my/marketplace/BLAKE2B_SIA");
+    } finally {
+      if (prevSecret === undefined) {
+        delete process.env.PRO_ADMIN_SECRET;
+      } else {
+        process.env.PRO_ADMIN_SECRET = prevSecret;
+      }
+    }
+  });
+
   it("never imports supabase-admin or references server secrets in client components or public routes", () => {
     const srcRoot = path.resolve(process.cwd(), "src");
     const allowedAdminFiles = new Set([
@@ -349,6 +542,7 @@ describe("Pro Wallet-Gated API routes (/api/v1/pro/*)", () => {
       path.join(srcRoot, "lib", "pro-payments.ts"),
       path.join(srcRoot, "app", "api", "v1", "pro", "verify", "route.ts"),
       path.join(srcRoot, "app", "api", "v1", "pro", "index", "route.ts"),
+      path.join(srcRoot, "app", "api", "v1", "pro", "listings", "route.ts"),
       path.join(srcRoot, "app", "api", "v1", "pro", "claim", "route.ts"),
     ]);
 

@@ -3,9 +3,13 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { CHAIN_ID, PRO_PASS_OPTIONS } from "./constants";
 import { getServiceRoleSupabaseClient } from "./supabase-admin";
 import type {
+  ProListingDto,
+  ProListingsPayload,
+  ProListingsStatusFilter,
   ProLiveIndexPayload,
   ProLiveIndexRow,
   ProLockedPayload,
+  ProRawListingRow,
   ProSubscriptionInfo,
   ProSubscriptionRow,
 } from "./types";
@@ -274,3 +278,184 @@ export async function fetchLiveProIndex(
     subscription,
   };
 }
+
+const RAW_LISTING_COLUMNS = [
+  "source",
+  "rig_id",
+  "ask_native_day",
+  "posted_hash_th",
+  "delivered_hash_th",
+  "rpi_score",
+  "status",
+  "snapshot_ts",
+  "raw_payload",
+].join(",");
+
+export const MRR_MARKETPLACE_URL = "https://www.miningrigrentals.com/rigs/blake2b";
+export const NICEHASH_MARKETPLACE_URL = "https://www.nicehash.com/my/marketplace/BLAKE2B_SIA";
+
+export function buildListingDeepLink(source: string, rigId: string): string {
+  const normalized = source.trim().toLowerCase();
+  if (normalized === "mrr") {
+    return `https://www.miningrigrentals.com/rigs/${encodeURIComponent(rigId.trim())}`;
+  }
+  if (normalized === "nicehash") {
+    return NICEHASH_MARKETPLACE_URL;
+  }
+  return MRR_MARKETPLACE_URL;
+}
+
+function extractRawPayloadFields(rawPayload: unknown): {
+  region: string | null;
+  min_hours: number | null;
+  max_hours: number | null;
+} {
+  if (!rawPayload || typeof rawPayload !== "object" || Array.isArray(rawPayload)) {
+    return { region: null, min_hours: null, max_hours: null };
+  }
+  const record = rawPayload as Record<string, unknown>;
+  const rawRegion = record.region;
+  const region =
+    typeof rawRegion === "string" && rawRegion.trim().length > 0 ? rawRegion.trim() : null;
+  const min_hours = num(record.minhours);
+  const max_hours = num(record.maxhours);
+  return { region, min_hours, max_hours };
+}
+
+function mapRawListingToDto(row: ProRawListingRow): ProListingDto {
+  const askSats = num(row.ask_native_day) ?? 0;
+  const postedTh = num(row.posted_hash_th) ?? 0;
+  const deliveredTh = num(row.delivered_hash_th);
+  const deliveredEffPct =
+    deliveredTh !== null && postedTh > 0
+      ? Number(((deliveredTh / postedTh) * 100).toFixed(2))
+      : null;
+  const rpiScore = num(row.rpi_score);
+  const { region, min_hours, max_hours } = extractRawPayloadFields(row.raw_payload);
+  const source = String(row.source ?? "").trim();
+  const rigId = String(row.rig_id ?? "").trim();
+
+  return {
+    source,
+    rig_id: rigId,
+    ask_sats_th_day: Number(askSats.toFixed(2)),
+    posted_hash_th: Number(postedTh.toFixed(4)),
+    delivered_hash_th: deliveredTh !== null ? Number(deliveredTh.toFixed(4)) : null,
+    delivered_eff_pct: deliveredEffPct,
+    rpi_score: rpiScore !== null ? Number(rpiScore.toFixed(2)) : null,
+    status: String(row.status ?? "").trim().toLowerCase(),
+    region,
+    min_hours,
+    max_hours,
+    deep_link: buildListingDeepLink(source, rigId),
+  };
+}
+
+export interface FetchProListingsOptions {
+  maxSats?: number | null;
+  status?: ProListingsStatusFilter;
+  limit?: number;
+}
+
+/**
+ * Queries latest 15-minute raw marketplace listings from public.raw_listings
+ * strictly for chain_id = 'xbt_blake2b' and is_outlier_filtered = false.
+ * Caller MUST verify Pro subscription or admin secret first.
+ */
+export async function fetchProRawListings(
+  options: FetchProListingsOptions = {},
+  clientArg?: SupabaseClient
+): Promise<ProListingsPayload | null> {
+  const client = clientArg ?? getServiceRoleSupabaseClient();
+  const maxSats =
+    options.maxSats !== undefined && options.maxSats !== null && Number.isFinite(options.maxSats)
+      ? options.maxSats
+      : null;
+  const statusFilter: ProListingsStatusFilter = options.status === "all" ? "all" : "available";
+  const limit = Math.min(100, Math.max(1, Math.trunc(options.limit ?? 50)));
+
+  const { data: latestData, error: latestError } = await client
+    .from("raw_listings")
+    .select("snapshot_ts")
+    .eq("chain_id", CHAIN_ID)
+    .eq("is_outlier_filtered", false)
+    .order("snapshot_ts", { ascending: false })
+    .limit(1);
+
+  if (latestError) {
+    throw new Error(`Failed to fetch latest raw listings timestamp: ${latestError.message}`);
+  }
+
+  const latestRow = (latestData?.[0] ?? null) as { snapshot_ts?: string } | null;
+  if (!latestRow?.snapshot_ts) {
+    return null;
+  }
+
+  const latestSnapshotTs = latestRow.snapshot_ts;
+
+  let query = client
+    .from("raw_listings")
+    .select(RAW_LISTING_COLUMNS)
+    .eq("chain_id", CHAIN_ID)
+    .eq("is_outlier_filtered", false)
+    .eq("snapshot_ts", latestSnapshotTs);
+
+  if (statusFilter === "available") {
+    query = query.eq("status", "available");
+  }
+  if (maxSats !== null) {
+    query = query.lte("ask_native_day", maxSats);
+  }
+
+  const { data, error } = await query
+    .order("ask_native_day", { ascending: true })
+    .order("posted_hash_th", { ascending: false })
+    .limit(1000);
+
+  if (error) {
+    throw new Error(`Failed to fetch Pro raw listings: ${error.message}`);
+  }
+
+  const rows = (data ?? []) as unknown as ProRawListingRow[];
+  const mapped = rows
+    .filter((row) => {
+      if (statusFilter === "available" && String(row.status ?? "").toLowerCase() !== "available") {
+        return false;
+      }
+      if (maxSats !== null) {
+        const ask = num(row.ask_native_day);
+        if (ask === null || ask > maxSats) return false;
+      }
+      return true;
+    })
+    .map(mapRawListingToDto)
+    .sort((a, b) => {
+      if (a.ask_sats_th_day !== b.ask_sats_th_day) {
+        return a.ask_sats_th_day - b.ask_sats_th_day;
+      }
+      return b.posted_hash_th - a.posted_hash_th;
+    });
+
+  let matchingAvailableTh = 0;
+  for (const item of mapped) {
+    if (item.status === "available") {
+      matchingAvailableTh += item.posted_hash_th;
+    }
+  }
+
+  const cheapestSats = mapped.length > 0 ? mapped[0].ask_sats_th_day : null;
+
+  return {
+    chain_id: CHAIN_ID,
+    snapshot_ts: new Date(latestSnapshotTs).toISOString(),
+    max_sats: maxSats,
+    status_filter: statusFilter,
+    summary: {
+      matching_rigs: mapped.length,
+      matching_available_th: Number(matchingAvailableTh.toFixed(2)),
+      cheapest_sats: cheapestSats,
+    },
+    listings: mapped.slice(0, limit),
+  };
+}
+

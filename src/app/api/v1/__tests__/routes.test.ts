@@ -324,6 +324,7 @@ describe("Public API v1 routes", () => {
       path.join(srcRoot, "lib", "pro-payments.ts"),
       path.join(srcRoot, "app", "api", "v1", "pro", "verify", "route.ts"),
       path.join(srcRoot, "app", "api", "v1", "pro", "index", "route.ts"),
+      path.join(srcRoot, "app", "api", "v1", "pro", "listings", "route.ts"),
       path.join(srcRoot, "app", "api", "v1", "pro", "claim", "route.ts"),
     ]);
     const files = collectSourceFiles(srcRoot).filter((f) => !serverOnlyProFiles.has(f));

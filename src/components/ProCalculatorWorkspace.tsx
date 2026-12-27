@@ -27,6 +27,7 @@ import {
   MAX_EFFICIENCY_PCT,
   MIN_EFFICIENCY_PCT,
   PRO_PASS_OPTIONS,
+  SATS_PER_BTC,
 } from "@/lib/constants";
 import {
   formatBtc,
@@ -45,6 +46,7 @@ import type {
   ProVerifySuccessPayload,
 } from "@/lib/types";
 import { ImportDataModal } from "./ImportDataModal";
+import { ProRigScanner } from "./ProRigScanner";
 
 interface ProCalculatorWorkspaceProps {
   initialDelayed: LatestIndexPayload;
@@ -98,6 +100,8 @@ export function ProCalculatorWorkspace({
   const [verifying, setVerifying] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [sheetModalOpen, setSheetModalOpen] = useState(false);
+  const [scannerExpanded, setScannerExpanded] = useState(false);
+  const [scannerNonce, setScannerNonce] = useState(0);
 
   // Payment rail & instant TXID claim state
   const [paymentRail, setPaymentRail] = useState<"xbt" | "lightning">("xbt");
@@ -159,6 +163,13 @@ export function ProCalculatorWorkspace({
       activeNetHashThs,
     ]
   );
+
+  const breakevenRawAskSats = useMemo(() => {
+    const feeRate = Math.max(0, Number.isFinite(marketplaceFeePct) ? marketplaceFeePct : 0) / 100;
+    const eta = outputs.clampedEfficiencyPct / 100;
+    if (outputs.thPerXbtDay <= 0 || outputs.spotXbtBtc <= 0) return 0;
+    return (outputs.spotXbtBtc * SATS_PER_BTC * eta) / ((1 + feeRate) * outputs.thPerXbtDay);
+  }, [marketplaceFeePct, outputs.clampedEfficiencyPct, outputs.thPerXbtDay, outputs.spotXbtBtc]);
 
   const regimeMeta = REGIME_BADGE_MAP[outputs.regimeSignal];
 
@@ -276,8 +287,18 @@ export function ProCalculatorWorkspace({
     setAuthError(null);
     setClaimError(null);
     setSheetModalOpen(false);
+    setScannerExpanded(false);
     setRawAskSatsThDay(Math.round(initialDelayed.rent_p50_median));
     setDeliveryEfficiencyPct(85.0);
+  }
+
+  function handleScannerSessionLocked(locked: ProLockedPayload) {
+    setSubscription(null);
+    setProLive(null);
+    setVerifiedAddress(null);
+    setAdminCodeSession(null);
+    setScannerExpanded(false);
+    setLockedPayload(locked);
   }
 
   async function handleCopyPaymentAddress(value: string) {
@@ -866,6 +887,8 @@ export function ProCalculatorWorkspace({
                       onClick={() => {
                         if (item.val !== null) {
                           setRawAskSatsThDay(Math.round(item.val));
+                          setScannerExpanded(true);
+                          setScannerNonce((n) => n + 1);
                         }
                       }}
                       className="panel-subtle flex flex-col items-start p-3 text-left transition-colors hover:border-baton hover:bg-surface-elevated disabled:opacity-40"
@@ -1235,6 +1258,18 @@ export function ProCalculatorWorkspace({
                 </div>
               </section>
             </main>
+
+            <ProRigScanner
+              maxAskSats={rawAskSatsThDay}
+              requiredHashrateThs={outputs.requiredHashrateThs}
+              breakevenRawAskSats={breakevenRawAskSats}
+              verifiedAddress={verifiedAddress}
+              adminCodeSession={adminCodeSession}
+              expanded={scannerExpanded}
+              onExpandedChange={setScannerExpanded}
+              scanNonce={scannerNonce}
+              onSessionLocked={handleScannerSessionLocked}
+            />
           </>
         )}
       </div>

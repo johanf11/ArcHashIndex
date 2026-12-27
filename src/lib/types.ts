@@ -293,3 +293,48 @@ export interface ProVerifySuccessPayload {
   subscription: ProSubscriptionInfo;
   live: ProLiveIndexPayload | null;
 }
+
+export type ProListingsStatusFilter = "available" | "all";
+
+export interface ProRawListingRow {
+  source: string;
+  rig_id: string;
+  ask_native_day: number;
+  posted_hash_th: number;
+  delivered_hash_th: number | null;
+  rpi_score: number | null;
+  status: string;
+  snapshot_ts: string;
+  raw_payload: Record<string, unknown> | null;
+}
+
+export interface ProListingDto {
+  source: string;
+  rig_id: string;
+  ask_sats_th_day: number;
+  posted_hash_th: number;
+  delivered_hash_th: number | null;
+  delivered_eff_pct: number | null;
+  rpi_score: number | null;
+  status: string;
+  region: string | null;
+  min_hours: number | null;
+  max_hours: number | null;
+  deep_link: string;
+}
+
+export interface ProListingsSummary {
+  matching_rigs: number;
+  matching_available_th: number;
+  cheapest_sats: number | null;
+}
+
+export interface ProListingsPayload {
+  chain_id: "xbt_blake2b";
+  snapshot_ts: string;
+  max_sats: number | null;
+  status_filter: ProListingsStatusFilter;
+  summary: ProListingsSummary;
+  listings: ProListingDto[];
+}
+

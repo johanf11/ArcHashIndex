@@ -1,0 +1,454 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  ChevronDown,
+  ChevronUp,
+  ExternalLink,
+  RefreshCw,
+  Search,
+} from "lucide-react";
+import { formatHashrateTh, formatPct, formatUtcTimestamp } from "@/lib/format";
+import type {
+  ProListingDto,
+  ProListingsPayload,
+  ProListingsStatusFilter,
+  ProLockedPayload,
+} from "@/lib/types";
+
+const MRR_BLAKE2B_URL = "https://www.miningrigrentals.com/rigs/blake2b";
+const NICEHASH_BLAKE2B_URL = "https://www.nicehash.com/my/marketplace/BLAKE2B_SIA";
+
+export interface ProRigScannerProps {
+  maxAskSats: number;
+  requiredHashrateThs: number;
+  breakevenRawAskSats: number;
+  verifiedAddress: string | null;
+  adminCodeSession: string | null;
+  expanded: boolean;
+  onExpandedChange: (expanded: boolean) => void;
+  scanNonce: number;
+  onSessionLocked?: (locked: ProLockedPayload) => void;
+}
+
+function formatRigHours(minHours: number | null, maxHours: number | null): string {
+  if (minHours === null && maxHours === null) return "—";
+  if (minHours !== null && maxHours !== null) {
+    return `${minHours}–${maxHours}h`;
+  }
+  if (minHours !== null) return `≥${minHours}h`;
+  return `≤${maxHours}h`;
+}
+
+function formatRigLabel(listing: ProListingDto): string {
+  const src = listing.source.toLowerCase();
+  if (src === "mrr") {
+    return `MRR #${listing.rig_id}`;
+  }
+  if (src === "nicehash") {
+    return `NiceHash #${listing.rig_id.split(":").pop() ?? listing.rig_id}`;
+  }
+  return `${listing.source.toUpperCase()} #${listing.rig_id}`;
+}
+
+export function ProRigScanner({
+  maxAskSats,
+  requiredHashrateThs,
+  breakevenRawAskSats,
+  verifiedAddress,
+  adminCodeSession,
+  expanded,
+  onExpandedChange,
+  scanNonce,
+  onSessionLocked,
+}: ProRigScannerProps) {
+  const [statusFilter, setStatusFilter] = useState<ProListingsStatusFilter>("available");
+  const [data, setData] = useState<ProListingsPayload | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const requestIdRef = useRef(0);
+
+  const hasCredentials = Boolean(adminCodeSession || verifiedAddress);
+  const normalizedMaxAsk =
+    Number.isFinite(maxAskSats) && maxAskSats > 0 ? Math.round(maxAskSats) : 0;
+
+  const fetchListings = useCallback(
+    async (askCap: number, status: ProListingsStatusFilter) => {
+      if (!adminCodeSession && !verifiedAddress) return;
+      const reqId = ++requestIdRef.current;
+      setLoading(true);
+      setError(null);
+
+      try {
+        const params = new URLSearchParams();
+        if (askCap > 0) {
+          params.set("max_sats", String(askCap));
+        }
+        params.set("status", status);
+        params.set("limit", "50");
+
+        let url = `/api/v1/pro/listings?${params.toString()}`;
+        const headers: Record<string, string> = {};
+
+        if (adminCodeSession) {
+          headers["x-admin-code"] = adminCodeSession;
+        } else if (verifiedAddress) {
+          params.set("xbt_address", verifiedAddress);
+          url = `/api/v1/pro/listings?${params.toString()}`;
+        }
+
+        const response = await fetch(url, {
+          headers,
+          cache: "no-store",
+        });
+
+        const body = await response.json();
+        if (reqId !== requestIdRef.current) return;
+
+        if (response.status === 403) {
+          setData(null);
+          onSessionLocked?.(body as ProLockedPayload);
+          return;
+        }
+
+        if (!response.ok) {
+          setError(body?.error ?? `Failed to load marketplace listings (${response.status})`);
+          return;
+        }
+
+        setData(body as ProListingsPayload);
+      } catch (err) {
+        if (reqId !== requestIdRef.current) return;
+        setError(
+          err instanceof Error ? err.message : "Unable to reach Pro rig scanner endpoint."
+        );
+      } finally {
+        if (reqId === requestIdRef.current) {
+          setLoading(false);
+        }
+      }
+    },
+    [adminCodeSession, verifiedAddress, onSessionLocked]
+  );
+
+  // Auto-fetch whenever expanded and filter/ask/nonce changes (light debounce for typing)
+  useEffect(() => {
+    if (!expanded || !hasCredentials) return;
+    const timer = window.setTimeout(() => {
+      void fetchListings(normalizedMaxAsk, statusFilter);
+    }, 200);
+    return () => window.clearTimeout(timer);
+  }, [expanded, hasCredentials, normalizedMaxAsk, statusFilter, scanNonce, fetchListings]);
+
+  const matchingAvailTh = data?.summary.matching_available_th ?? 0;
+  const sufficientLiquidity =
+    requiredHashrateThs <= 0 || matchingAvailTh >= requiredHashrateThs;
+
+  function handlePrimaryToggle() {
+    if (!expanded) {
+      onExpandedChange(true);
+    } else {
+      void fetchListings(normalizedMaxAsk, statusFilter);
+    }
+  }
+
+  return (
+    <section
+      id="pro-rig-scanner"
+      aria-label="Available Rigs and Order-Book Scanner"
+      className="panel mt-6 overflow-hidden"
+    >
+      {/* Header Bar */}
+      <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-sm font-semibold tracking-[-0.015em] text-ink">
+              Available Rigs &amp; Order-Book Scanner
+            </h2>
+            <span className="rounded-md border border-hairline bg-surface px-2 py-0.5 font-mono text-[10px] font-semibold tracking-[0.06em] text-muted uppercase">
+              15m Snapshot
+            </span>
+            {data && (
+              <span className="font-mono text-[11px] text-muted tabular-nums">
+                {formatUtcTimestamp(data.snapshot_ts)}
+              </span>
+            )}
+          </div>
+          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
+            <span>
+              Filter live BLAKE2b order-book listings at or below your target ask with 1-click rig
+              deep links.
+            </span>
+            <span className="inline-flex items-center gap-2.5 font-mono text-[11px]">
+              <a
+                href={MRR_BLAKE2B_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-0.5 text-muted underline-offset-2 transition-colors hover:text-baton hover:underline"
+              >
+                <span>MRR BLAKE2b</span>
+                <ExternalLink className="h-3 w-3" aria-hidden="true" />
+              </a>
+              <span className="text-hairline-strong" aria-hidden="true">
+                ·
+              </span>
+              <a
+                href={NICEHASH_BLAKE2B_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-0.5 text-muted underline-offset-2 transition-colors hover:text-baton hover:underline"
+              >
+                <span>NiceHash</span>
+                <ExternalLink className="h-3 w-3" aria-hidden="true" />
+              </a>
+            </span>
+          </div>
+        </div>
+
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <button
+            id="scan-available-rigs-btn"
+            type="button"
+            disabled={!hasCredentials || loading}
+            onClick={handlePrimaryToggle}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-baton px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-baton-hover focus:ring-2 focus:ring-baton/30 focus:outline-none disabled:opacity-50"
+          >
+            <Search className="h-3.5 w-3.5" aria-hidden="true" />
+            <span className="tabular-nums">
+              Find Available Rigs ≤ {normalizedMaxAsk.toLocaleString("en-US")} sats
+            </span>
+          </button>
+
+          <button
+            id="toggle-rig-scanner-btn"
+            type="button"
+            aria-expanded={expanded}
+            onClick={() => onExpandedChange(!expanded)}
+            className="inline-flex items-center gap-1 rounded-lg border border-hairline bg-surface-elevated px-2.5 py-2 font-mono text-xs font-medium text-muted transition-colors hover:border-hairline-strong hover:text-ink"
+          >
+            <span>{expanded ? "Hide" : "Expand"}</span>
+            {expanded ? (
+              <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+            ) : (
+              <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+          </button>
+        </div>
+      </div>
+
+      {/* Collapsible Body */}
+      {expanded && (
+        <div className="border-t border-hairline">
+          {/* Sub-bar: Liquidity Coverage Pill + Status Filter + Refresh */}
+          <div className="flex flex-col gap-3 bg-canvas/70 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+            <div className="flex flex-wrap items-center gap-2.5">
+              {data ? (
+                <>
+                  <span
+                    id="liquidity-coverage-pill"
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-[11px] font-semibold tabular-nums ${
+                      sufficientLiquidity
+                        ? "border-status-healthy/30 bg-status-healthy/10 text-status-healthy"
+                        : "border-status-maturing/30 bg-status-maturing/10 text-status-maturing"
+                    }`}
+                  >
+                    <span
+                      className={`h-2 w-2 rounded-full ${
+                        sufficientLiquidity ? "bg-status-healthy" : "bg-status-maturing"
+                      }`}
+                      aria-hidden="true"
+                    />
+                    {sufficientLiquidity ? "Sufficient Liquidity" : "Partial Liquidity"} ·{" "}
+                    {formatHashrateTh(data.summary.matching_available_th)} avail vs.{" "}
+                    {formatHashrateTh(requiredHashrateThs)} needed
+                  </span>
+
+                  <span className="font-mono text-xs text-muted tabular-nums">
+                    {data.summary.matching_rigs.toLocaleString("en-US")}{" "}
+                    {data.summary.matching_rigs === 1 ? "rig" : "rigs"}
+                    {data.summary.cheapest_sats !== null
+                      ? ` · Floor ${Math.round(data.summary.cheapest_sats).toLocaleString("en-US")} sats`
+                      : ""}
+                  </span>
+                </>
+              ) : (
+                <span className="font-mono text-xs text-muted">
+                  {loading
+                    ? `Scanning order book ≤ ${normalizedMaxAsk.toLocaleString("en-US")} sats/TH/d...`
+                    : "Ready to scan latest 15-minute order-book snapshot."}
+                </span>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <div
+                role="group"
+                aria-label="Listing status filter"
+                className="inline-flex rounded-lg border border-hairline bg-surface p-0.5"
+              >
+                <button
+                  type="button"
+                  onClick={() => setStatusFilter("available")}
+                  className={`rounded-md px-2.5 py-1 font-mono text-[11px] font-semibold transition-colors ${
+                    statusFilter === "available"
+                      ? "bg-surface-elevated text-ink shadow-subtle"
+                      : "text-muted hover:text-ink"
+                  }`}
+                >
+                  Available
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStatusFilter("all")}
+                  className={`rounded-md px-2.5 py-1 font-mono text-[11px] font-semibold transition-colors ${
+                    statusFilter === "all"
+                      ? "bg-surface-elevated text-ink shadow-subtle"
+                      : "text-muted hover:text-ink"
+                  }`}
+                >
+                  All Status
+                </button>
+              </div>
+
+              <button
+                type="button"
+                disabled={loading || !hasCredentials}
+                onClick={() => void fetchListings(normalizedMaxAsk, statusFilter)}
+                className="inline-flex items-center gap-1 rounded-lg border border-hairline bg-surface-elevated px-2.5 py-1.5 font-mono text-[11px] font-medium text-ink transition-colors hover:border-baton hover:text-baton disabled:opacity-50"
+              >
+                <RefreshCw
+                  className={`h-3 w-3 ${loading ? "animate-spin" : ""}`}
+                  aria-hidden="true"
+                />
+                <span>Refresh</span>
+              </button>
+            </div>
+          </div>
+
+          {error && (
+            <div className="px-4 py-3 sm:px-5">
+              <p
+                role="alert"
+                className="rounded-lg border border-status-critical/30 bg-status-critical/10 px-3.5 py-2.5 text-xs font-medium text-status-critical"
+              >
+                {error}
+              </p>
+            </div>
+          )}
+
+          {/* Responsive Listings Table */}
+          {!error && data && data.listings.length === 0 && !loading && (
+            <div className="px-4 py-8 text-center sm:px-5">
+              <p className="text-sm font-medium text-ink">
+                No {statusFilter === "available" ? "available " : ""}rigs priced at or below{" "}
+                <span className="font-mono tabular-nums">
+                  {normalizedMaxAsk.toLocaleString("en-US")} sats/TH/d
+                </span>
+                .
+              </p>
+              <p className="mt-1 text-xs text-muted">
+                Raise the Marketplace Ask or click a higher percentile pill (e.g. P50 or P75) to
+                widen the order-book scan.
+              </p>
+            </div>
+          )}
+
+          {data && data.listings.length > 0 && (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[700px] border-collapse text-left">
+                <thead>
+                  <tr className="border-y border-hairline bg-surface font-sans text-[11px] font-semibold tracking-[0.05em] text-muted uppercase">
+                    <th className="px-4 py-2.5 sm:px-5">Rig</th>
+                    <th className="px-3 py-2.5 text-right">Ask (sats/TH/d)</th>
+                    <th className="px-3 py-2.5 text-right">Posted TH/s</th>
+                    <th className="px-3 py-2.5 text-right">Delivered Eff %</th>
+                    <th className="px-3 py-2.5 text-right">RPI</th>
+                    <th className="px-3 py-2.5 text-right">Min–Max Hours</th>
+                    <th className="px-4 py-2.5 text-right sm:px-5">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-hairline text-xs">
+                  {data.listings.map((listing) => {
+                    const belowBreakeven =
+                      breakevenRawAskSats > 0 && listing.ask_sats_th_day <= breakevenRawAskSats;
+                    return (
+                      <tr
+                        key={`${listing.source}:${listing.rig_id}`}
+                        className="odd:bg-surface-elevated even:bg-surface/45 transition-colors hover:bg-surface/80"
+                      >
+                        <td className="px-4 py-2.5 sm:px-5">
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono font-semibold text-ink">
+                              {formatRigLabel(listing)}
+                            </span>
+                            {listing.region && (
+                              <span className="rounded border border-hairline bg-surface px-1.5 py-0.5 font-mono text-[10px] text-muted">
+                                {listing.region}
+                              </span>
+                            )}
+                            {listing.status !== "available" && (
+                              <span className="rounded border border-status-maturing/30 bg-status-maturing/10 px-1.5 py-0.5 font-mono text-[10px] font-medium text-status-maturing uppercase">
+                                {listing.status}
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="px-3 py-2.5 text-right font-mono font-semibold text-ink tabular-nums">
+                          <span className="inline-flex items-center justify-end gap-1.5">
+                            {belowBreakeven && (
+                              <span
+                                title="At or below calculator break-even raw ask"
+                                className="h-2 w-2 rounded-full bg-status-healthy"
+                                aria-label="Below break-even"
+                              />
+                            )}
+                            <span>
+                              {Math.round(listing.ask_sats_th_day).toLocaleString("en-US")}
+                            </span>
+                          </span>
+                        </td>
+                        <td className="px-3 py-2.5 text-right font-mono text-ink tabular-nums">
+                          {listing.posted_hash_th.toLocaleString("en-US", {
+                            minimumFractionDigits: 2,
+                            maximumFractionDigits: 2,
+                          })}
+                        </td>
+                        <td className="px-3 py-2.5 text-right font-mono text-ink tabular-nums">
+                          {formatPct(listing.delivered_eff_pct, 1)}
+                        </td>
+                        <td className="px-3 py-2.5 text-right font-mono text-ink tabular-nums">
+                          {listing.rpi_score !== null ? listing.rpi_score.toFixed(1) : "—"}
+                        </td>
+                        <td className="px-3 py-2.5 text-right font-mono text-muted tabular-nums">
+                          {formatRigHours(listing.min_hours, listing.max_hours)}
+                        </td>
+                        <td className="px-4 py-2.5 text-right sm:px-5">
+                          <a
+                            href={listing.deep_link}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 rounded-md bg-baton px-2.5 py-1 font-mono text-[11px] font-semibold text-white transition-colors hover:bg-baton-hover"
+                          >
+                            <span>Rent ↗</span>
+                          </a>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {data && data.summary.matching_rigs > data.listings.length && (
+            <div className="border-t border-hairline bg-canvas/50 px-4 py-2.5 text-right font-mono text-[11px] text-muted sm:px-5">
+              Showing lowest {data.listings.length} of{" "}
+              {data.summary.matching_rigs.toLocaleString("en-US")} matching rigs (sorted by ask
+              ascending, posted TH/s descending).
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
