@@ -113,7 +113,11 @@ export function IndexDashboard({ initialData, siteUrl, googleSheetUrl }: IndexDa
         )}
 
         <main className="space-y-6">
-          <DailyTickerStrip ticker={ticker} />
+          <DailyTickerStrip
+            ticker={ticker}
+            liveP50Sats={latest.rent_p50_median}
+            liveNetworkYieldSats={latest.network_yield_native}
+          />
           <KpiScorecard latest={latest} />
           <HashrateTrendChart initialHistory={history} isPreview={isPreview} />
           <ImportDataCtaBanner siteUrl={siteUrl} googleSheetUrl={googleSheetUrl} />
