@@ -9,12 +9,12 @@ function makeDelayedRow(overrides: Partial<PublicIndexDelayedRow> = {}): PublicI
     snapshot_ts: "2026-12-27T16:30:00Z",
     interval_granularity: "15m",
     native_unit: "sats/TH/day",
-    rent_p50_median: 3000,
+    rent_p50_median: 3007,
     utilization_pct: 48.5,
     network_yield_native: 4000,
-    regime_signal: "RENT_HASH",
+    regime_signal: "NEUTRAL",
     ticker_date: "2026-12-27",
-    daily_p50_close: 3000,
+    daily_p50_close: 3007,
     daily_p25_close: 2800,
     daily_p75_close: 3300,
     daily_dod_delta_pct: -2.1,
@@ -30,28 +30,28 @@ function makeDelayedRow(overrides: Partial<PublicIndexDelayedRow> = {}): PublicI
     rent_all_in_eff_p50: 3635.2941,
     active_rigs_count: 1008,
     max_bid_ceiling: 4800,
-    arb_spread_pct_p50: 18.25,
-    btc_usd: 50000,
-    xbt_usd: 175,
-    xbt_btc_spot: 0.0035,
-    xbt_difficulty: 25917030819676480000,
+    arb_spread_pct_p50: 20.43,
+    arb_spread_pct_eff_p50: -12.31,
+    btc_usd: 50279,
+    xbt_usd: 174.769804,
+    xbt_btc_spot: 0.003476,
+    xbt_difficulty: 6034278967.342451,
     xbt_block_reward: 3.125,
-    xbt_net_hash_ths: 45000,
-    th_per_xbt_day: 100,
-    rent_usd_th_day_p50: 1.5,
-    breakeven_xbt_btc_p50: 0.00363529,
-    breakeven_xbt_usd_p50: 181.76,
+    xbt_net_hash_ths: 39163.91,
+    th_per_xbt_day: 95.9890030358388,
+    rent_usd_th_day_p50: 1.5119,
+    breakeven_xbt_btc_p50: 0.00396397,
+    breakeven_xbt_usd_p50: 199.3,
     provider_count: 1,
     total_listed_th: 37295.88,
     available_th: 21878.57,
     unique_owners_count: 299,
-    arb_spread_pct_eff_p50: -12.31,
     ...overrides,
   };
 }
 
 describe("CSV serializer", () => {
-  it("exports columns A–S unchanged plus T (Effective Spread) and U (21 headers total)", () => {
+  it("exports the exact 22-column A–V left-to-right contract", () => {
     expect(CSV_HEADERS).toEqual([
       "timestamp_utc",
       "btc_usd",
@@ -64,16 +64,17 @@ describe("CSV serializer", () => {
       "rent_btc_th_day_p25",
       "rent_btc_th_day_p50",
       "rent_usd_th_day_p50",
-      "breakeven_xbt_btc_p50",
-      "breakeven_xbt_usd_p50",
-      "arb_spread_pct_p50",
-      "active_rigs_count",
+      "raw_breakeven_xbt_btc_p50",
+      "raw_breakeven_xbt_usd_p50",
+      "raw_arb_spread_pct_p50",
+      "eff_breakeven_xbt_btc_p50",
+      "eff_breakeven_xbt_usd_p50",
+      "eff_arb_spread_pct_p50",
       "regime_signal",
+      "active_rigs_count",
       "provider_count",
       "total_listed_th",
       "available_th",
-      "arb_spread_pct_eff_p50",
-      "unique_owners_count",
     ]);
   });
 
@@ -88,38 +89,36 @@ describe("CSV serializer", () => {
     expect(csv).toBe(`${CSV_HEADERS.join(",")}\n`);
   });
 
-  it("formats stored telemetry and normalizes timestamps cleanly", () => {
+  it("formats stored telemetry into all 22 A–V columns cleanly", () => {
     const row = makeDelayedRow({ snapshot_ts: "2026-12-27T16:30:00.000+00:00" });
     const cells = formatCsvRow(row);
-    expect(cells).toHaveLength(21);
-    expect(cells[0]).toBe("2026-12-27T16:30:00.000Z");
-    expect(cells[1]).toBe("50000.00");
-    expect(cells[2]).toBe("175.00");
-    expect(cells[3]).toBe("0.00350000");
-    expect(cells[5]).toBe("3.1250");
-    expect(cells[6]).toBe("45000.00");
-    expect(cells[7]).toBe("100.0000");
-    expect(cells[8]).toBe("0.00002850");
-    expect(cells[9]).toBe("0.00003000");
-    expect(cells[10]).toBe("1.5000");
-    expect(cells[11]).toBe("0.00363529");
-    expect(cells[12]).toBe("181.76");
-    expect(cells[13]).toBe("18.25");
-    expect(cells[14]).toBe("1008");
-    expect(cells[15]).toBe("RENT_HASH");
-    expect(cells[16]).toBe("1");
-    expect(cells[17]).toBe("37295.88");
-    expect(cells[18]).toBe("21878.57");
-    expect(cells[19]).toBe("-12.31");
-    expect(cells[20]).toBe("299");
+    expect(cells).toHaveLength(22);
+    expect(cells[0]).toBe("2026-12-27T16:30:00.000Z"); // A: timestamp_utc
+    expect(cells[1]).toBe("50279.00"); // B: btc_usd
+    expect(cells[2]).toBe("174.77"); // C: xbt_usd
+    expect(cells[3]).toBe("0.00347600"); // D: xbt_btc_spot
+    expect(cells[4]).toBe("6034278967.34"); // E: xbt_difficulty
+    expect(cells[5]).toBe("3.1250"); // F: xbt_block_reward
+    expect(cells[6]).toBe("39163.91"); // G: xbt_net_hash_ths
+    expect(cells[7]).toBe("95.9890"); // H: th_per_xbt_day
+    expect(cells[8]).toBe("0.00002850"); // I: rent_btc_th_day_p25
+    expect(cells[9]).toBe("0.00003007"); // J: rent_btc_th_day_p50
+    expect(cells[10]).toBe("1.5119"); // K: rent_usd_th_day_p50
+    expect(cells[11]).toBe("0.00288639"); // L: raw_breakeven_xbt_btc_p50
+    expect(cells[12]).toBe("145.12"); // M: raw_breakeven_xbt_usd_p50
+    expect(cells[13]).toBe("20.43"); // N: raw_arb_spread_pct_p50
+    expect(cells[14]).toBe("0.00396397"); // O: eff_breakeven_xbt_btc_p50
+    expect(cells[15]).toBe("199.30"); // P: eff_breakeven_xbt_usd_p50
+    expect(cells[16]).toBe("-12.31"); // Q: eff_arb_spread_pct_p50
+    expect(cells[17]).toBe("NEUTRAL"); // R: regime_signal
+    expect(cells[18]).toBe("1008"); // S: active_rigs_count
+    expect(cells[19]).toBe("1"); // T: provider_count
+    expect(cells[20]).toBe("37295.88"); // U: total_listed_th
+    expect(cells[21]).toBe("21878.57"); // V: available_th
   });
 
-  it("computes derived fallbacks when optional columns are null", () => {
+  it("computes reconciled difficulty & Raw/Effective fallbacks when optional columns are null", () => {
     const row = makeDelayedRow({
-      btc_usd: 50279,
-      xbt_usd: 174.769804,
-      xbt_difficulty: 6034278967.342451,
-      rent_p50_median: 3007,
       rent_p25: null,
       daily_p25_close: 2700,
       xbt_btc_spot: null,
@@ -130,20 +129,19 @@ describe("CSV serializer", () => {
       breakeven_xbt_usd_p50: null,
       arb_spread_pct_p50: null,
       arb_spread_pct_eff_p50: null,
+      regime_signal: null,
     });
     const cells = formatCsvRow(row);
-    // xbt_btc_spot = 174.769804 / 50279 = 0.00347600
+    expect(cells).toHaveLength(22);
     expect(cells[3]).toBe("0.00347600");
-    // th_per_xbt_day = (6034278967.342451 * 2^32) / (86400 * 3.125 * 1e12) = 95.9890
     expect(cells[7]).toBe("95.9890");
-    // rent_btc_th_day_p25 falls back to daily_p25_close = 2700 / 1e8
     expect(cells[8]).toBe("0.00002700");
-    // effective_rent = 0.00003007 * (1.03 / 0.75) -> breakeven_xbt_btc = 0.00396397
-    expect(cells[11]).toBe("0.00396397");
-    expect(cells[12]).toBe("199.30");
-    // Col N: Raw Spread (0% fee, 100% eff -> Simple Calculator +20.43%)
+    expect(cells[11]).toBe("0.00288639");
+    expect(cells[12]).toBe("145.12");
     expect(cells[13]).toBe("20.43");
-    // Col T: Effective Spread (3% fee, 75% eff -> Advanced Calculator -12.31%)
-    expect(cells[19]).toBe("-12.31");
+    expect(cells[14]).toBe("0.00396397");
+    expect(cells[15]).toBe("199.30");
+    expect(cells[16]).toBe("-12.31");
+    expect(cells[17]).toBe("NEUTRAL");
   });
 });

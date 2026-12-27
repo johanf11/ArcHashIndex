@@ -17,16 +17,17 @@ export const CSV_HEADERS = [
   "rent_btc_th_day_p25",
   "rent_btc_th_day_p50",
   "rent_usd_th_day_p50",
-  "breakeven_xbt_btc_p50",
-  "breakeven_xbt_usd_p50",
-  "arb_spread_pct_p50",
-  "active_rigs_count",
+  "raw_breakeven_xbt_btc_p50",
+  "raw_breakeven_xbt_usd_p50",
+  "raw_arb_spread_pct_p50",
+  "eff_breakeven_xbt_btc_p50",
+  "eff_breakeven_xbt_usd_p50",
+  "eff_arb_spread_pct_p50",
   "regime_signal",
+  "active_rigs_count",
   "provider_count",
   "total_listed_th",
   "available_th",
-  "arb_spread_pct_eff_p50",
-  "unique_owners_count",
 ] as const;
 
 export function escapeCsvCell(value: string): string {
@@ -74,10 +75,23 @@ function normalizeUtcIso(raw: string): string {
   return d.toISOString();
 }
 
+function deriveRegimeFromEffSpread(effSpreadPct: number | null): string {
+  if (effSpreadPct === null || !Number.isFinite(effSpreadPct)) {
+    return "";
+  }
+  if (effSpreadPct < -15) return "BUY_SPOT";
+  if (effSpreadPct > 15) return "RENT_HASH";
+  return "NEUTRAL";
+}
+
 /**
- * Formats one delayed index row into the 21-column CSV contract
- * for Google Sheets `=IMPORTDATA(...)` (columns A–S unchanged, T = Effective Spread,
- * U = unique_owners_count), computing safe fallbacks when any derived column is null.
+ * Formats one delayed index row into the 22-column (A–V) CSV contract
+ * for Google Sheets `=IMPORTDATA(...)`:
+ * - Cols H: difficulty-based `th_per_xbt_day` = (diff * 2^32) / (86,400 * reward * 1e12)
+ * - Cols L–N: Raw break-even & spread (0% fee, 100% eff — Simple Calculator)
+ * - Cols O–Q: Effective break-even & spread (3% fee, 75% eff, 1.03 / 0.75 — Advanced Calculator)
+ * - Col R: `regime_signal` derived from `eff_arb_spread_pct_p50` vs. ±15% buffer
+ * - Cols S–V: marketplace capacity & liquidity (`active_rigs_count`, `provider_count`, `total_listed_th`, `available_th`)
  */
 export function formatCsvRow(row: PublicIndexDelayedRow): string[] {
   const btcUsd = toFiniteNumber(row.btc_usd);
@@ -89,7 +103,6 @@ export function formatCsvRow(row: PublicIndexDelayedRow): string[] {
   const providerCount = toFiniteNumber(row.provider_count);
   const totalListedTh = toFiniteNumber(row.total_listed_th);
   const availableTh = toFiniteNumber(row.available_th);
-  const uniqueOwnersCount = toFiniteNumber(row.unique_owners_count);
 
   const p50Sats = toFiniteNumber(row.rent_p50_median);
   const p25Sats = toFiniteNumber(row.rent_p25) ?? toFiniteNumber(row.daily_p25_close);
@@ -102,11 +115,20 @@ export function formatCsvRow(row: PublicIndexDelayedRow): string[] {
     xbtBtcSpot = xbtUsd / btcUsd;
   }
 
-  let thPerXbtDay = toFiniteNumber(row.th_per_xbt_day);
-  if (thPerXbtDay === null && xbtBlockReward !== null && xbtBlockReward > 0) {
-    if (xbtDifficulty !== null && xbtDifficulty > 0) {
-      thPerXbtDay = (xbtDifficulty * 4_294_967_296) / (86_400 * xbtBlockReward * 1_000_000_000_000);
-    } else if (xbtNetHashThs !== null && xbtNetHashThs > 0) {
+  // Always prefer difficulty-derived th_per_xbt_day when standard difficulty is available
+  // so legacy pre-migration-005 rows reconcile with the exact same ~95.9890 TH/s base.
+  let thPerXbtDay: number | null = null;
+  if (xbtDifficulty !== null && xbtDifficulty > 0 && xbtBlockReward !== null && xbtBlockReward > 0) {
+    thPerXbtDay = (xbtDifficulty * 4_294_967_296) / (86_400 * xbtBlockReward * 1_000_000_000_000);
+  } else {
+    thPerXbtDay = toFiniteNumber(row.th_per_xbt_day);
+    if (
+      thPerXbtDay === null &&
+      xbtNetHashThs !== null &&
+      xbtNetHashThs > 0 &&
+      xbtBlockReward !== null &&
+      xbtBlockReward > 0
+    ) {
       thPerXbtDay = xbtNetHashThs / (xbtBlockReward * DEFAULT_BLOCKS_PER_DAY);
     }
   }
@@ -116,39 +138,54 @@ export function formatCsvRow(row: PublicIndexDelayedRow): string[] {
     rentUsdThDayP50 = rentBtcThDayP50 * btcUsd;
   }
 
-  // Raw break-even (0% fee, 100% eff -> Simple Calculator) vs.
-  // Effective break-even (3.00% fee & 75.00% delivered efficiency, 1.03 / 0.75 -> Advanced Calculator).
-  const rawBeXbtBtc =
-    rentBtcThDayP50 !== null && thPerXbtDay !== null ? thPerXbtDay * rentBtcThDayP50 : null;
-  const effectiveRentBtcThDayP50 =
-    rentBtcThDayP50 !== null ? rentBtcThDayP50 * ((1 + MARKETPLACE_FEE_RATE) / 0.75) : null;
+  // Cols L–N: Raw break-even & spread (0% fee, 100% efficiency)
+  const rawBreakevenXbtBtcP50 =
+    thPerXbtDay !== null && rentBtcThDayP50 !== null ? thPerXbtDay * rentBtcThDayP50 : null;
+  const rawBreakevenXbtUsdP50 =
+    rawBreakevenXbtBtcP50 !== null && btcUsd !== null && btcUsd > 0
+      ? rawBreakevenXbtBtcP50 * btcUsd
+      : null;
 
-  let breakevenXbtBtcP50 = toFiniteNumber(row.breakeven_xbt_btc_p50);
-  if (breakevenXbtBtcP50 === null && effectiveRentBtcThDayP50 !== null && thPerXbtDay !== null) {
-    breakevenXbtBtcP50 = thPerXbtDay * effectiveRentBtcThDayP50;
-  }
-
-  let breakevenXbtUsdP50 = toFiniteNumber(row.breakeven_xbt_usd_p50);
-  if (breakevenXbtUsdP50 === null && breakevenXbtBtcP50 !== null && btcUsd !== null && btcUsd > 0) {
-    breakevenXbtUsdP50 = breakevenXbtBtcP50 * btcUsd;
-  }
-
-  // Col N: Raw Spread (0% fee, 100% eff -> Simple Calculator)
-  let arbSpreadPctP50 = toFiniteNumber(row.arb_spread_pct_p50);
-  if (arbSpreadPctP50 === null && xbtBtcSpot !== null && rawBeXbtBtc !== null && rawBeXbtBtc > 0) {
-    arbSpreadPctP50 = ((xbtBtcSpot - rawBeXbtBtc) / rawBeXbtBtc) * 100;
-  }
-
-  // Col T: Effective Spread (3% fee, 75% eff -> Advanced Calculator)
-  let arbSpreadPctEffP50 = toFiniteNumber(row.arb_spread_pct_eff_p50);
+  const hasStoredEffSpread = toFiniteNumber(row.arb_spread_pct_eff_p50) !== null;
+  let rawArbSpreadPctP50 = hasStoredEffSpread ? toFiniteNumber(row.arb_spread_pct_p50) : null;
   if (
-    arbSpreadPctEffP50 === null &&
+    rawArbSpreadPctP50 === null &&
     xbtBtcSpot !== null &&
-    breakevenXbtBtcP50 !== null &&
-    breakevenXbtBtcP50 > 0
+    rawBreakevenXbtBtcP50 !== null &&
+    rawBreakevenXbtBtcP50 > 0
   ) {
-    arbSpreadPctEffP50 = ((xbtBtcSpot - breakevenXbtBtcP50) / breakevenXbtBtcP50) * 100;
+    rawArbSpreadPctP50 = ((xbtBtcSpot - rawBreakevenXbtBtcP50) / rawBreakevenXbtBtcP50) * 100;
   }
+
+  // Cols O–Q: Effective break-even & spread (3.00% fee, 75.00% delivered efficiency -> 1.03 / 0.75)
+  const effRentBtcThDayP50 =
+    rentBtcThDayP50 !== null ? rentBtcThDayP50 * ((1 + MARKETPLACE_FEE_RATE) / 0.75) : null;
+  let effBreakevenXbtBtcP50 = hasStoredEffSpread ? toFiniteNumber(row.breakeven_xbt_btc_p50) : null;
+  if (effBreakevenXbtBtcP50 === null && thPerXbtDay !== null && effRentBtcThDayP50 !== null) {
+    effBreakevenXbtBtcP50 = thPerXbtDay * effRentBtcThDayP50;
+  }
+  let effBreakevenXbtUsdP50 = hasStoredEffSpread ? toFiniteNumber(row.breakeven_xbt_usd_p50) : null;
+  if (
+    effBreakevenXbtUsdP50 === null &&
+    effBreakevenXbtBtcP50 !== null &&
+    btcUsd !== null &&
+    btcUsd > 0
+  ) {
+    effBreakevenXbtUsdP50 = effBreakevenXbtBtcP50 * btcUsd;
+  }
+  let effArbSpreadPctP50 = toFiniteNumber(row.arb_spread_pct_eff_p50);
+  if (
+    effArbSpreadPctP50 === null &&
+    xbtBtcSpot !== null &&
+    effBreakevenXbtBtcP50 !== null &&
+    effBreakevenXbtBtcP50 > 0
+  ) {
+    effArbSpreadPctP50 = ((xbtBtcSpot - effBreakevenXbtBtcP50) / effBreakevenXbtBtcP50) * 100;
+  }
+
+  const regimeSignal = hasStoredEffSpread
+    ? (row.regime_signal ?? deriveRegimeFromEffSpread(effArbSpreadPctP50))
+    : deriveRegimeFromEffSpread(effArbSpreadPctP50) || (row.regime_signal ?? "");
 
   return [
     normalizeUtcIso(row.snapshot_ts),
@@ -162,16 +199,17 @@ export function formatCsvRow(row: PublicIndexDelayedRow): string[] {
     fmtNum(rentBtcThDayP25, 8),
     fmtNum(rentBtcThDayP50, 8),
     fmtNum(rentUsdThDayP50, 4),
-    fmtNum(breakevenXbtBtcP50, 8),
-    fmtNum(breakevenXbtUsdP50, 2),
-    fmtNum(arbSpreadPctP50, 2),
+    fmtNum(rawBreakevenXbtBtcP50, 8),
+    fmtNum(rawBreakevenXbtUsdP50, 2),
+    fmtNum(rawArbSpreadPctP50, 2),
+    fmtNum(effBreakevenXbtBtcP50, 8),
+    fmtNum(effBreakevenXbtUsdP50, 2),
+    fmtNum(effArbSpreadPctP50, 2),
+    regimeSignal,
     fmtInt(activeRigsCount),
-    row.regime_signal ?? "",
     fmtInt(providerCount),
     fmtNum(totalListedTh, 2),
     fmtNum(availableTh, 2),
-    fmtNum(arbSpreadPctEffP50, 2),
-    fmtInt(uniqueOwnersCount),
   ];
 }
 

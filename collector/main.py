@@ -216,6 +216,7 @@ def run_collection(
             "filtered_listings_count": outlier_count,
             "snapshot": snapshot.to_db_dict(),
             "snapshot_btc_th_day": snapshot.to_btc_th_day_dict(),
+            "csv_row": snapshot.to_csv_row_dict(),
             "raw_listings_sample": [r.to_db_dict() for r in filtered_listings[:3]],
             "skipped_write": False,
         }

@@ -75,7 +75,7 @@ export function ImportDataModal({
                 Free Google Sheets CSV Feed
               </h2>
               <p className="mt-0.5 text-xs text-ink-muted">
-                21-column delayed <code className="font-mono text-ink-secondary">xbt_blake2b</code>{" "}
+                22-column delayed <code className="font-mono text-ink-secondary">xbt_blake2b</code>{" "}
                 feed for spreadsheet arbitrage models
               </p>
             </div>

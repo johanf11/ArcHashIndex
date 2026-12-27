@@ -8,14 +8,12 @@ export const dynamic = "force-dynamic";
 const CSV_MAX_ROWS = 1344; // 14 days × 96 15-minute snapshots/day
 
 /**
- * Public delayed CSV feed for Google Sheets `=IMPORTDATA(...)` (xbt_blake2b).
+ * Public delayed 22-column (A–V) CSV feed for Google Sheets `=IMPORTDATA(...)` (xbt_blake2b).
  *
  * Raw vs. Effective Spread Assumptions:
- * - `arb_spread_pct_p50` (Col N) is the **Raw Spread** (0% fee, 100% efficiency),
- *   matching the Simple Calculator paper baseline on the difficulty-derived `th_per_xbt_day` (Col H) base.
- * - `arb_spread_pct_eff_p50` (Col T) is the **Effective Spread** (all-in with 3.00%
- *   checkout fee & 75.00% delivered efficiency, multiplier 1.03 / 0.75), matching
- *   the Advanced Calculator.
+ * - Cols L–N (`raw_breakeven_*`, `raw_arb_spread_pct_p50`): **Raw** baseline (0% fee, 100% eff — Simple Calculator).
+ * - Cols O–Q (`eff_breakeven_*`, `eff_arb_spread_pct_p50`): **Effective** all-in (3.00% fee, 75.00% eff, 1.03/0.75 — Advanced Calculator).
+ * - Col R (`regime_signal`): derived from `eff_arb_spread_pct_p50` vs. ±15% buffer.
  */
 export async function GET(request: NextRequest) {
   try {

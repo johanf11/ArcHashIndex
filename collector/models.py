@@ -283,6 +283,45 @@ class SurveySnapshotRecord:
             }
         )
 
+    def to_csv_row_dict(self) -> dict[str, Any]:
+        """Return the exact 22-column (A–V) CSV contract dictionary for inspection/dry-run."""
+        rent_btc_p25 = self.rent_p25 / 100_000_000.0 if self.rent_p25 is not None else None
+        rent_btc_p50 = float(self.rent_p50_median) / 100_000_000.0
+        raw_be_btc = (
+            self.th_per_xbt_day * rent_btc_p50 if self.th_per_xbt_day is not None else None
+        )
+        raw_be_usd = (
+            raw_be_btc * self.btc_usd
+            if raw_be_btc is not None and self.btc_usd is not None
+            else None
+        )
+        return _sanitize_dict(
+            {
+                "timestamp_utc": self.snapshot_ts,
+                "btc_usd": self.btc_usd,
+                "xbt_usd": self.xbt_usd,
+                "xbt_btc_spot": self.xbt_btc_spot,
+                "xbt_difficulty": self.xbt_difficulty,
+                "xbt_block_reward": self.xbt_block_reward,
+                "xbt_net_hash_ths": self.xbt_net_hash_ths,
+                "th_per_xbt_day": self.th_per_xbt_day,
+                "rent_btc_th_day_p25": rent_btc_p25,
+                "rent_btc_th_day_p50": rent_btc_p50,
+                "rent_usd_th_day_p50": self.rent_usd_th_day_p50,
+                "raw_breakeven_xbt_btc_p50": raw_be_btc,
+                "raw_breakeven_xbt_usd_p50": raw_be_usd,
+                "raw_arb_spread_pct_p50": self.arb_spread_pct_p50,
+                "eff_breakeven_xbt_btc_p50": self.breakeven_xbt_btc_p50,
+                "eff_breakeven_xbt_usd_p50": self.breakeven_xbt_usd_p50,
+                "eff_arb_spread_pct_p50": self.arb_spread_pct_eff_p50,
+                "regime_signal": self.regime_signal,
+                "active_rigs_count": self.active_rigs_count,
+                "provider_count": int(self.provider_count),
+                "total_listed_th": self.total_listed_th,
+                "available_th": self.available_th,
+            }
+        )
+
 
 @dataclass
 class DailyTickerRecord:
