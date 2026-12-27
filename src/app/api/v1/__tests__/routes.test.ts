@@ -187,6 +187,9 @@ describe("Public API v1 routes", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe("text/csv; charset=utf-8");
     expect(res.headers.get("content-disposition")).toBe('attachment; filename="arc-hash-index.csv"');
+    expect(res.headers.get("cache-control")).toBe(
+      "public, s-maxage=3600, stale-while-revalidate=300"
+    );
     const body = await res.text();
     const lines = body.trim().split("\n");
     expect(lines[0]).toBe(CSV_HEADERS.join(","));
