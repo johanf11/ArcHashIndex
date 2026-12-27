@@ -303,6 +303,66 @@ def test_xbt_live_falls_back_to_mempool_kilombino() -> None:
 
 
 @respx.mock
+def test_xbt_live_parses_blocks_height_when_top_level_null() -> None:
+    respx.get(XBT_LIVE_WIDGET_URL).mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "height": None,
+                "hashrate": 39163913857141420,
+                "difficulty": 6034278967.342451,
+                "price": 172.66,
+                "btcUsd": 50151.83,
+                "xbtPerBtc": 0.00344274,
+                "blocks": [{"height": 987832, "pool": "AlphaPool"}],
+            },
+        )
+    )
+    with httpx.Client() as client:
+        telem = fetch_xbt_live_telemetry(client, max_retries=0, enable_fallback=True)
+
+    assert telem is not None
+    assert telem.source == "xbt_live"
+    assert telem.height == 987832
+    assert telem.difficulty == pytest.approx(6034278967.342451)
+    assert telem.block_reward == pytest.approx(3.125)
+
+
+@respx.mock
+def test_xbt_live_falls_back_when_difficulty_is_null() -> None:
+    respx.get(XBT_LIVE_WIDGET_URL).mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "height": 987832,
+                "hashrate": 39163913857141420,
+                "difficulty": None,
+            },
+        )
+    )
+    respx.get(KILOMBINO_WIDGET_URL).mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "height": 987834,
+                "networkHashps": 49136340079172820,
+                "difficulty": 6034278967.342451,
+                "xbtUsd": 172.8,
+                "spamUsd": 50107.9,
+                "xbtPoolsats": 344856,
+            },
+        )
+    )
+    with httpx.Client() as client:
+        telem = fetch_xbt_live_telemetry(client, max_retries=0, enable_fallback=True)
+
+    assert telem is not None
+    assert telem.source == "mempool_kilombino"
+    assert telem.difficulty == pytest.approx(6034278967.342451)
+    assert telem.height == 987834
+
+
+@respx.mock
 def test_graceful_fallback_on_upstream_timeouts_skips_write() -> None:
     respx.get(PYBLOCK_CANDLES_URL).mock(side_effect=httpx.ReadTimeout("timeout"))
     respx.get(XBT_LIVE_WIDGET_URL).mock(side_effect=httpx.ReadTimeout("timeout"))

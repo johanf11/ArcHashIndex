@@ -42,16 +42,37 @@ def derive_block_reward_from_height(height: int) -> float:
     return INITIAL_BLOCK_SUBSIDY / (2**halvings)
 
 
+def _extract_xbt_live_height(payload: dict[str, Any]) -> float | None:
+    """Extract block height from top-level `height` or fall back to `blocks[0].height`."""
+    height_raw = _safe_float(payload.get("height"))
+    if height_raw is not None and height_raw > 0:
+        return height_raw
+    blocks = payload.get("blocks")
+    if isinstance(blocks, list) and blocks:
+        first = blocks[0]
+        if isinstance(first, dict):
+            blk_height = _safe_float(first.get("height"))
+            if blk_height is not None and blk_height > 0:
+                return blk_height
+    return None
+
+
 def parse_xbt_live_payload(payload: dict[str, Any]) -> NetworkTelemetry | None:
     """Parse `https://xbt.live/api/widget` JSON into NetworkTelemetry."""
     if not isinstance(payload, dict):
         return None
 
-    height_raw = _safe_float(payload.get("height"))
+    height_raw = _extract_xbt_live_height(payload)
     net_hash_hs = _safe_float(payload.get("hashrate"))
     difficulty = _safe_float(payload.get("difficulty"))
 
-    if height_raw is None or net_hash_hs is None or net_hash_hs <= 0 or difficulty is None:
+    if (
+        height_raw is None
+        or net_hash_hs is None
+        or net_hash_hs <= 0
+        or difficulty is None
+        or difficulty <= 0
+    ):
         return None
 
     height = int(height_raw)
@@ -94,7 +115,13 @@ def parse_kilombino_payload(payload: dict[str, Any]) -> NetworkTelemetry | None:
     net_hash_hs = _safe_float(payload.get("networkHashps"))
     difficulty = _safe_float(payload.get("difficulty"))
 
-    if height_raw is None or net_hash_hs is None or net_hash_hs <= 0 or difficulty is None:
+    if (
+        height_raw is None
+        or net_hash_hs is None
+        or net_hash_hs <= 0
+        or difficulty is None
+        or difficulty <= 0
+    ):
         return None
 
     height = int(height_raw)
@@ -140,7 +167,8 @@ def fetch_xbt_live_telemetry(
 ) -> NetworkTelemetry | None:
     """Fetch BLAKE2b telemetry from xbt.live, falling back to mempool.kilombino.com.
 
-    Returns None only if primary fails and fallback is disabled or also fails.
+    Triggers fallback whenever the primary endpoint errors, returns null/zero
+    difficulty, or omits required telemetry fields.
     """
     try:
         payload = get_json_with_retry(client, XBT_LIVE_WIDGET_URL, max_retries=max_retries)
@@ -154,7 +182,12 @@ def fetch_xbt_live_telemetry(
                 parsed.difficulty,
             )
             return parsed
-        logger.warning("xbt.live returned incomplete payload")
+        logger.warning(
+            "xbt.live returned incomplete payload (height=%r, hashrate=%r, difficulty=%r); falling back",
+            payload.get("height") if isinstance(payload, dict) else None,
+            payload.get("hashrate") if isinstance(payload, dict) else None,
+            payload.get("difficulty") if isinstance(payload, dict) else None,
+        )
     except Exception as exc:
         logger.warning("xbt.live fetch failed (%s): %s", type(exc).__name__, exc)
 
