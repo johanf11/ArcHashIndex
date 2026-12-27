@@ -157,7 +157,7 @@ export function ProCalculatorWorkspace({
     event.preventDefault();
     const trimmed = walletInput.trim();
     if (!trimmed) {
-      setAuthError("Enter a public Bitcoin XBT wallet address or admin unlock code.");
+      setAuthError("Enter a public Bitcoin XBT wallet address to verify your Pro sat pass.");
       return;
     }
 
@@ -299,9 +299,9 @@ export function ProCalculatorWorkspace({
               <p className="mt-1.5 text-sm text-[#D1D5DB]">
                 {isProUnlocked
                   ? isAdminSession
-                    ? "Admin Pro session active — real-time P10–P90 feed & Pro Google Sheet unlocked"
+                    ? "Early Access Pro session active — real-time P10–P90 feed & Pro Google Sheet unlocked"
                     : "Live real-time P10–P90 feed unlocked via verified XBT sat pass"
-                  : "Locked to active XBT sat pass holders (1, 2, or 3-month passes) and authorized admins"}
+                  : "Locked to active XBT sat pass holders (1, 2, or 3-month passes)"}
               </p>
             </div>
 
@@ -352,8 +352,8 @@ export function ProCalculatorWorkspace({
                     </div>
                     <p className="mt-1.5 text-sm leading-relaxed text-muted">
                       No passwords or custodial accounts. Enter your public XBT wallet address with
-                      an active sat pass — or enter an admin unlock code — to access live P10–P90
-                      order-book rates, break-even modeling, and the Pro Google Sheet template.
+                      an active sat pass to access live P10–P90 order-book rates, break-even
+                      modeling, and the Pro Google Sheet template.
                     </p>
                   </div>
                 </div>
@@ -361,7 +361,7 @@ export function ProCalculatorWorkspace({
 
               <form onSubmit={handleVerifyWallet} className="mt-6 flex flex-col gap-2.5 sm:flex-row">
                 <label htmlFor="xbt-wallet-input" className="sr-only">
-                  Public XBT Wallet Address or Admin Unlock Code
+                  Public XBT Wallet Address
                 </label>
                 <div className="relative flex-1">
                   <KeyRound
@@ -373,7 +373,7 @@ export function ProCalculatorWorkspace({
                     type="text"
                     value={walletInput}
                     onChange={(e) => setWalletInput(e.target.value)}
-                    placeholder="Enter public XBT address (e.g. bc1q...) or admin secret code"
+                    placeholder="Enter public XBT address (e.g. bc1q...)"
                     autoComplete="off"
                     spellCheck={false}
                     className="w-full rounded-lg border border-hairline bg-surface-elevated py-2.5 pr-3.5 pl-10 font-mono text-xs text-ink placeholder:text-muted focus:border-baton focus:ring-2 focus:ring-baton/20 focus:outline-none"
@@ -534,15 +534,15 @@ export function ProCalculatorWorkspace({
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
                       <h2 className="text-sm font-semibold text-ink">
-                        {isAdminSession ? "Admin Pro Access Unlocked" : "Pro Live Feed Unlocked"}
+                        {isAdminSession ? "Pro Early Access Unlocked" : "Pro Live Feed Unlocked"}
                       </h2>
                       <span className="rounded-lg border border-status-healthy/30 bg-status-healthy/10 px-2.5 py-0.5 font-mono text-[10px] font-semibold tracking-[0.06em] text-status-healthy uppercase">
-                        {subscription.tier} · LIVE
+                        {isAdminSession ? "EARLY ACCESS · LIVE" : `${subscription.tier} · LIVE`}
                       </span>
                     </div>
                     <p className="mt-1 text-xs text-muted">
                       {isAdminSession
-                        ? "Authenticated via server-side admin secret code · Full Pro Calculator & live P10–P90 enabled."
+                        ? "Early access verified · Full Pro Calculator & live P10–P90 telemetry enabled."
                         : `Verified ${subscription.xbt_address} · Pass valid through ${formatUtcTimestamp(subscription.expires_at)}`}
                     </p>
                   </div>

@@ -22,7 +22,7 @@ export async function POST(request: NextRequest) {
     body = (await request.json()) as { xbt_address?: unknown; admin_code?: unknown };
   } catch {
     return NextResponse.json(
-      { error: "Invalid JSON body. Expected { \"xbt_address\": \"...\" } or { \"admin_code\": \"...\" }." },
+      { error: "Invalid JSON body. Expected { \"xbt_address\": \"...\" }." },
       { status: 400, headers: NO_STORE_HEADERS }
     );
   }
@@ -61,7 +61,7 @@ export async function POST(request: NextRequest) {
   // If caller explicitly submitted admin_code and it didn't match, reject cleanly
   if (rawAdminCode !== null && rawAddress === null) {
     return NextResponse.json(
-      { error: "Invalid admin unlock code." },
+      { error: "Unauthorized." },
       { status: 403, headers: NO_STORE_HEADERS }
     );
   }
@@ -71,7 +71,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       {
         error:
-          "Please provide a valid public XBT wallet address (8–128 alphanumeric characters) or admin unlock code.",
+          "Please provide a valid public XBT wallet address (8–128 alphanumeric characters).",
       },
       { status: 400, headers: NO_STORE_HEADERS }
     );
