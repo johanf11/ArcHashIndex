@@ -117,6 +117,7 @@ const sampleDelayedRow: PublicIndexDelayedRow = {
   provider_count: 1,
   total_listed_th: 37295.88,
   available_th: 21878.57,
+  unique_owners_count: 299,
 };
 
 const sampleTickerRow: DailyTickerRow = {

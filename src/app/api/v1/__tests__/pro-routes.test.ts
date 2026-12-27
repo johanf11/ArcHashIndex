@@ -122,6 +122,7 @@ const SAMPLE_LIVE_ROW: ProLiveIndexRow = {
   rented_th: 15477,
   active_rigs_count: 1015,
   provider_count: 1,
+  unique_owners_count: 299,
   utilization_pct: 41.63,
   posted_hash_th: 37175,
   delivered_hash_th: 31598.75,
@@ -202,6 +203,7 @@ describe("Pro Wallet-Gated API routes (/api/v1/pro/*)", () => {
     expect(json.arb_spread_pct_p50).toBe(-0.67);
     expect(json.regime_signal).toBe("NEUTRAL");
     expect(json.provider_count).toBe(1);
+    expect(json.unique_owners_count).toBe(299);
     expect(json.total_listed_th).toBe(37175);
     expect(json.available_th).toBe(21698);
     expect(json.subscription.xbt_address).toBe(ACTIVE_SUB.xbt_address);

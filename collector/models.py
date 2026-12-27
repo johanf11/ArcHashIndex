@@ -56,12 +56,15 @@ class RawListingRecord:
     is_outlier_filtered: bool = False
     outlier_reason: str | None = None
     stale_reject_pct: float | None = None
+    owner: str | None = None
     raw_payload: dict[str, Any] = field(default_factory=dict)
 
     def to_db_dict(self) -> dict[str, Any]:
         """Serialize strictly to public.raw_listings columns."""
         payload = dict(self.raw_payload)
         payload["ask_btc_th_day"] = max(0.0, float(self.ask_btc_th_day))
+        if self.owner and "owner" not in payload:
+            payload["owner"] = self.owner
         return _sanitize_dict(
             {
                 "tenant_id": self.tenant_id,
@@ -198,8 +201,9 @@ class SurveySnapshotRecord:
     rent_usd_th_day_p50: float | None = None
     breakeven_xbt_btc_p50: float | None = None
     breakeven_xbt_usd_p50: float | None = None
-    # Active distinct rental provider count (migration 003)
+    # Active distinct rental marketplace count (migration 003) & rig owners (migration 004)
     provider_count: int = 0
+    unique_owners_count: int | None = None
 
     def to_db_dict(self) -> dict[str, Any]:
         """Serialize strictly to public.survey_snapshots columns."""
@@ -244,6 +248,11 @@ class SurveySnapshotRecord:
                 "breakeven_xbt_btc_p50": self.breakeven_xbt_btc_p50,
                 "breakeven_xbt_usd_p50": self.breakeven_xbt_usd_p50,
                 "provider_count": int(self.provider_count),
+                "unique_owners_count": (
+                    int(self.unique_owners_count)
+                    if self.unique_owners_count is not None
+                    else None
+                ),
             }
         )
 

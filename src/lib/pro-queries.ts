@@ -56,6 +56,7 @@ const PRO_LIVE_COLUMNS = [
   "breakeven_xbt_btc_p50",
   "breakeven_xbt_usd_p50",
   "provider_count",
+  "unique_owners_count",
 ].join(",");
 
 function num(value: unknown): number | null {
@@ -215,6 +216,8 @@ export async function fetchLiveProIndex(
     rented_th: num(row.rented_th) ?? 0,
     active_rigs_count: Math.round(num(row.active_rigs_count) ?? 0),
     provider_count: Math.round(num(row.provider_count) ?? 0),
+    unique_owners_count:
+      num(row.unique_owners_count) !== null ? Math.round(num(row.unique_owners_count)!) : null,
     utilization_pct: num(row.utilization_pct),
     avg_delivery_eff_pct: num(row.avg_delivery_eff_pct),
     avg_rpi_score: num(row.avg_rpi_score),

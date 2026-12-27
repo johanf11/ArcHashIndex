@@ -44,12 +44,13 @@ function makeDelayedRow(overrides: Partial<PublicIndexDelayedRow> = {}): PublicI
     provider_count: 1,
     total_listed_th: 37295.88,
     available_th: 21878.57,
+    unique_owners_count: 299,
     ...overrides,
   };
 }
 
 describe("CSV serializer", () => {
-  it("exports columns A–P unchanged plus Q–S (19 headers total)", () => {
+  it("exports columns A–P unchanged plus Q–T (20 headers total)", () => {
     expect(CSV_HEADERS).toEqual([
       "timestamp_utc",
       "btc_usd",
@@ -70,6 +71,7 @@ describe("CSV serializer", () => {
       "provider_count",
       "total_listed_th",
       "available_th",
+      "unique_owners_count",
     ]);
   });
 
@@ -87,7 +89,7 @@ describe("CSV serializer", () => {
   it("formats stored telemetry and normalizes timestamps cleanly", () => {
     const row = makeDelayedRow({ snapshot_ts: "2026-12-27T16:30:00.000+00:00" });
     const cells = formatCsvRow(row);
-    expect(cells).toHaveLength(19);
+    expect(cells).toHaveLength(20);
     expect(cells[0]).toBe("2026-12-27T16:30:00.000Z");
     expect(cells[1]).toBe("50000.00");
     expect(cells[2]).toBe("175.00");
@@ -106,6 +108,7 @@ describe("CSV serializer", () => {
     expect(cells[16]).toBe("1");
     expect(cells[17]).toBe("37295.88");
     expect(cells[18]).toBe("21878.57");
+    expect(cells[19]).toBe("299");
   });
 
   it("computes derived fallbacks when optional columns are null", () => {

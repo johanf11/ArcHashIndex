@@ -439,7 +439,11 @@ export function ProCalculatorWorkspace({
               </p>
             </div>
             <span className="font-mono text-xs text-ink-secondary tabular-nums">
-              {proLive.provider_count} {proLive.provider_count === 1 ? "provider" : "providers"} ·{" "}
+              {proLive.provider_count}{" "}
+              {proLive.provider_count === 1 ? "marketplace" : "marketplaces"} ·{" "}
+              {proLive.unique_owners_count !== null
+                ? `${proLive.unique_owners_count.toLocaleString("en-US")} owners · `
+                : ""}
               {proLive.active_rigs_count.toLocaleString("en-US")} rigs · Listed{" "}
               {formatHashrateTh(proLive.total_listed_th)} · Avail{" "}
               {formatHashrateTh(proLive.available_th)} · Util{" "}
@@ -623,8 +627,17 @@ export function ProCalculatorWorkspace({
             <div>Spot XBT/BTC: {activeSpotRatio.toFixed(8)}</div>
             <div>Net Hash: {(activeNetHashThs / 1000).toFixed(2)} PH/s</div>
             <div>
-              Providers:{" "}
+              Marketplaces:{" "}
               {proLive ? proLive.provider_count : (initialDelayed.provider_count ?? "—")}
+            </div>
+            <div>
+              Rig Owners:{" "}
+              {(() => {
+                const owners = proLive
+                  ? proLive.unique_owners_count
+                  : initialDelayed.unique_owners_count;
+                return owners !== null ? owners.toLocaleString("en-US") : "—";
+              })()}
             </div>
             <div>
               Listed:{" "}

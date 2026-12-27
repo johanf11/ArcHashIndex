@@ -46,9 +46,17 @@ export function IndexDashboard({ initialData, siteUrl, googleSheetUrl }: IndexDa
             {latest.delay_minutes}-minute delayed public tier
           </p>
           <p className="mt-1.5 font-mono text-xs text-ink-muted tabular-nums">
-            Providers: <span className="text-ink-secondary">{latest.provider_count ?? "—"}</span> ·
-            Total Listed: <span className="text-ink-secondary">{formatHashrateTh(latest.total_listed_th)}</span> ·
-            Available: <span className="text-ink-secondary">{formatHashrateTh(latest.available_th)}</span>
+            Marketplaces: <span className="text-ink-secondary">{latest.provider_count ?? "—"}</span> ·
+            Rig Owners:{" "}
+            <span className="text-ink-secondary">
+              {latest.unique_owners_count !== null
+                ? latest.unique_owners_count.toLocaleString("en-US")
+                : "—"}
+            </span>{" "}
+            · Total Listed:{" "}
+            <span className="text-ink-secondary">{formatHashrateTh(latest.total_listed_th)}</span> ·
+            Available:{" "}
+            <span className="text-ink-secondary">{formatHashrateTh(latest.available_th)}</span>
           </p>
         </div>
 

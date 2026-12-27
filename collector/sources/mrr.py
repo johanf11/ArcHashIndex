@@ -196,11 +196,13 @@ def parse_mrr_record(
         status = raw_status
 
     rpi_score = _parse_rpi(record.get("rpi"))
+    owner = str(record.get("owner") or "").strip() or None
 
     # Keep a compact audit payload (drop bulky HTML `description`).
     price_obj = record.get("price") if isinstance(record.get("price"), dict) else {}
     compact_payload = {
         "id": str(rig_id),
+        "owner": owner,
         "type": record.get("type"),
         "region": record.get("region"),
         "online": is_online,
@@ -229,6 +231,7 @@ def parse_mrr_record(
         is_online=is_online,
         rpi_score=rpi_score,
         tenant_id=tenant_id,
+        owner=owner,
         raw_payload=compact_payload,
     )
 

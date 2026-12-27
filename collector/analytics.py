@@ -143,6 +143,13 @@ def compute_survey_snapshot(
     total_listed_th = available_th + rented_th if (available_th + rented_th) >= sum_posted_th else sum_posted_th
     active_rigs_count = int(len(df))
     provider_count = len({str(rec.source).strip().lower() for rec in valid if str(rec.source).strip()})
+    owner_handles = {
+        f"{str(rec.source).strip().lower()}:{owner_val.lower()}"
+        for rec in valid
+        for owner_val in [str(rec.owner or rec.raw_payload.get("owner") or "").strip()]
+        if owner_val
+    }
+    unique_owners_count = len(owner_handles) if owner_handles else None
     utilization_pct = (
         min(max((rented_th / total_listed_th) * 100.0, 0.0), 100.0)
         if total_listed_th > 0
@@ -291,6 +298,7 @@ def compute_survey_snapshot(
         breakeven_xbt_btc_p50=_finite_or_none(breakeven_xbt_btc_p50),
         breakeven_xbt_usd_p50=_finite_or_none(breakeven_xbt_usd_p50),
         provider_count=provider_count,
+        unique_owners_count=unique_owners_count,
     )
 
 

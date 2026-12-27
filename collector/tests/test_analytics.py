@@ -27,6 +27,7 @@ def _listing(
     rpi: float | None = 90.0,
     filtered: bool = False,
     source: str = "mrr",
+    owner: str | None = None,
 ) -> RawListingRecord:
     return RawListingRecord(
         chain_id="xbt_blake2b",
@@ -42,6 +43,7 @@ def _listing(
         rpi_score=rpi,
         tenant_id=DEFAULT_TENANT_ID,
         is_outlier_filtered=filtered,
+        owner=owner,
     )
 
 
@@ -52,13 +54,13 @@ def test_percentiles_capacity_weighted_mean_and_utilization() -> None:
     # Unweighted mean = 3000
     # Cap-weighted mean = (1000+2000+3000+4000+80000) / 20 = 4500
     listings = [
-        _listing("r1", 1000.0, 1.0, 0.80, status="available", rpi=80.0, source="mrr"),
-        _listing("r2", 2000.0, 1.0, 0.90, status="available", rpi=90.0, source="mrr"),
-        _listing("r3", 3000.0, 1.0, None, status="rented", rpi=100.0, source="nicehash"),
-        _listing("r4", 4000.0, 1.0, 0.85, status="rented", rpi=None, source="mrr"),
-        _listing("r5", 5000.0, 16.0, 13.6, status="rented", rpi=90.0, source="mrr"),
-        # Outlier from a third source must be ignored in provider_count
-        _listing("outlier", 99999.0, 100.0, 100.0, status="available", filtered=True, source="other"),
+        _listing("r1", 1000.0, 1.0, 0.80, status="available", rpi=80.0, source="mrr", owner="alice"),
+        _listing("r2", 2000.0, 1.0, 0.90, status="available", rpi=90.0, source="mrr", owner="Alice"),
+        _listing("r3", 3000.0, 1.0, None, status="rented", rpi=100.0, source="nicehash", owner=None),
+        _listing("r4", 4000.0, 1.0, 0.85, status="rented", rpi=None, source="mrr", owner="bob"),
+        _listing("r5", 5000.0, 16.0, 13.6, status="rented", rpi=90.0, source="mrr", owner="charlie"),
+        # Outlier from a third source & distinct owner must be ignored
+        _listing("outlier", 99999.0, 100.0, 100.0, status="available", filtered=True, source="other", owner="mallory"),
     ]
 
     snap = compute_survey_snapshot("xbt_blake2b", NOW, listings, silo, DEFAULT_TENANT_ID)
@@ -77,6 +79,8 @@ def test_percentiles_capacity_weighted_mean_and_utilization() -> None:
     assert snap.active_rigs_count == 5
     assert snap.provider_count == 2
     assert snap.to_db_dict()["provider_count"] == 2
+    assert snap.unique_owners_count == 3
+    assert snap.to_db_dict()["unique_owners_count"] == 3
     assert snap.utilization_pct == pytest.approx(90.0)
 
     # Delivery efficiency computed only across rigs with telemetry (r1, r2, r4, r5 = 19 TH posted, 16.15 delivered)
@@ -106,6 +110,7 @@ def test_nullable_delivery_efficiency_when_no_telemetry() -> None:
     assert snap.delivered_hash_th is None
     assert snap.avg_delivery_eff_pct is None
     assert snap.avg_rpi_score is None
+    assert snap.unique_owners_count is None
     assert snap.rent_all_in_eff_p50 == pytest.approx((3000.0 * 1.03) / 0.85)
 
 

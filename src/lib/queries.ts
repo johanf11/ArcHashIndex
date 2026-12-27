@@ -62,6 +62,7 @@ const DELAYED_VIEW_COLUMNS = [
   "provider_count",
   "total_listed_th",
   "available_th",
+  "unique_owners_count",
 ].join(",");
 
 const DAILY_TICKER_COLUMNS = [
@@ -198,6 +199,7 @@ export async function fetchLatestDelayedIndex(
     arb_spread_pct_p50: num(row.arb_spread_pct_p50),
     active_rigs_count: num(row.active_rigs_count),
     provider_count: num(row.provider_count),
+    unique_owners_count: num(row.unique_owners_count),
     total_listed_th: num(row.total_listed_th),
     available_th: num(row.available_th),
     btc_usd: btcUsd,
@@ -306,6 +308,7 @@ export async function fetchIndexHistory(
         num(row.max_bid_ceiling) ??
         (yieldNative !== null ? yieldNative * MAX_BID_CEILING_MULTIPLIER : null),
       provider_count: num(row.provider_count),
+      unique_owners_count: num(row.unique_owners_count),
       total_listed_th: num(row.total_listed_th),
       available_th: num(row.available_th),
       regime_signal: row.regime_signal ?? null,

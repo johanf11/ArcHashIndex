@@ -26,6 +26,7 @@ export const CSV_HEADERS = [
   "provider_count",
   "total_listed_th",
   "available_th",
+  "unique_owners_count",
 ] as const;
 
 export function escapeCsvCell(value: string): string {
@@ -88,6 +89,7 @@ export function formatCsvRow(row: PublicIndexDelayedRow): string[] {
   const providerCount = toFiniteNumber(row.provider_count);
   const totalListedTh = toFiniteNumber(row.total_listed_th);
   const availableTh = toFiniteNumber(row.available_th);
+  const uniqueOwnersCount = toFiniteNumber(row.unique_owners_count);
 
   const p50Sats = toFiniteNumber(row.rent_p50_median);
   const p25Sats = toFiniteNumber(row.rent_p25) ?? toFiniteNumber(row.daily_p25_close);
@@ -162,6 +164,7 @@ export function formatCsvRow(row: PublicIndexDelayedRow): string[] {
     fmtInt(providerCount),
     fmtNum(totalListedTh, 2),
     fmtNum(availableTh, 2),
+    fmtInt(uniqueOwnersCount),
   ];
 }
 

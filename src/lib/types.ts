@@ -48,6 +48,8 @@ export interface PublicIndexDelayedRow {
   provider_count: number | null;
   total_listed_th: number | null;
   available_th: number | null;
+  // Appended in migration 004
+  unique_owners_count: number | null;
 }
 
 /** Row shape returned by public.daily_tickers. */
@@ -103,6 +105,7 @@ export interface LatestIndexPayload {
   arb_spread_pct_p50: number | null;
   active_rigs_count: number | null;
   provider_count: number | null;
+  unique_owners_count: number | null;
   total_listed_th: number | null;
   available_th: number | null;
   btc_usd: number | null;
@@ -141,6 +144,7 @@ export interface HistoryPoint {
   utilization_pct: number | null;
   max_bid_ceiling: number | null;
   provider_count: number | null;
+  unique_owners_count: number | null;
   total_listed_th: number | null;
   available_th: number | null;
   regime_signal: RegimeSignal | null;
@@ -200,6 +204,7 @@ export interface ProLiveIndexRow {
   rented_th: number;
   active_rigs_count: number;
   provider_count: number;
+  unique_owners_count: number | null;
   utilization_pct: number | null;
   posted_hash_th: number | null;
   delivered_hash_th: number | null;
@@ -244,6 +249,7 @@ export interface ProLiveIndexPayload {
   rented_th: number;
   active_rigs_count: number;
   provider_count: number;
+  unique_owners_count: number | null;
   utilization_pct: number | null;
   avg_delivery_eff_pct: number | null;
   avg_rpi_score: number | null;

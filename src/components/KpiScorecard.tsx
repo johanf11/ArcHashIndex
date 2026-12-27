@@ -149,12 +149,20 @@ export function KpiScorecard({ latest }: KpiScorecardProps) {
           </div>
           <div className="flex items-center justify-between gap-2">
             <span>
-              Providers: {latest.provider_count !== null ? latest.provider_count : "—"}
+              Owners:{" "}
+              {latest.unique_owners_count !== null
+                ? latest.unique_owners_count.toLocaleString("en-US")
+                : "—"}
             </span>
             <span>
               {latest.active_rigs_count !== null
                 ? `${latest.active_rigs_count.toLocaleString("en-US")} rigs`
                 : "—"}
+            </span>
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <span>
+              Marketplaces: {latest.provider_count !== null ? latest.provider_count : "—"}
             </span>
           </div>
         </div>
