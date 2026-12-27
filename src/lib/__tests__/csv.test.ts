@@ -45,12 +45,13 @@ function makeDelayedRow(overrides: Partial<PublicIndexDelayedRow> = {}): PublicI
     total_listed_th: 37295.88,
     available_th: 21878.57,
     unique_owners_count: 299,
+    arb_spread_pct_eff_p50: -12.31,
     ...overrides,
   };
 }
 
 describe("CSV serializer", () => {
-  it("exports columns A–P unchanged plus Q–T (20 headers total)", () => {
+  it("exports columns A–S unchanged plus T (Effective Spread) and U (21 headers total)", () => {
     expect(CSV_HEADERS).toEqual([
       "timestamp_utc",
       "btc_usd",
@@ -71,6 +72,7 @@ describe("CSV serializer", () => {
       "provider_count",
       "total_listed_th",
       "available_th",
+      "arb_spread_pct_eff_p50",
       "unique_owners_count",
     ]);
   });
@@ -89,7 +91,7 @@ describe("CSV serializer", () => {
   it("formats stored telemetry and normalizes timestamps cleanly", () => {
     const row = makeDelayedRow({ snapshot_ts: "2026-12-27T16:30:00.000+00:00" });
     const cells = formatCsvRow(row);
-    expect(cells).toHaveLength(20);
+    expect(cells).toHaveLength(21);
     expect(cells[0]).toBe("2026-12-27T16:30:00.000Z");
     expect(cells[1]).toBe("50000.00");
     expect(cells[2]).toBe("175.00");
@@ -108,7 +110,8 @@ describe("CSV serializer", () => {
     expect(cells[16]).toBe("1");
     expect(cells[17]).toBe("37295.88");
     expect(cells[18]).toBe("21878.57");
-    expect(cells[19]).toBe("299");
+    expect(cells[19]).toBe("-12.31");
+    expect(cells[20]).toBe("299");
   });
 
   it("computes derived fallbacks when optional columns are null", () => {
@@ -126,6 +129,7 @@ describe("CSV serializer", () => {
       breakeven_xbt_btc_p50: null,
       breakeven_xbt_usd_p50: null,
       arb_spread_pct_p50: null,
+      arb_spread_pct_eff_p50: null,
     });
     const cells = formatCsvRow(row);
     // xbt_btc_spot = 174.769804 / 50279 = 0.00347600
@@ -137,7 +141,9 @@ describe("CSV serializer", () => {
     // effective_rent = 0.00003007 * (1.03 / 0.75) -> breakeven_xbt_btc = 0.00396397
     expect(cells[11]).toBe("0.00396397");
     expect(cells[12]).toBe("199.30");
-    // arb_spread = (0.003476 - 0.00396397) / 0.00396397 * 100 = -12.31%
-    expect(cells[13]).toBe("-12.31");
+    // Col N: Raw Spread (0% fee, 100% eff -> Simple Calculator +20.43%)
+    expect(cells[13]).toBe("20.43");
+    // Col T: Effective Spread (3% fee, 75% eff -> Advanced Calculator -12.31%)
+    expect(cells[19]).toBe("-12.31");
   });
 });

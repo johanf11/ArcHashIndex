@@ -47,7 +47,7 @@ export function ImportDataCtaBanner({ siteUrl, googleSheetUrl }: ImportDataCtaBa
               Free Google Sheets Live CSV Feed
             </h2>
             <span className="font-mono text-[11px] text-ink-muted uppercase">
-              Public · 20 Columns
+              Public · 21 Columns
             </span>
           </div>
           <p className="mt-1.5 text-sm leading-relaxed text-ink-secondary">

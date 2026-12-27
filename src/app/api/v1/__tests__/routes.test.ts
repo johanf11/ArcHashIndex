@@ -118,6 +118,7 @@ const sampleDelayedRow: PublicIndexDelayedRow = {
   total_listed_th: 37295.88,
   available_th: 21878.57,
   unique_owners_count: 299,
+  arb_spread_pct_eff_p50: -12.31,
 };
 
 const sampleTickerRow: DailyTickerRow = {

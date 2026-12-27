@@ -50,6 +50,8 @@ export interface PublicIndexDelayedRow {
   available_th: number | null;
   // Appended in migration 004
   unique_owners_count: number | null;
+  // Appended in migration 005
+  arb_spread_pct_eff_p50: number | null;
 }
 
 /** Row shape returned by public.daily_tickers. */
@@ -103,6 +105,7 @@ export interface LatestIndexPayload {
   network_yield_native: number | null;
   max_bid_ceiling: number | null;
   arb_spread_pct_p50: number | null;
+  arb_spread_pct_eff_p50: number | null;
   active_rigs_count: number | null;
   provider_count: number | null;
   unique_owners_count: number | null;
@@ -214,6 +217,7 @@ export interface ProLiveIndexRow {
   network_yield_native: number | null;
   raw_premium_pct_p50: number | null;
   arb_spread_pct_p50: number | null;
+  arb_spread_pct_eff_p50: number | null;
   max_bid_ceiling: number | null;
   regime_signal: RegimeSignal | null;
   ticker_date: string | null;
@@ -257,6 +261,7 @@ export interface ProLiveIndexPayload {
   network_yield_native: number | null;
   raw_premium_pct_p50: number | null;
   arb_spread_pct_p50: number | null;
+  arb_spread_pct_eff_p50: number | null;
   max_bid_ceiling: number | null;
   regime_signal: RegimeSignal | null;
   btc_usd: number | null;

@@ -25,6 +25,7 @@ export const CSV_HEADERS = [
   "provider_count",
   "total_listed_th",
   "available_th",
+  "arb_spread_pct_eff_p50",
   "unique_owners_count",
 ] as const;
 
@@ -74,9 +75,9 @@ function normalizeUtcIso(raw: string): string {
 }
 
 /**
- * Formats one delayed index row into the 19-column CSV contract
- * for Google Sheets `=IMPORTDATA(...)` (columns A–P unchanged, Q–S appended),
- * computing safe fallbacks when any derived telemetry column is null.
+ * Formats one delayed index row into the 21-column CSV contract
+ * for Google Sheets `=IMPORTDATA(...)` (columns A–S unchanged, T = Effective Spread,
+ * U = unique_owners_count), computing safe fallbacks when any derived column is null.
  */
 export function formatCsvRow(row: PublicIndexDelayedRow): string[] {
   const btcUsd = toFiniteNumber(row.btc_usd);
@@ -115,8 +116,10 @@ export function formatCsvRow(row: PublicIndexDelayedRow): string[] {
     rentUsdThDayP50 = rentBtcThDayP50 * btcUsd;
   }
 
-  // Effective Spread assumption: 3.00% fee & 75.00% delivered efficiency (1.03 / 0.75),
-  // matching the Advanced Calculator (Simple Calculator shows Raw Spread: 0% fee, 100% eff).
+  // Raw break-even (0% fee, 100% eff -> Simple Calculator) vs.
+  // Effective break-even (3.00% fee & 75.00% delivered efficiency, 1.03 / 0.75 -> Advanced Calculator).
+  const rawBeXbtBtc =
+    rentBtcThDayP50 !== null && thPerXbtDay !== null ? thPerXbtDay * rentBtcThDayP50 : null;
   const effectiveRentBtcThDayP50 =
     rentBtcThDayP50 !== null ? rentBtcThDayP50 * ((1 + MARKETPLACE_FEE_RATE) / 0.75) : null;
 
@@ -130,14 +133,21 @@ export function formatCsvRow(row: PublicIndexDelayedRow): string[] {
     breakevenXbtUsdP50 = breakevenXbtBtcP50 * btcUsd;
   }
 
+  // Col N: Raw Spread (0% fee, 100% eff -> Simple Calculator)
   let arbSpreadPctP50 = toFiniteNumber(row.arb_spread_pct_p50);
+  if (arbSpreadPctP50 === null && xbtBtcSpot !== null && rawBeXbtBtc !== null && rawBeXbtBtc > 0) {
+    arbSpreadPctP50 = ((xbtBtcSpot - rawBeXbtBtc) / rawBeXbtBtc) * 100;
+  }
+
+  // Col T: Effective Spread (3% fee, 75% eff -> Advanced Calculator)
+  let arbSpreadPctEffP50 = toFiniteNumber(row.arb_spread_pct_eff_p50);
   if (
-    arbSpreadPctP50 === null &&
+    arbSpreadPctEffP50 === null &&
     xbtBtcSpot !== null &&
     breakevenXbtBtcP50 !== null &&
     breakevenXbtBtcP50 > 0
   ) {
-    arbSpreadPctP50 = ((xbtBtcSpot - breakevenXbtBtcP50) / breakevenXbtBtcP50) * 100;
+    arbSpreadPctEffP50 = ((xbtBtcSpot - breakevenXbtBtcP50) / breakevenXbtBtcP50) * 100;
   }
 
   return [
@@ -160,6 +170,7 @@ export function formatCsvRow(row: PublicIndexDelayedRow): string[] {
     fmtInt(providerCount),
     fmtNum(totalListedTh, 2),
     fmtNum(availableTh, 2),
+    fmtNum(arbSpreadPctEffP50, 2),
     fmtInt(uniqueOwnersCount),
   ];
 }

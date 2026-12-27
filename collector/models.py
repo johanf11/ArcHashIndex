@@ -204,6 +204,8 @@ class SurveySnapshotRecord:
     # Active distinct rental marketplace count (migration 003) & rig owners (migration 004)
     provider_count: int = 0
     unique_owners_count: int | None = None
+    # Effective Spread % at P50 with 3% fee & 75% delivered efficiency (migration 005)
+    arb_spread_pct_eff_p50: float | None = None
 
     def to_db_dict(self) -> dict[str, Any]:
         """Serialize strictly to public.survey_snapshots columns."""
@@ -235,6 +237,7 @@ class SurveySnapshotRecord:
                 "network_yield_native": self.network_yield_native,
                 "raw_premium_pct_p50": self.raw_premium_pct_p50,
                 "arb_spread_pct_p50": self.arb_spread_pct_p50,
+                "arb_spread_pct_eff_p50": self.arb_spread_pct_eff_p50,
                 "max_bid_ceiling": self.max_bid_ceiling,
                 "regime_signal": self.regime_signal,
                 "btc_usd": self.btc_usd,

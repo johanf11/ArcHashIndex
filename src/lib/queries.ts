@@ -63,6 +63,7 @@ const DELAYED_VIEW_COLUMNS = [
   "total_listed_th",
   "available_th",
   "unique_owners_count",
+  "arb_spread_pct_eff_p50",
 ].join(",");
 
 const DAILY_TICKER_COLUMNS = [
@@ -197,6 +198,7 @@ export async function fetchLatestDelayedIndex(
     network_yield_native: yieldNative,
     max_bid_ceiling: maxBidCeiling,
     arb_spread_pct_p50: num(row.arb_spread_pct_p50),
+    arb_spread_pct_eff_p50: num(row.arb_spread_pct_eff_p50),
     active_rigs_count: num(row.active_rigs_count),
     provider_count: num(row.provider_count),
     unique_owners_count: num(row.unique_owners_count),

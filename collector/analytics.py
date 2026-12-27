@@ -195,6 +195,7 @@ def compute_survey_snapshot(
     network_yield_native: float | None = None
     raw_premium_pct_p50: float | None = None
     arb_spread_pct_p50: float | None = None
+    arb_spread_pct_eff_p50: float | None = None
     max_bid_ceiling: float | None = None
     regime_signal: str | None = None
 
@@ -254,12 +255,15 @@ def compute_survey_snapshot(
             coins_per_unit_day = 0.0
 
         # Raw vs. Effective Spread Assumptions:
-        # - `arb_spread_pct_p50` is the **Effective Spread** (all-in w/ 3.00% checkout fee &
-        #   75.00% delivered efficiency, multiplier 1.03 / 0.75), matching the Advanced Calculator.
-        # - The Simple Calculator displays the **Raw Spread** (0% fee, 100% efficiency) on the
-        #   same difficulty-derived `th_per_xbt_day` base.
+        # - `arb_spread_pct_p50` (Col N) is the **Raw Spread** (0% fee, 100% efficiency),
+        #   matching the Simple Calculator paper baseline.
+        # - `arb_spread_pct_eff_p50` (Col T) is the **Effective Spread** (all-in w/ 3.00%
+        #   checkout fee & 75.00% delivered efficiency, multiplier 1.03 / 0.75), matching
+        #   the Advanced Calculator.
+        raw_be_xbt_btc: float | None = None
         if th_per_xbt_day is not None and th_per_xbt_day > 0:
             rent_btc_th_day_p50 = rent_p50_median / silo.btc_to_native_multiplier
+            raw_be_xbt_btc = th_per_xbt_day * rent_btc_th_day_p50
             effective_rent_btc_th_day_p50 = rent_btc_th_day_p50 * (
                 (1.0 + MARKETPLACE_FEE_RATE) / EFFECTIVE_DELIVERY_EFFICIENCY
             )
@@ -277,12 +281,17 @@ def compute_survey_snapshot(
                 ) * 100.0
                 max_bid_ceiling = network_yield_native * 1.20
 
-            if breakeven_xbt_btc_p50 is not None and breakeven_xbt_btc_p50 > 0:
+            if raw_be_xbt_btc is not None and raw_be_xbt_btc > 0:
                 arb_spread_pct_p50 = (
+                    (xbt_btc_spot - raw_be_xbt_btc) / raw_be_xbt_btc
+                ) * 100.0
+
+            if breakeven_xbt_btc_p50 is not None and breakeven_xbt_btc_p50 > 0:
+                arb_spread_pct_eff_p50 = (
                     (xbt_btc_spot - breakeven_xbt_btc_p50) / breakeven_xbt_btc_p50
                 ) * 100.0
 
-            regime_signal = classify_regime(arb_spread_pct_p50, raw_premium_pct_p50)
+            regime_signal = classify_regime(arb_spread_pct_eff_p50, raw_premium_pct_p50)
 
     return SurveySnapshotRecord(
         tenant_id=tenant_id,
@@ -311,6 +320,7 @@ def compute_survey_snapshot(
         network_yield_native=_finite_or_none(network_yield_native),
         raw_premium_pct_p50=_finite_or_none(raw_premium_pct_p50),
         arb_spread_pct_p50=_finite_or_none(arb_spread_pct_p50),
+        arb_spread_pct_eff_p50=_finite_or_none(arb_spread_pct_eff_p50),
         max_bid_ceiling=_finite_or_none(max_bid_ceiling),
         regime_signal=regime_signal,
         btc_usd=_finite_or_none(btc_usd),

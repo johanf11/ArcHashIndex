@@ -57,6 +57,7 @@ const PRO_LIVE_COLUMNS = [
   "breakeven_xbt_usd_p50",
   "provider_count",
   "unique_owners_count",
+  "arb_spread_pct_eff_p50",
 ].join(",");
 
 function num(value: unknown): number | null {
@@ -225,6 +226,7 @@ export async function fetchLiveProIndex(
     network_yield_native: num(row.network_yield_native),
     raw_premium_pct_p50: num(row.raw_premium_pct_p50),
     arb_spread_pct_p50: num(row.arb_spread_pct_p50),
+    arb_spread_pct_eff_p50: num(row.arb_spread_pct_eff_p50),
     max_bid_ceiling: num(row.max_bid_ceiling),
     regime_signal: row.regime_signal ?? null,
     btc_usd: num(row.btc_usd),

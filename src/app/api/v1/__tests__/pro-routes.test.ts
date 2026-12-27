@@ -132,6 +132,7 @@ const SAMPLE_LIVE_ROW: ProLiveIndexRow = {
   network_yield_native: 4030.96,
   raw_premium_pct_p50: -26.69,
   arb_spread_pct_p50: -0.67,
+  arb_spread_pct_eff_p50: -12.31,
   max_bid_ceiling: 4837.15,
   regime_signal: "NEUTRAL",
   ticker_date: "2026-12-27",

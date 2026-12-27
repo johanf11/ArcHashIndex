@@ -161,18 +161,25 @@ def test_network_yield_spread_and_regime_signals() -> None:
     assert ref_snap.th_per_xbt_day == pytest.approx(expected_th_per_xbt, rel=1e-9)
     assert ref_snap.th_per_xbt_day == pytest.approx(95.9890, abs=1e-4)
 
+    expected_raw_be_btc = expected_th_per_xbt * (3007.0 / 1e8)
+    expected_raw_spread_pct = ((0.003476 - expected_raw_be_btc) / expected_raw_be_btc) * 100.0
     expected_eff_rent_btc = (3007.0 / 1e8) * (1.03 / 0.75)
     expected_be_btc = expected_th_per_xbt * expected_eff_rent_btc
     expected_be_usd = expected_be_btc * 50_279.0
-    expected_spread_pct = ((0.003476 - expected_be_btc) / expected_be_btc) * 100.0
+    expected_eff_spread_pct = ((0.003476 - expected_be_btc) / expected_be_btc) * 100.0
     expected_yield_native = (1.0 / expected_th_per_xbt) * 0.003476 * 1e8
 
     assert ref_snap.breakeven_xbt_btc_p50 == pytest.approx(expected_be_btc, rel=1e-9)
     assert ref_snap.breakeven_xbt_btc_p50 == pytest.approx(0.00396397, abs=1e-7)
     assert ref_snap.breakeven_xbt_usd_p50 == pytest.approx(expected_be_usd, rel=1e-9)
     assert ref_snap.breakeven_xbt_usd_p50 == pytest.approx(199.30, abs=0.02)
-    assert ref_snap.arb_spread_pct_p50 == pytest.approx(expected_spread_pct, rel=1e-9)
-    assert ref_snap.arb_spread_pct_p50 == pytest.approx(-12.31, abs=0.02)
+    # Col N: Raw Spread (0% fee, 100% eff -> Simple Calculator ~+20.43%)
+    assert ref_snap.arb_spread_pct_p50 == pytest.approx(expected_raw_spread_pct, rel=1e-9)
+    assert ref_snap.arb_spread_pct_p50 == pytest.approx(20.43, abs=0.02)
+    # Col T: Effective Spread (3% fee, 75% eff -> Advanced Calculator ~-12.31%)
+    assert ref_snap.arb_spread_pct_eff_p50 == pytest.approx(expected_eff_spread_pct, rel=1e-9)
+    assert ref_snap.arb_spread_pct_eff_p50 == pytest.approx(-12.31, abs=0.02)
+    assert ref_snap.to_db_dict()["arb_spread_pct_eff_p50"] == pytest.approx(expected_eff_spread_pct, rel=1e-9)
     assert ref_snap.network_yield_native == pytest.approx(expected_yield_native, rel=1e-9)
     assert ref_snap.max_bid_ceiling == pytest.approx(expected_yield_native * 1.20, rel=1e-9)
     assert ref_snap.regime_signal == "NEUTRAL"
@@ -182,7 +189,7 @@ def test_network_yield_spread_and_regime_signals() -> None:
     assert btc_view["rent_p50_median"] == pytest.approx(0.00003007)
     assert btc_view["network_yield_btc_th_day"] == pytest.approx(expected_yield_native / 1e8)
 
-    # Low rent -> RENT_HASH (spread > +15%)
+    # Low rent -> RENT_HASH (effective spread > +15%)
     low_snap = compute_survey_snapshot(
         "xbt_blake2b",
         NOW,
@@ -192,10 +199,10 @@ def test_network_yield_spread_and_regime_signals() -> None:
         spot_data=spot,
     )
     assert low_snap is not None
-    assert low_snap.arb_spread_pct_p50 is not None and low_snap.arb_spread_pct_p50 > 15.0
+    assert low_snap.arb_spread_pct_eff_p50 is not None and low_snap.arb_spread_pct_eff_p50 > 15.0
     assert low_snap.regime_signal == "RENT_HASH"
 
-    # High rent -> BUY_SPOT (spread < -15%)
+    # High rent -> BUY_SPOT (effective spread < -15%)
     high_snap = compute_survey_snapshot(
         "xbt_blake2b",
         NOW,
@@ -205,7 +212,7 @@ def test_network_yield_spread_and_regime_signals() -> None:
         spot_data=spot,
     )
     assert high_snap is not None
-    assert high_snap.arb_spread_pct_p50 is not None and high_snap.arb_spread_pct_p50 < -15.0
+    assert high_snap.arb_spread_pct_eff_p50 is not None and high_snap.arb_spread_pct_eff_p50 < -15.0
     assert high_snap.regime_signal == "BUY_SPOT"
 
     # Direct fallback classification when spread is None
