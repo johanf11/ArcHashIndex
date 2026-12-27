@@ -1,0 +1,242 @@
+"""Tests for NumPy/Pandas survey metrics, regime classification, and daily ticker rollups."""
+
+from __future__ import annotations
+
+from datetime import date, datetime, timedelta, timezone
+
+import pytest
+
+from collector.analytics import (
+    classify_regime,
+    compute_all_in_eff_p50,
+    compute_daily_ticker_record,
+    compute_survey_snapshot,
+)
+from collector.config import CHAIN_SILOS, DEFAULT_TENANT_ID
+from collector.models import ExchangeSpotData, NetworkTelemetry, RawListingRecord
+
+NOW = datetime(2026, 12, 27, 16, 45, 0, tzinfo=timezone.utc)
+
+
+def _listing(
+    rig_id: str,
+    ask: float,
+    posted_th: float,
+    delivered_th: float | None,
+    status: str = "available",
+    rpi: float | None = 90.0,
+    filtered: bool = False,
+) -> RawListingRecord:
+    return RawListingRecord(
+        chain_id="xbt_blake2b",
+        snapshot_ts=NOW,
+        source="mrr",
+        rig_id=rig_id,
+        posted_hash_th=posted_th,
+        delivered_hash_th=delivered_th,
+        ask_native_day=ask,
+        native_unit="sats/TH/day",
+        status=status,
+        is_online=True,
+        rpi_score=rpi,
+        tenant_id=DEFAULT_TENANT_ID,
+        is_outlier_filtered=filtered,
+    )
+
+
+def test_percentiles_capacity_weighted_mean_and_utilization() -> None:
+    silo = CHAIN_SILOS["xbt_blake2b"]
+    # Asks: [1000, 2000, 3000, 4000, 5000]
+    # Weights: [1, 1, 1, 1, 16] -> total weight = 20
+    # Unweighted mean = 3000
+    # Cap-weighted mean = (1000+2000+3000+4000+80000) / 20 = 4500
+    listings = [
+        _listing("r1", 1000.0, 1.0, 0.80, status="available", rpi=80.0),
+        _listing("r2", 2000.0, 1.0, 0.90, status="available", rpi=90.0),
+        _listing("r3", 3000.0, 1.0, None, status="rented", rpi=100.0),
+        _listing("r4", 4000.0, 1.0, 0.85, status="rented", rpi=None),
+        _listing("r5", 5000.0, 16.0, 13.6, status="rented", rpi=90.0),
+        # Outlier must be ignored
+        _listing("outlier", 99999.0, 100.0, 100.0, status="available", filtered=True),
+    ]
+
+    snap = compute_survey_snapshot("xbt_blake2b", NOW, listings, silo, DEFAULT_TENANT_ID)
+    assert snap is not None
+    assert snap.rent_p10 == pytest.approx(1400.0)
+    assert snap.rent_p25 == pytest.approx(2000.0)
+    assert snap.rent_p50_median == pytest.approx(3000.0)
+    assert snap.rent_p75 == pytest.approx(4000.0)
+    assert snap.rent_p90 == pytest.approx(4600.0)
+    assert snap.rent_mean_unweighted == pytest.approx(3000.0)
+    assert snap.rent_mean_cap_weighted == pytest.approx(4500.0)
+
+    assert snap.available_th == pytest.approx(2.0)
+    assert snap.rented_th == pytest.approx(18.0)
+    assert snap.total_listed_th == pytest.approx(20.0)
+    assert snap.active_rigs_count == 5
+    assert snap.utilization_pct == pytest.approx(90.0)
+
+    # Delivery efficiency computed only across rigs with telemetry (r1, r2, r4, r5 = 19 TH posted, 16.15 delivered)
+    assert snap.posted_hash_th == pytest.approx(20.0)
+    assert snap.delivered_hash_th == pytest.approx(16.15)
+    assert snap.avg_delivery_eff_pct == pytest.approx((16.15 / 19.0) * 100.0)
+    assert snap.avg_rpi_score == pytest.approx(90.0)
+    assert snap.rent_all_in_eff_p50 == pytest.approx((3000.0 * 1.03) / 0.85)
+
+
+def test_compute_all_in_eff_p50_clamping_and_default() -> None:
+    # Default 85% when telemetry is omitted
+    assert compute_all_in_eff_p50(3000.0, None) == pytest.approx((3000.0 * 1.03) / 0.85)
+    # Clamped low at 75%
+    assert compute_all_in_eff_p50(3000.0, 50.0) == pytest.approx((3000.0 * 1.03) / 0.75)
+    # Clamped high at 90%
+    assert compute_all_in_eff_p50(3000.0, 98.0) == pytest.approx((3000.0 * 1.03) / 0.90)
+    # In-band value used directly
+    assert compute_all_in_eff_p50(3000.0, 82.0) == pytest.approx((3000.0 * 1.03) / 0.82)
+
+
+def test_nullable_delivery_efficiency_when_no_telemetry() -> None:
+    silo = CHAIN_SILOS["xbt_blake2b"]
+    listings = [_listing("r1", 3000.0, 2.0, None, rpi=None)]
+    snap = compute_survey_snapshot("xbt_blake2b", NOW, listings, silo, DEFAULT_TENANT_ID)
+    assert snap is not None
+    assert snap.delivered_hash_th is None
+    assert snap.avg_delivery_eff_pct is None
+    assert snap.avg_rpi_score is None
+    assert snap.rent_all_in_eff_p50 == pytest.approx((3000.0 * 1.03) / 0.85)
+
+
+def test_empty_valid_listings_returns_none() -> None:
+    silo = CHAIN_SILOS["xbt_blake2b"]
+    listings = [_listing("r1", 3000.0, 2.0, 1.8, filtered=True)]
+    assert compute_survey_snapshot("xbt_blake2b", NOW, listings, silo, DEFAULT_TENANT_ID) is None
+
+
+def test_network_yield_spread_and_regime_signals() -> None:
+    silo = CHAIN_SILOS["xbt_blake2b"]
+    telemetry = NetworkTelemetry(
+        source="xbt_live",
+        chain_id="xbt_blake2b",
+        height=987812,
+        block_reward=3.125,
+        net_hash_hs=45e15,  # 45,000 TH/s -> 0.01 XBT/TH/day
+        net_hash_ths=45_000.0,
+        difficulty=2.59e19,
+        blocks_per_day=144.0,
+    )
+    spot = ExchangeSpotData(
+        source="pyblock",
+        ts=1798390140,
+        xbt_usd=175.0,
+        btc_usd=50000.0,
+        xbt_per_btc=0.0035,  # 0.01 * 0.0035 * 1e8 = 3,500 sats/TH/day yield
+    )
+
+    # Low rent -> RENT_HASH (spread > +15%)
+    low_snap = compute_survey_snapshot(
+        "xbt_blake2b",
+        NOW,
+        [_listing("r1", 2000.0, 10.0, 8.5)],
+        silo,
+        telemetry=telemetry,
+        spot_data=spot,
+    )
+    assert low_snap is not None
+    assert low_snap.network_yield_native == pytest.approx(3500.0)
+    assert low_snap.max_bid_ceiling == pytest.approx(4200.0)
+    assert low_snap.raw_premium_pct_p50 == pytest.approx(((2000.0 - 3500.0) / 3500.0) * 100.0)
+    assert low_snap.arb_spread_pct_p50 is not None and low_snap.arb_spread_pct_p50 > 15.0
+    assert low_snap.regime_signal == "RENT_HASH"
+
+    btc_view = low_snap.to_btc_th_day_dict()
+    assert btc_view["unit"] == "BTC/TH/day"
+    assert btc_view["rent_p50_median"] == pytest.approx(0.00002)
+    assert btc_view["network_yield_btc_th_day"] == pytest.approx(0.000035)
+    assert btc_view["max_bid_ceiling_btc_th_day"] == pytest.approx(0.000042)
+
+    # High rent -> BUY_SPOT (spread < -15%)
+    high_snap = compute_survey_snapshot(
+        "xbt_blake2b",
+        NOW,
+        [_listing("r1", 5000.0, 10.0, 8.5)],
+        silo,
+        telemetry=telemetry,
+        spot_data=spot,
+    )
+    assert high_snap is not None
+    assert high_snap.arb_spread_pct_p50 is not None and high_snap.arb_spread_pct_p50 < -15.0
+    assert high_snap.regime_signal == "BUY_SPOT"
+
+    # Mid rent -> NEUTRAL (-15% <= spread <= +15%)
+    mid_snap = compute_survey_snapshot(
+        "xbt_blake2b",
+        NOW,
+        [_listing("r1", 2900.0, 10.0, 8.5)],
+        silo,
+        telemetry=telemetry,
+        spot_data=spot,
+    )
+    assert mid_snap is not None
+    assert mid_snap.arb_spread_pct_p50 is not None and -15.0 <= mid_snap.arb_spread_pct_p50 <= 15.0
+    assert mid_snap.regime_signal == "NEUTRAL"
+
+    # Direct fallback classification when spread is None
+    assert classify_regime(None, 18.0) == "RENT_HASH"
+    assert classify_regime(None, 25.0) == "BUY_SPOT"
+    assert classify_regime(None, None) is None
+
+
+def test_daily_ticker_rollup_bands_and_deltas() -> None:
+    target = date(2026, 12, 27)
+    prior_closes = [2500.0, 2800.0, 3000.0, 3200.0, 3500.0]
+    prior = [
+        {"ticker_date": (target - timedelta(days=idx + 1)).isoformat(), "p50_close": val}
+        for idx, val in enumerate(prior_closes)
+    ]
+    # Add 7-day-ago row (4000.0)
+    prior.append({"ticker_date": (target - timedelta(days=7)).isoformat(), "p50_close": 4000.0})
+
+    day_snaps = [
+        {
+            "snapshot_ts": "2026-12-27T00:00:00Z",
+            "native_unit": "sats/TH/day",
+            "rent_p25": 2100.0,
+            "rent_p50_median": 2300.0,
+            "rent_p75": 2600.0,
+            "utilization_pct": 60.0,
+            "avg_delivery_eff_pct": 84.0,
+            "network_yield_native": 2900.0,
+        },
+        {
+            "snapshot_ts": "2026-12-27T23:45:00Z",
+            "native_unit": "sats/TH/day",
+            "rent_p25": 2000.0,
+            "rent_p50_median": 2200.0,
+            "rent_p75": 2500.0,
+            "utilization_pct": 70.0,
+            "avg_delivery_eff_pct": 86.0,
+            "network_yield_native": 3000.0,
+        },
+    ]
+
+    low_ticker = compute_daily_ticker_record("xbt_blake2b", target, day_snaps, prior)
+    assert low_ticker is not None
+    assert low_ticker.p50_close == pytest.approx(2200.0)
+    assert low_ticker.avg_utilization_pct == pytest.approx(65.0)
+    assert low_ticker.avg_delivery_eff_pct == pytest.approx(85.0)
+    assert low_ticker.ref_band_label == "LOW"
+    assert low_ticker.dod_delta_pct == pytest.approx(((2200.0 - 2500.0) / 2500.0) * 100.0)
+    assert low_ticker.wow_delta_pct == pytest.approx(((2200.0 - 4000.0) / 4000.0) * 100.0)
+
+    # Cold start (day 1) -> FAIR
+    cold = compute_daily_ticker_record("xbt_blake2b", target, day_snaps, [])
+    assert cold is not None
+    assert cold.ref_band_label == "FAIR"
+    assert cold.dod_delta_pct is None
+    assert cold.wow_delta_pct is None
+
+    # Above P75 -> HIGH
+    high_snaps = [{**day_snaps[-1], "rent_p50_median": 5000.0}]
+    high = compute_daily_ticker_record("xbt_blake2b", target, high_snaps, prior)
+    assert high is not None
+    assert high.ref_band_label == "HIGH"

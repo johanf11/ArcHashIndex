@@ -1,0 +1,49 @@
+name: Arc Hash Index Harvest
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Run collector in dry-run mode without writing to Supabase'
+        required: false
+        type: boolean
+        default: false
+
+concurrency:
+  group: arc-hash-harvest
+  cancel-in-progress: false
+
+jobs:
+  harvest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+          cache-dependency-path: collector/requirements.txt
+
+      - name: Install collector dependencies
+        run: pip install -r collector/requirements.txt
+
+      - name: Run 15-minute xbt_blake2b survey collector
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          MRR_API_KEY: ${{ secrets.MRR_API_KEY }}
+          MRR_API_SECRET: ${{ secrets.MRR_API_SECRET }}
+          ENABLE_KILOMBINO_FALLBACK: "true"
+          LOG_LEVEL: INFO
+        run: |
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            python -m collector.main --dry-run
+          else
+            python -m collector.main
+          fi

@@ -1,0 +1,351 @@
+"""NumPy/Pandas survey analytics and daily ticker rollup computations (TRS §4 & §5)."""
+
+from __future__ import annotations
+
+from datetime import date, datetime, timedelta
+from typing import Any, Mapping, Sequence
+
+import numpy as np
+import pandas as pd
+
+from collector.config import (
+    ChainSiloConfig,
+    DEFAULT_DELIVERY_EFFICIENCY,
+    DEFAULT_TENANT_ID,
+    MARKETPLACE_FEE_RATE,
+    MAX_DELIVERY_EFFICIENCY,
+    MIN_DELIVERY_EFFICIENCY,
+)
+from collector.models import (
+    DailyTickerRecord,
+    ExchangeSpotData,
+    NetworkTelemetry,
+    RawListingRecord,
+    SurveySnapshotRecord,
+)
+from collector.normalize import unit_scale_h
+
+
+def _finite_or_none(val: Any) -> float | None:
+    if val is None:
+        return None
+    f = float(val)
+    if np.isnan(f) or np.isinf(f):
+        return None
+    return f
+
+
+def compute_all_in_eff_p50(
+    rent_p50: float,
+    avg_delivery_eff_pct: float | None = None,
+    fee_rate: float = MARKETPLACE_FEE_RATE,
+    default_efficiency: float = DEFAULT_DELIVERY_EFFICIENCY,
+) -> float:
+    """Compute effective all-in rental cost including fee and delivery efficiency.
+
+    Formula (TRS §4A): (rent_p50 * (1 + f)) / eta
+    When measured delivery efficiency is available, clamp eta to [0.75, 0.90];
+    otherwise use default_efficiency (0.85).
+    """
+    if avg_delivery_eff_pct is not None and avg_delivery_eff_pct > 0:
+        eta = min(max(float(avg_delivery_eff_pct) / 100.0, MIN_DELIVERY_EFFICIENCY), MAX_DELIVERY_EFFICIENCY)
+    else:
+        eta = default_efficiency
+    return (float(rent_p50) * (1.0 + float(fee_rate))) / eta
+
+
+def classify_regime(
+    arb_spread_pct_p50: float | None,
+    raw_premium_pct_p50: float | None,
+) -> str | None:
+    """Classify rental vs. spot regime per TRS §4D.
+
+    - BUY_SPOT: arb_spread < -15% (or fallback raw_premium > +20%)
+    - RENT_HASH: arb_spread > +15% (or fallback raw_premium <= +20%)
+    - NEUTRAL: -15% <= arb_spread <= +15%
+    """
+    if arb_spread_pct_p50 is not None:
+        if arb_spread_pct_p50 < -15.0:
+            return "BUY_SPOT"
+        if arb_spread_pct_p50 > 15.0:
+            return "RENT_HASH"
+        return "NEUTRAL"
+
+    if raw_premium_pct_p50 is not None:
+        if raw_premium_pct_p50 <= 20.0:
+            return "RENT_HASH"
+        return "BUY_SPOT"
+
+    return None
+
+
+def compute_survey_snapshot(
+    chain_id: str,
+    snapshot_ts: datetime,
+    listings: Sequence[RawListingRecord],
+    silo: ChainSiloConfig,
+    tenant_id: str = DEFAULT_TENANT_ID,
+    telemetry: NetworkTelemetry | None = None,
+    spot_data: ExchangeSpotData | None = None,
+    interval_granularity: str = "15m",
+) -> SurveySnapshotRecord | None:
+    """Aggregate valid (non-outlier) listings into a SurveySnapshotRecord.
+
+    Returns None when zero valid listings exist so upstream failures never
+    overwrite valid historical data with zeros or nulls (TRS §8).
+    """
+    valid = [rec for rec in listings if not rec.is_outlier_filtered]
+    if not valid:
+        return None
+
+    df = pd.DataFrame(
+        [
+            {
+                "ask_native_day": float(rec.ask_native_day),
+                "posted_hash_th": float(rec.posted_hash_th),
+                "delivered_hash_th": (
+                    float(rec.delivered_hash_th)
+                    if rec.delivered_hash_th is not None
+                    else np.nan
+                ),
+                "status": str(rec.status).strip().lower(),
+                "rpi_score": float(rec.rpi_score) if rec.rpi_score is not None else np.nan,
+                "stale_reject_pct": (
+                    float(rec.stale_reject_pct)
+                    if rec.stale_reject_pct is not None
+                    else np.nan
+                ),
+            }
+            for rec in valid
+        ]
+    )
+
+    asks = df["ask_native_day"].to_numpy(dtype=float)
+    weights = df["posted_hash_th"].to_numpy(dtype=float)
+
+    # Section 4A: Price & Distribution Benchmarks
+    p10, p25, p50, p75, p90 = np.percentile(asks, [10, 25, 50, 75, 90])
+    rent_p10 = float(p10)
+    rent_p25 = float(p25)
+    rent_p50_median = float(p50)
+    rent_p75 = float(p75)
+    rent_p90 = float(p90)
+    rent_mean_unweighted = float(df["ask_native_day"].mean())
+    total_weight = float(weights.sum())
+    rent_mean_cap_weighted = (
+        float(np.dot(asks, weights) / total_weight) if total_weight > 0 else rent_mean_unweighted
+    )
+
+    # Section 4B: Market Capacity, Supply & Utilization
+    available_th = float(df.loc[df["status"] == "available", "posted_hash_th"].sum())
+    rented_th = float(df.loc[df["status"] == "rented", "posted_hash_th"].sum())
+    sum_posted_th = float(df["posted_hash_th"].sum())
+    total_listed_th = available_th + rented_th if (available_th + rented_th) >= sum_posted_th else sum_posted_th
+    active_rigs_count = int(len(df))
+    utilization_pct = (
+        min(max((rented_th / total_listed_th) * 100.0, 0.0), 100.0)
+        if total_listed_th > 0
+        else None
+    )
+
+    # Section 4C: Posted vs. Delivered Hashrate (nullable when telemetry omitted)
+    posted_hash_th = sum_posted_th
+    telem_df = df[df["delivered_hash_th"].notna() & (df["delivered_hash_th"] > 0)]
+    if not telem_df.empty:
+        delivered_hash_th = float(telem_df["delivered_hash_th"].sum())
+        telem_posted_th = float(telem_df["posted_hash_th"].sum())
+        avg_delivery_eff_pct = (
+            (delivered_hash_th / telem_posted_th) * 100.0
+            if telem_posted_th > 0
+            else None
+        )
+    else:
+        delivered_hash_th = None
+        avg_delivery_eff_pct = None
+
+    rpi_series = df["rpi_score"].dropna()
+    avg_rpi_score = (
+        min(max(float(rpi_series.mean()), 0.0), 100.0)
+        if not rpi_series.empty
+        else None
+    )
+
+    stale_series = df["stale_reject_pct"].dropna()
+    stale_reject_pct = (
+        min(max(float(stale_series.mean()), 0.0), 100.0)
+        if not stale_series.empty
+        else None
+    )
+
+    rent_all_in_eff_p50 = compute_all_in_eff_p50(rent_p50_median, avg_delivery_eff_pct)
+
+    # Section 4D: Network Yield, Spread & Regime Signals
+    network_yield_native: float | None = None
+    raw_premium_pct_p50: float | None = None
+    arb_spread_pct_p50: float | None = None
+    max_bid_ceiling: float | None = None
+    regime_signal: str | None = None
+
+    if telemetry is not None and telemetry.net_hash_ths > 0 and telemetry.block_reward > 0:
+        unit_to_th = unit_scale_h(silo.price_hash_unit) / 1e12
+        coins_per_unit_day = (
+            telemetry.block_reward * telemetry.blocks_per_day * unit_to_th
+        ) / telemetry.net_hash_ths
+
+        market_spot_ratio: float | None = None
+        if spot_data is not None and spot_data.xbt_per_btc and spot_data.xbt_per_btc > 0:
+            market_spot_ratio = float(spot_data.xbt_per_btc)
+        elif telemetry.xbt_per_btc_fallback and telemetry.xbt_per_btc_fallback > 0:
+            market_spot_ratio = float(telemetry.xbt_per_btc_fallback)
+
+        if market_spot_ratio is not None and market_spot_ratio > 0 and coins_per_unit_day > 0:
+            network_yield_native = (
+                coins_per_unit_day * market_spot_ratio * silo.btc_to_native_multiplier
+            )
+            if network_yield_native > 0:
+                raw_premium_pct_p50 = (
+                    (rent_p50_median - network_yield_native) / network_yield_native
+                ) * 100.0
+                max_bid_ceiling = network_yield_native * 1.20
+
+            all_in_btc_per_unit_day = rent_all_in_eff_p50 / silo.btc_to_native_multiplier
+            breakeven_ratio_p50 = all_in_btc_per_unit_day / coins_per_unit_day
+            if breakeven_ratio_p50 > 0:
+                arb_spread_pct_p50 = (
+                    (market_spot_ratio - breakeven_ratio_p50) / breakeven_ratio_p50
+                ) * 100.0
+
+            regime_signal = classify_regime(arb_spread_pct_p50, raw_premium_pct_p50)
+
+    return SurveySnapshotRecord(
+        tenant_id=tenant_id,
+        chain_id=chain_id,
+        snapshot_ts=snapshot_ts,
+        interval_granularity=interval_granularity,
+        native_unit=silo.native_unit,
+        rent_p10=_finite_or_none(rent_p10),
+        rent_p25=_finite_or_none(rent_p25),
+        rent_p50_median=float(rent_p50_median),
+        rent_p75=_finite_or_none(rent_p75),
+        rent_p90=_finite_or_none(rent_p90),
+        rent_mean_unweighted=_finite_or_none(rent_mean_unweighted),
+        rent_mean_cap_weighted=_finite_or_none(rent_mean_cap_weighted),
+        rent_all_in_eff_p50=_finite_or_none(rent_all_in_eff_p50),
+        total_listed_th=total_listed_th,
+        available_th=available_th,
+        rented_th=rented_th,
+        active_rigs_count=active_rigs_count,
+        utilization_pct=_finite_or_none(utilization_pct),
+        posted_hash_th=_finite_or_none(posted_hash_th),
+        delivered_hash_th=_finite_or_none(delivered_hash_th),
+        avg_delivery_eff_pct=_finite_or_none(avg_delivery_eff_pct),
+        avg_rpi_score=_finite_or_none(avg_rpi_score),
+        stale_reject_pct=_finite_or_none(stale_reject_pct),
+        network_yield_native=_finite_or_none(network_yield_native),
+        raw_premium_pct_p50=_finite_or_none(raw_premium_pct_p50),
+        arb_spread_pct_p50=_finite_or_none(arb_spread_pct_p50),
+        max_bid_ceiling=_finite_or_none(max_bid_ceiling),
+        regime_signal=regime_signal,
+    )
+
+
+def _parse_iso_date(value: Any) -> date | None:
+    if isinstance(value, date) and not isinstance(value, datetime):
+        return value
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, str):
+        try:
+            return date.fromisoformat(value[:10])
+        except ValueError:
+            return None
+    return None
+
+
+def compute_daily_ticker_record(
+    chain_id: str,
+    ticker_date: date,
+    day_snapshots: Sequence[Mapping[str, Any]],
+    prior_tickers_30d: Sequence[Mapping[str, Any]],
+    tenant_id: str = DEFAULT_TENANT_ID,
+    native_unit: str = "",
+) -> DailyTickerRecord | None:
+    """Compute a 1-row-per-chain daily UTC rollup and LOW/FAIR/HIGH band (TRS §5)."""
+    if not day_snapshots:
+        return None
+
+    ordered = sorted(day_snapshots, key=lambda r: str(r.get("snapshot_ts") or ""))
+    latest = ordered[-1]
+
+    p50_close = _finite_or_none(latest.get("rent_p50_median"))
+    if p50_close is None:
+        return None
+
+    p25_close = _finite_or_none(latest.get("rent_p25"))
+    p75_close = _finite_or_none(latest.get("rent_p75"))
+    unit = native_unit or str(latest.get("native_unit") or "")
+
+    df = pd.DataFrame(ordered)
+
+    def _mean_col(col: str) -> float | None:
+        if col not in df.columns:
+            return None
+        s = pd.to_numeric(df[col], errors="coerce").dropna()
+        return float(s.mean()) if not s.empty else None
+
+    avg_utilization_pct = _mean_col("utilization_pct")
+    if avg_utilization_pct is not None:
+        avg_utilization_pct = min(max(avg_utilization_pct, 0.0), 100.0)
+    avg_delivery_eff_pct = _mean_col("avg_delivery_eff_pct")
+    network_yield_native = _mean_col("network_yield_native")
+
+    # Rolling 30-day reference band from prior daily_tickers (fallback to [p50_close] on day 1)
+    prior_by_date: dict[date, float] = {}
+    prior_p50s: list[float] = []
+    for row in prior_tickers_30d:
+        close_val = _finite_or_none(row.get("p50_close"))
+        row_date = _parse_iso_date(row.get("ticker_date"))
+        if close_val is not None:
+            prior_p50s.append(close_val)
+            if row_date is not None:
+                prior_by_date[row_date] = close_val
+
+    band_sample = np.asarray(prior_p50s if prior_p50s else [p50_close], dtype=float)
+    r25, r50, r75 = np.percentile(band_sample, [25, 50, 75])
+    rolling_30d_p25 = float(r25)
+    rolling_30d_p50 = float(r50)
+    rolling_30d_p75 = float(r75)
+
+    if p50_close < rolling_30d_p25:
+        ref_band_label = "LOW"
+    elif p50_close > rolling_30d_p75:
+        ref_band_label = "HIGH"
+    else:
+        ref_band_label = "FAIR"
+
+    def _pct_delta(prev_val: float | None) -> float | None:
+        if prev_val is None or prev_val <= 0:
+            return None
+        return ((p50_close - prev_val) / prev_val) * 100.0
+
+    dod_delta_pct = _pct_delta(prior_by_date.get(ticker_date - timedelta(days=1)))
+    wow_delta_pct = _pct_delta(prior_by_date.get(ticker_date - timedelta(days=7)))
+
+    return DailyTickerRecord(
+        tenant_id=tenant_id,
+        chain_id=chain_id,
+        ticker_date=ticker_date,
+        native_unit=unit,
+        p50_close=p50_close,
+        p25_close=p25_close,
+        p75_close=p75_close,
+        avg_utilization_pct=_finite_or_none(avg_utilization_pct),
+        avg_delivery_eff_pct=_finite_or_none(avg_delivery_eff_pct),
+        dod_delta_pct=_finite_or_none(dod_delta_pct),
+        wow_delta_pct=_finite_or_none(wow_delta_pct),
+        rolling_30d_p25=_finite_or_none(rolling_30d_p25),
+        rolling_30d_p50=_finite_or_none(rolling_30d_p50),
+        rolling_30d_p75=_finite_or_none(rolling_30d_p75),
+        network_yield_native=_finite_or_none(network_yield_native),
+        ref_band_label=ref_band_label,
+    )
