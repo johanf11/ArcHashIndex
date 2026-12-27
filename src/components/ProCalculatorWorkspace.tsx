@@ -1372,12 +1372,14 @@ export function ProCalculatorWorkspace({
         )}
       </div>
 
-      <ImportDataModal
-        open={sheetModalOpen}
-        onClose={() => setSheetModalOpen(false)}
-        siteUrl={siteUrl}
-        googleSheetUrl={googleSheetUrl}
-      />
+      {isProUnlocked && (
+        <ImportDataModal
+          open={sheetModalOpen}
+          onClose={() => setSheetModalOpen(false)}
+          siteUrl={siteUrl}
+          googleSheetUrl={googleSheetUrl}
+        />
+      )}
     </div>
   );
 }

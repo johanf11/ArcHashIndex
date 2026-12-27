@@ -6,8 +6,11 @@ export const DEFAULT_BLOCKS_PER_DAY = 144;
 export const MAX_BID_CEILING_MULTIPLIER = 1.2;
 
 export const DEFAULT_SITE_URL = "https://arcxbt.net";
-export const DEFAULT_GOOGLE_SHEET_URL =
+export const DEFAULT_FREE_GOOGLE_SHEET_URL =
+  "https://docs.google.com/spreadsheets/d/1LcBFJthmhRmd21Pge77RY6oYI9aFUSI2tGskTF7I7HM/edit";
+export const DEFAULT_PRO_GOOGLE_SHEET_URL =
   "https://docs.google.com/spreadsheets/d/1TrY17XciCSvg02p7depolk0wIBGC4ysA2diZqAPIs6g/edit";
+export const DEFAULT_GOOGLE_SHEET_URL = DEFAULT_FREE_GOOGLE_SHEET_URL;
 
 // Payment rails (override via NEXT_PUBLIC_PRO_PAYMENT_XBT_ADDRESS & NEXT_PUBLIC_PRO_PAYMENT_LIGHTNING_ADDRESS)
 export const PLACEHOLDER_XBT_PAYMENT_ADDRESS =

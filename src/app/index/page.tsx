@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { IndexDashboard } from "@/components/IndexDashboard";
-import { DEFAULT_GOOGLE_SHEET_URL, DEFAULT_SITE_URL } from "@/lib/constants";
+import { DEFAULT_FREE_GOOGLE_SHEET_URL, DEFAULT_SITE_URL } from "@/lib/constants";
 import { fetchDashboardData } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
@@ -14,7 +14,8 @@ export const metadata: Metadata = {
 export default async function IndexPage() {
   const data = await fetchDashboardData();
   const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL ?? DEFAULT_SITE_URL).replace(/\/+$/, "");
-  const googleSheetUrl = process.env.NEXT_PUBLIC_GOOGLE_SHEET_URL ?? DEFAULT_GOOGLE_SHEET_URL;
+  const googleSheetUrl =
+    process.env.NEXT_PUBLIC_FREE_GOOGLE_SHEET_URL?.trim() || DEFAULT_FREE_GOOGLE_SHEET_URL;
 
   return (
     <IndexDashboard

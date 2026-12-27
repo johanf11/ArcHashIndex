@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { ProCalculatorWorkspace } from "@/components/ProCalculatorWorkspace";
 import {
-  DEFAULT_GOOGLE_SHEET_URL,
+  DEFAULT_PRO_GOOGLE_SHEET_URL,
   DEFAULT_SITE_URL,
   PLACEHOLDER_LIGHTNING_ADDRESS,
   PLACEHOLDER_XBT_PAYMENT_ADDRESS,
@@ -24,7 +24,10 @@ export default async function CalculatorPage() {
     fetchMonthlyPricing(),
   ]);
   const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL ?? DEFAULT_SITE_URL).replace(/\/+$/, "");
-  const googleSheetUrl = process.env.NEXT_PUBLIC_GOOGLE_SHEET_URL ?? DEFAULT_GOOGLE_SHEET_URL;
+  const googleSheetUrl =
+    process.env.NEXT_PUBLIC_PRO_GOOGLE_SHEET_URL?.trim() ||
+    process.env.NEXT_PUBLIC_GOOGLE_SHEET_URL?.trim() ||
+    DEFAULT_PRO_GOOGLE_SHEET_URL;
   const xbtPaymentAddress =
     process.env.NEXT_PUBLIC_PRO_PAYMENT_XBT_ADDRESS?.trim() || PLACEHOLDER_XBT_PAYMENT_ADDRESS;
   const lightningPaymentAddress =
