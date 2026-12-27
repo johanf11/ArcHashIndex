@@ -1,0 +1,53 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-canvas: #0b0e11;
+  --color-surface: #12161c;
+  --color-surface-elevated: #171c24;
+  --color-hairline: #1f2630;
+  --color-hairline-strong: #2c3542;
+  --color-ink: #f1f5f9;
+  --color-ink-secondary: #94a3b8;
+  --color-ink-muted: #64748b;
+  --color-amber: #e5a00d;
+  --color-sky: #38bdf8;
+  --color-emerald: #10b981;
+  --color-crimson: #f43f5e;
+  --font-sans: var(--font-ibm-plex-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
+}
+
+:root {
+  color-scheme: dark;
+  --font-ibm-plex-sans: "IBM Plex Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-jetbrains-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+html,
+body {
+  background-color: #0b0e11;
+  color: #f1f5f9;
+  overflow-x: hidden;
+}
+
+body {
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.panel {
+  background: linear-gradient(180deg, rgba(23, 28, 36, 0.72) 0%, rgba(18, 22, 28, 0.96) 100%);
+  border: 1px solid #1f2630;
+  border-radius: 10px;
+}
+
+.panel-subtle {
+  background-color: #10141a;
+  border: 1px solid #1f2630;
+  border-radius: 8px;
+}

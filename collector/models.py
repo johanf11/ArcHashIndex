@@ -187,6 +187,18 @@ class SurveySnapshotRecord:
     max_bid_ceiling: float | None
     regime_signal: str | None
 
+    # Public telemetry & derived CSV fields (migration 002)
+    btc_usd: float | None = None
+    xbt_usd: float | None = None
+    xbt_btc_spot: float | None = None
+    xbt_difficulty: float | None = None
+    xbt_block_reward: float | None = None
+    xbt_net_hash_ths: float | None = None
+    th_per_xbt_day: float | None = None
+    rent_usd_th_day_p50: float | None = None
+    breakeven_xbt_btc_p50: float | None = None
+    breakeven_xbt_usd_p50: float | None = None
+
     def to_db_dict(self) -> dict[str, Any]:
         """Serialize strictly to public.survey_snapshots columns."""
         return _sanitize_dict(
@@ -219,6 +231,16 @@ class SurveySnapshotRecord:
                 "arb_spread_pct_p50": self.arb_spread_pct_p50,
                 "max_bid_ceiling": self.max_bid_ceiling,
                 "regime_signal": self.regime_signal,
+                "btc_usd": self.btc_usd,
+                "xbt_usd": self.xbt_usd,
+                "xbt_btc_spot": self.xbt_btc_spot,
+                "xbt_difficulty": self.xbt_difficulty,
+                "xbt_block_reward": self.xbt_block_reward,
+                "xbt_net_hash_ths": self.xbt_net_hash_ths,
+                "th_per_xbt_day": self.th_per_xbt_day,
+                "rent_usd_th_day_p50": self.rent_usd_th_day_p50,
+                "breakeven_xbt_btc_p50": self.breakeven_xbt_btc_p50,
+                "breakeven_xbt_usd_p50": self.breakeven_xbt_usd_p50,
             }
         )
 

@@ -21,3 +21,14 @@ __pycache__/
 .DS_Store
 .vscode/
 .idea/
+
+# Next.js / Node
+node_modules/
+.next/
+out/
+coverage/
+next-env.d.ts
+*.tsbuildinfo
+.env.local
+.env.*.local
+!.env.local.example

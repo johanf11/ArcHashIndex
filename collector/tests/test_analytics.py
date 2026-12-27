@@ -154,6 +154,18 @@ def test_network_yield_spread_and_regime_signals() -> None:
     assert btc_view["network_yield_btc_th_day"] == pytest.approx(0.000035)
     assert btc_view["max_bid_ceiling_btc_th_day"] == pytest.approx(0.000042)
 
+    assert low_snap.btc_usd == pytest.approx(50000.0)
+    assert low_snap.xbt_usd == pytest.approx(175.0)
+    assert low_snap.xbt_btc_spot == pytest.approx(0.0035)
+    assert low_snap.xbt_difficulty == pytest.approx(2.59e19)
+    assert low_snap.xbt_block_reward == pytest.approx(3.125)
+    assert low_snap.xbt_net_hash_ths == pytest.approx(45_000.0)
+    assert low_snap.th_per_xbt_day == pytest.approx(100.0)
+    assert low_snap.rent_usd_th_day_p50 == pytest.approx(1.0)
+    expected_be_ratio = ((2000.0 * 1.03 / 0.85) / 1e8) / 0.01
+    assert low_snap.breakeven_xbt_btc_p50 == pytest.approx(expected_be_ratio)
+    assert low_snap.breakeven_xbt_usd_p50 == pytest.approx(expected_be_ratio * 50000.0)
+
     # High rent -> BUY_SPOT (spread < -15%)
     high_snap = compute_survey_snapshot(
         "xbt_blake2b",

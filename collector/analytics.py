@@ -186,21 +186,56 @@ def compute_survey_snapshot(
     max_bid_ceiling: float | None = None
     regime_signal: str | None = None
 
+    # Public telemetry & derived CSV fields (migration 002)
+    btc_usd: float | None = None
+    xbt_usd: float | None = None
+    xbt_btc_spot: float | None = None
+    xbt_difficulty: float | None = None
+    xbt_block_reward: float | None = None
+    xbt_net_hash_ths: float | None = None
+    th_per_xbt_day: float | None = None
+    rent_usd_th_day_p50: float | None = None
+    breakeven_xbt_btc_p50: float | None = None
+    breakeven_xbt_usd_p50: float | None = None
+
+    if spot_data is not None and spot_data.btc_usd and spot_data.btc_usd > 0:
+        btc_usd = float(spot_data.btc_usd)
+    elif telemetry is not None and telemetry.btc_usd_fallback and telemetry.btc_usd_fallback > 0:
+        btc_usd = float(telemetry.btc_usd_fallback)
+
+    if spot_data is not None and spot_data.xbt_usd and spot_data.xbt_usd > 0:
+        xbt_usd = float(spot_data.xbt_usd)
+    elif telemetry is not None and telemetry.xbt_usd_fallback and telemetry.xbt_usd_fallback > 0:
+        xbt_usd = float(telemetry.xbt_usd_fallback)
+
+    if spot_data is not None and spot_data.xbt_per_btc and spot_data.xbt_per_btc > 0:
+        xbt_btc_spot = float(spot_data.xbt_per_btc)
+    elif telemetry is not None and telemetry.xbt_per_btc_fallback and telemetry.xbt_per_btc_fallback > 0:
+        xbt_btc_spot = float(telemetry.xbt_per_btc_fallback)
+
+    if btc_usd is not None and btc_usd > 0:
+        rent_usd_th_day_p50 = (rent_p50_median / silo.btc_to_native_multiplier) * btc_usd
+
     if telemetry is not None and telemetry.net_hash_ths > 0 and telemetry.block_reward > 0:
+        xbt_difficulty = float(telemetry.difficulty)
+        xbt_block_reward = float(telemetry.block_reward)
+        xbt_net_hash_ths = float(telemetry.net_hash_ths)
+
         unit_to_th = unit_scale_h(silo.price_hash_unit) / 1e12
         coins_per_unit_day = (
             telemetry.block_reward * telemetry.blocks_per_day * unit_to_th
         ) / telemetry.net_hash_ths
 
-        market_spot_ratio: float | None = None
-        if spot_data is not None and spot_data.xbt_per_btc and spot_data.xbt_per_btc > 0:
-            market_spot_ratio = float(spot_data.xbt_per_btc)
-        elif telemetry.xbt_per_btc_fallback and telemetry.xbt_per_btc_fallback > 0:
-            market_spot_ratio = float(telemetry.xbt_per_btc_fallback)
+        if coins_per_unit_day > 0:
+            th_per_xbt_day = 1.0 / coins_per_unit_day
+            all_in_btc_per_unit_day = rent_all_in_eff_p50 / silo.btc_to_native_multiplier
+            breakeven_xbt_btc_p50 = all_in_btc_per_unit_day / coins_per_unit_day
+            if btc_usd is not None and btc_usd > 0:
+                breakeven_xbt_usd_p50 = breakeven_xbt_btc_p50 * btc_usd
 
-        if market_spot_ratio is not None and market_spot_ratio > 0 and coins_per_unit_day > 0:
+        if xbt_btc_spot is not None and xbt_btc_spot > 0 and coins_per_unit_day > 0:
             network_yield_native = (
-                coins_per_unit_day * market_spot_ratio * silo.btc_to_native_multiplier
+                coins_per_unit_day * xbt_btc_spot * silo.btc_to_native_multiplier
             )
             if network_yield_native > 0:
                 raw_premium_pct_p50 = (
@@ -208,11 +243,9 @@ def compute_survey_snapshot(
                 ) * 100.0
                 max_bid_ceiling = network_yield_native * 1.20
 
-            all_in_btc_per_unit_day = rent_all_in_eff_p50 / silo.btc_to_native_multiplier
-            breakeven_ratio_p50 = all_in_btc_per_unit_day / coins_per_unit_day
-            if breakeven_ratio_p50 > 0:
+            if breakeven_xbt_btc_p50 is not None and breakeven_xbt_btc_p50 > 0:
                 arb_spread_pct_p50 = (
-                    (market_spot_ratio - breakeven_ratio_p50) / breakeven_ratio_p50
+                    (xbt_btc_spot - breakeven_xbt_btc_p50) / breakeven_xbt_btc_p50
                 ) * 100.0
 
             regime_signal = classify_regime(arb_spread_pct_p50, raw_premium_pct_p50)
@@ -246,6 +279,16 @@ def compute_survey_snapshot(
         arb_spread_pct_p50=_finite_or_none(arb_spread_pct_p50),
         max_bid_ceiling=_finite_or_none(max_bid_ceiling),
         regime_signal=regime_signal,
+        btc_usd=_finite_or_none(btc_usd),
+        xbt_usd=_finite_or_none(xbt_usd),
+        xbt_btc_spot=_finite_or_none(xbt_btc_spot),
+        xbt_difficulty=_finite_or_none(xbt_difficulty),
+        xbt_block_reward=_finite_or_none(xbt_block_reward),
+        xbt_net_hash_ths=_finite_or_none(xbt_net_hash_ths),
+        th_per_xbt_day=_finite_or_none(th_per_xbt_day),
+        rent_usd_th_day_p50=_finite_or_none(rent_usd_th_day_p50),
+        breakeven_xbt_btc_p50=_finite_or_none(breakeven_xbt_btc_p50),
+        breakeven_xbt_usd_p50=_finite_or_none(breakeven_xbt_usd_p50),
     )
 
 
