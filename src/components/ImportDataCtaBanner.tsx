@@ -1,7 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
-import { Check, Copy, Download, ExternalLink, Lock } from "lucide-react";
+import { ArrowRight, Check, Copy, Download, ExternalLink, Lock } from "lucide-react";
 
 interface ImportDataCtaBannerProps {
   siteUrl: string;
@@ -111,13 +112,13 @@ export function ImportDataCtaBanner({ siteUrl, googleSheetUrl }: ImportDataCtaBa
             <h2 className="text-base font-semibold tracking-tight text-ink">
               Pro Web Calculator
             </h2>
-            <span className="inline-flex items-center gap-1 rounded border border-hairline-strong px-2 py-0.5 font-mono text-[10px] font-semibold tracking-[0.08em] text-ink-secondary uppercase">
+            <span className="inline-flex items-center gap-1 rounded border border-amber/40 bg-amber/10 px-2 py-0.5 font-mono text-[10px] font-semibold tracking-[0.08em] text-amber uppercase">
               <Lock className="h-3 w-3" aria-hidden="true" />
-              Coming Soon
+              Wallet-Gated
             </span>
           </div>
           <p className="mt-1.5 text-sm leading-relaxed text-ink-secondary">
-            Real-time XBT wallet-gated intelligence powered by{" "}
+            Real-time XBT wallet-gated arbitrage calculator powered by{" "}
             <code className="font-mono text-xs text-ink">v_pro_index_live</code> with zero delay.
           </p>
           <ul className="mt-3.5 space-y-1.5 text-xs text-ink-secondary">
@@ -131,15 +132,20 @@ export function ImportDataCtaBanner({ siteUrl, googleSheetUrl }: ImportDataCtaBa
             </li>
             <li className="flex items-center gap-2">
               <span className="h-1 w-1 rounded-full bg-amber" aria-hidden="true" />
-              Interactive bid-ceiling &amp; arbitrage spread alerts
+              Interactive break-even XBT/BTC, spread %, and net daily profit engine
             </li>
           </ul>
         </div>
 
         <div className="mt-4 border-t border-hairline pt-3">
-          <span className="font-mono text-[11px] text-ink-muted">
-            Phase 1B · Gated via on-chain XBT subscription verification
-          </span>
+          <Link
+            id="open-pro-calculator-link"
+            href="/calculator"
+            className="inline-flex items-center gap-1.5 rounded-md border border-hairline-strong bg-surface-elevated px-3.5 py-2 text-xs font-semibold text-ink transition-colors hover:border-amber/60 hover:text-amber"
+          >
+            <span>Launch Pro Calculator</span>
+            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </Link>
         </div>
       </div>
     </section>

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { DailyTickerStrip } from "@/components/DailyTickerStrip";
 import { HashrateTrendChart } from "@/components/HashrateTrendChart";
 import { ImportDataCtaBanner } from "@/components/ImportDataCtaBanner";
@@ -47,6 +48,12 @@ export function IndexDashboard({ initialData, siteUrl, googleSheetUrl }: IndexDa
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
+          <Link
+            href="/calculator"
+            className="inline-flex items-center rounded border border-hairline-strong bg-surface px-2.5 py-1 font-mono text-[11px] font-medium text-ink-secondary transition-colors hover:border-amber/60 hover:text-amber"
+          >
+            Pro Calculator →
+          </Link>
           {regime && (
             <span
               id="current-regime-badge"

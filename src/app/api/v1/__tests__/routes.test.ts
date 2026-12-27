@@ -281,9 +281,15 @@ describe("Public API v1 routes", () => {
     expect((await getHistory(new NextRequest("http://localhost:3000/api/v1/index/history"))).status).toBe(503);
   });
 
-  it("never references SUPABASE_SERVICE_ROLE_KEY or Pro/private DB relations in src/", () => {
+  it("never references SUPABASE_SERVICE_ROLE_KEY or Pro/private DB relations in public routes or client components", () => {
     const srcRoot = path.resolve(process.cwd(), "src");
-    const files = collectSourceFiles(srcRoot);
+    const serverOnlyProFiles = new Set([
+      path.join(srcRoot, "lib", "supabase-admin.ts"),
+      path.join(srcRoot, "lib", "pro-queries.ts"),
+      path.join(srcRoot, "app", "api", "v1", "pro", "verify", "route.ts"),
+      path.join(srcRoot, "app", "api", "v1", "pro", "index", "route.ts"),
+    ]);
+    const files = collectSourceFiles(srcRoot).filter((f) => !serverOnlyProFiles.has(f));
     expect(files.length).toBeGreaterThan(0);
 
     for (const file of files) {

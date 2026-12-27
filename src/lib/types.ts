@@ -151,3 +151,122 @@ export interface IndexDashboardData {
   ticker: DailyTickerPayload;
   history: HistoryPayload;
 }
+
+export interface ProSubscriptionRow {
+  id: number;
+  tenant_id: string;
+  chain_id: string;
+  xbt_address: string;
+  tier: string;
+  expires_at: string;
+  payment_txid: string;
+  is_active: boolean;
+}
+
+export interface ProSubscriptionInfo {
+  xbt_address: string;
+  tier: string;
+  expires_at: string;
+  chain_id: string;
+}
+
+export interface ProLiveIndexRow {
+  id: number;
+  tenant_id: string;
+  chain_id: string;
+  snapshot_ts: string;
+  interval_granularity: string;
+  native_unit: string | null;
+  rent_p10: number | null;
+  rent_p25: number | null;
+  rent_p50_median: number;
+  rent_p75: number | null;
+  rent_p90: number | null;
+  rent_mean_unweighted: number | null;
+  rent_mean_cap_weighted: number | null;
+  rent_all_in_eff_p50: number | null;
+  total_listed_th: number;
+  available_th: number;
+  rented_th: number;
+  active_rigs_count: number;
+  utilization_pct: number | null;
+  posted_hash_th: number | null;
+  delivered_hash_th: number | null;
+  avg_delivery_eff_pct: number | null;
+  avg_rpi_score: number | null;
+  stale_reject_pct: number | null;
+  network_yield_native: number | null;
+  raw_premium_pct_p50: number | null;
+  arb_spread_pct_p50: number | null;
+  max_bid_ceiling: number | null;
+  regime_signal: RegimeSignal | null;
+  ticker_date: string | null;
+  daily_ref_band_label: RefBandLabel | null;
+  daily_dod_delta_pct: number | null;
+  daily_wow_delta_pct: number | null;
+  btc_usd: number | null;
+  xbt_usd: number | null;
+  xbt_btc_spot: number | null;
+  xbt_difficulty: number | null;
+  xbt_block_reward: number | null;
+  xbt_net_hash_ths: number | null;
+  th_per_xbt_day: number | null;
+  rent_usd_th_day_p50: number | null;
+  breakeven_xbt_btc_p50: number | null;
+  breakeven_xbt_usd_p50: number | null;
+}
+
+export interface ProLiveIndexPayload {
+  chain_id: "xbt_blake2b";
+  snapshot_ts: string;
+  native_unit: string;
+  rent_p10: number | null;
+  rent_p25: number | null;
+  rent_p50_median: number;
+  rent_p75: number | null;
+  rent_p90: number | null;
+  rent_mean_unweighted: number | null;
+  rent_mean_cap_weighted: number | null;
+  rent_all_in_eff_p50: number | null;
+  total_listed_th: number;
+  available_th: number;
+  rented_th: number;
+  active_rigs_count: number;
+  utilization_pct: number | null;
+  avg_delivery_eff_pct: number | null;
+  avg_rpi_score: number | null;
+  stale_reject_pct: number | null;
+  network_yield_native: number | null;
+  raw_premium_pct_p50: number | null;
+  arb_spread_pct_p50: number | null;
+  max_bid_ceiling: number | null;
+  regime_signal: RegimeSignal | null;
+  btc_usd: number | null;
+  xbt_usd: number | null;
+  xbt_btc_spot: number | null;
+  xbt_difficulty: number | null;
+  xbt_block_reward: number | null;
+  xbt_net_hash_ths: number | null;
+  th_per_xbt_day: number | null;
+  rent_usd_th_day_p50: number | null;
+  breakeven_xbt_btc_p50: number | null;
+  breakeven_xbt_usd_p50: number | null;
+  subscription: ProSubscriptionInfo;
+}
+
+export interface ProLockedPayload {
+  authorized: false;
+  code: "PRO_SUBSCRIPTION_REQUIRED" | "PRO_SUBSCRIPTION_EXPIRED";
+  error: string;
+  chain_id: "xbt_blake2b";
+  xbt_address: string | null;
+  expired_at: string | null;
+  pass_options: readonly import("./constants").ProPassOption[];
+}
+
+export interface ProVerifySuccessPayload {
+  authorized: true;
+  chain_id: "xbt_blake2b";
+  subscription: ProSubscriptionInfo;
+  live: ProLiveIndexPayload | null;
+}
