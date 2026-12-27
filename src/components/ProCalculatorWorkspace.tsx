@@ -665,7 +665,7 @@ export function ProCalculatorWorkspace({
                   ).{" "}
                   {isFoundingPhase && p2OneMonth && p2ThreeMonths && p2SixMonths && (
                     <>
-                      Founding Miner rates lock in early access ahead of Phase 2 standard pricing (
+                      Founding Miner rates lock in early access ahead of standard pricing (
                       <span className="font-mono font-medium text-ink tabular-nums">
                         {p2OneMonth.price_sats.toLocaleString("en-US")} sats/mo
                       </span>{" "}
