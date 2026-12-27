@@ -1,32 +1,78 @@
 @import "tailwindcss";
 
-@theme inline {
-  --color-canvas: #0b0e11;
-  --color-surface: #12161c;
-  --color-surface-elevated: #171c24;
-  --color-hairline: #1f2630;
-  --color-hairline-strong: #2c3542;
-  --color-ink: #f1f5f9;
-  --color-ink-secondary: #94a3b8;
-  --color-ink-muted: #64748b;
-  --color-amber: #e5a00d;
-  --color-sky: #38bdf8;
-  --color-emerald: #10b981;
-  --color-crimson: #f43f5e;
-  --font-sans: var(--font-ibm-plex-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
+:root {
+  color-scheme: light;
+
+  /* Primary Mode: Crisp Fintech Daylight (ArcXBT DESIGN.md v2.0) */
+  --bg-canvas: #F8F7F4;           /* 60% Primary background (Cloud Light) */
+  --bg-surface: #F1EFEA;          /* 30% Nested containers, ticker bar, table stripes */
+  --bg-elevated: #FFFFFF;         /* Active cards, modals, dropdowns */
+  --border-subtle: #E2DFD7;       /* 1px hairline borders, dividers, input strokes */
+  --border-strong: #D0CCC2;       /* Hover / active hairline borders */
+  --accent-primary: #FF5700;      /* 10% Baton Orange — CTAs, active tabs, focus rings */
+  --accent-hover: #E04D00;        /* Hover/pressed state for primary buttons */
+  --text-primary: #0C0D0F;        /* Headings, primary metrics, high-emphasis body */
+  --text-secondary: #6B7280;      /* Subtitles, labels, metadata, table columns */
+
+  /* Hero / Top Nav Contrast Strip (Charcoal) */
+  --bg-charcoal: #0C0D0F;
+  --bg-charcoal-surface: #1B1E23;
+  --border-charcoal: #2A2F37;
+
+  /* Semantic Status Tokens */
+  --status-healthy: #168A56;      /* RENT_HASH / Profitable / Healthy */
+  --status-maturing: #C27803;     /* NEUTRAL / Indifference Zone */
+  --status-critical: #C93B2B;     /* BUY_SPOT / Below Break-Even / Critical */
+
+  /* Spatial & Elevation */
+  --radius-card: 12px;
+  --radius-control: 8px;
+  --radius-pill: 9999px;
+  --shadow-subtle: 0 1px 3px rgba(0, 0, 0, 0.04);
+  --container-max: 1160px;
 }
 
-:root {
-  color-scheme: dark;
-  --font-ibm-plex-sans: "IBM Plex Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
-  --font-jetbrains-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+@theme inline {
+  /* Semantic Brand Palette */
+  --color-baton: #FF5700;
+  --color-baton-hover: #E04D00;
+  --color-charcoal: #0C0D0F;
+  --color-charcoal-surface: #1B1E23;
+  --color-charcoal-border: #2A2F37;
+  --color-cloud: #F8F7F4;
+  --color-cloud-surface: #F1EFEA;
+  --color-cloud-border: #E2DFD7;
+  --color-muted: #6B7280;
+
+  /* Status Palette */
+  --color-status-healthy: #168A56;
+  --color-status-maturing: #C27803;
+  --color-status-critical: #C93B2B;
+
+  /* Semantic Aliases */
+  --color-canvas: var(--bg-canvas);
+  --color-surface: var(--bg-surface);
+  --color-surface-elevated: var(--bg-elevated);
+  --color-hairline: var(--border-subtle);
+  --color-hairline-strong: var(--border-strong);
+  --color-ink: var(--text-primary);
+  --color-ink-secondary: var(--text-secondary);
+  --color-ink-muted: var(--text-secondary);
+
+  /* Typography */
+  --font-sans: var(--font-plus-jakarta-sans), "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-ibm-plex-mono), "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* Radii & Elevation */
+  --radius-card: 12px;
+  --radius-control: 8px;
+  --shadow-subtle: 0 1px 3px rgba(0, 0, 0, 0.04);
 }
 
 html,
 body {
-  background-color: #0b0e11;
-  color: #f1f5f9;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
   overflow-x: hidden;
 }
 
@@ -41,13 +87,20 @@ body {
 }
 
 .panel {
-  background: linear-gradient(180deg, rgba(23, 28, 36, 0.72) 0%, rgba(18, 22, 28, 0.96) 100%);
-  border: 1px solid #1f2630;
-  border-radius: 10px;
+  background-color: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-subtle);
 }
 
 .panel-subtle {
-  background-color: #10141a;
-  border: 1px solid #1f2630;
-  border-radius: 8px;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+}
+
+.ticker-strip {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
 }

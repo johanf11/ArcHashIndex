@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ArcLogo } from "@/components/ArcLogo";
 import { DailyTickerStrip } from "@/components/DailyTickerStrip";
 import { HashrateTrendChart } from "@/components/HashrateTrendChart";
 import { ImportDataCtaBanner } from "@/components/ImportDataCtaBanner";
@@ -12,18 +13,21 @@ interface IndexDashboardProps {
   googleSheetUrl: string;
 }
 
-const REGIME_META: Record<RegimeSignal, { label: string; className: string }> = {
+const REGIME_META: Record<RegimeSignal, { label: string; dotClass: string; className: string }> = {
   RENT_HASH: {
     label: "RENT HASH",
-    className: "border-[#10b981]/35 bg-[#10b981]/10 text-[#34d399]",
+    dotClass: "bg-status-healthy",
+    className: "border-status-healthy/40 bg-status-healthy/15 text-[#4ADE80]",
   },
   NEUTRAL: {
     label: "NEUTRAL",
-    className: "border-[#e5a00d]/35 bg-[#e5a00d]/10 text-[#f2b838]",
+    dotClass: "bg-status-maturing",
+    className: "border-status-maturing/45 bg-status-maturing/15 text-[#FBBF24]",
   },
   BUY_SPOT: {
     label: "BUY SPOT",
-    className: "border-[#f43f5e]/35 bg-[#f43f5e]/10 text-[#fb7185]",
+    dotClass: "bg-status-critical",
+    className: "border-status-critical/45 bg-status-critical/15 text-[#F87171]",
   },
 };
 
@@ -32,92 +36,113 @@ export function IndexDashboard({ initialData, siteUrl, googleSheetUrl }: IndexDa
   const regime = latest.regime_signal ? REGIME_META[latest.regime_signal] : null;
 
   return (
-    <div className="mx-auto min-h-screen w-full max-w-7xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
-      <header className="flex flex-col gap-4 border-b border-hairline pb-5 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="font-mono text-[11px] font-semibold tracking-[0.14em] text-ink-muted uppercase">
-            ArcXBT · Decentralized Hashrate Benchmark
-          </p>
-          <h1 className="mt-1.5 text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
-            Arc Hash Index — Bitcoin XBT
-          </h1>
-          <p className="mt-1 text-sm text-ink-secondary">
-            Blake2b rental clearing rates (<code className="font-mono text-xs text-ink">xbt_blake2b</code>) ·{" "}
-            {latest.delay_minutes}-minute delayed public tier
-          </p>
-          <p className="mt-1.5 font-mono text-xs text-ink-muted tabular-nums">
-            Marketplaces: <span className="text-ink-secondary">{latest.provider_count ?? "—"}</span> ·
-            Rig Owners:{" "}
-            <span className="text-ink-secondary">
-              {latest.unique_owners_count !== null
-                ? latest.unique_owners_count.toLocaleString("en-US")
-                : "—"}
-            </span>{" "}
-            · Total Listed:{" "}
-            <span className="text-ink-secondary">{formatHashrateTh(latest.total_listed_th)}</span> ·
-            Available:{" "}
-            <span className="text-ink-secondary">{formatHashrateTh(latest.available_th)}</span>
-          </p>
-        </div>
+    <div className="min-h-screen bg-canvas text-ink">
+      {/* Charcoal Hero / Top Nav Contrast Strip with 3px Baton Orange bottom border */}
+      <header className="border-b-[3px] border-baton bg-charcoal text-white">
+        <div className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+          <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
+            <div>
+              <div className="flex flex-wrap items-center gap-3">
+                <Link href="/" className="focus:outline-none">
+                  <ArcLogo variant="dark" />
+                </Link>
+                <span className="hidden h-4 w-px bg-charcoal-border sm:inline-block" aria-hidden="true" />
+                <p className="font-mono text-[11px] font-medium tracking-[0.1em] text-[#9BA1AA] uppercase">
+                  Decentralized Hashrate Benchmark
+                </p>
+              </div>
 
-        <div className="flex flex-wrap items-center gap-3">
-          <Link
-            href="/calculator"
-            className="inline-flex items-center rounded border border-hairline-strong bg-surface px-2.5 py-1 font-mono text-[11px] font-medium text-ink-secondary transition-colors hover:border-amber/60 hover:text-amber"
-          >
-            Pro Calculator →
-          </Link>
-          {regime && (
-            <span
-              id="current-regime-badge"
-              className={`inline-flex items-center rounded border px-2.5 py-1 font-mono text-[11px] font-semibold tracking-[0.08em] uppercase ${regime.className}`}
-            >
-              Regime: {regime.label}
-            </span>
-          )}
-          <span className="font-mono text-xs text-ink-muted tabular-nums">
-            Updated {formatUtcTimestamp(latest.snapshot_ts)}
-          </span>
+              <h1 className="mt-4 text-2xl font-bold tracking-[-0.03em] text-white sm:text-[32px] sm:leading-[1.15]">
+                Arc Hash Index — Bitcoin XBT
+              </h1>
+              <p className="mt-1.5 text-sm text-[#D1D5DB]">
+                Blake2b rental clearing rates (
+                <code className="rounded bg-charcoal-surface px-1.5 py-0.5 font-mono text-xs text-white">
+                  xbt_blake2b
+                </code>
+                ) · {latest.delay_minutes}-minute delayed public tier
+              </p>
+              <p className="mt-2.5 font-mono text-xs text-[#9BA1AA] tabular-nums">
+                Marketplaces: <span className="text-white">{latest.provider_count ?? "—"}</span> ·
+                Rig Owners:{" "}
+                <span className="text-white">
+                  {latest.unique_owners_count !== null
+                    ? latest.unique_owners_count.toLocaleString("en-US")
+                    : "—"}
+                </span>{" "}
+                · Total Listed:{" "}
+                <span className="text-white">{formatHashrateTh(latest.total_listed_th)}</span> ·
+                Available:{" "}
+                <span className="text-white">{formatHashrateTh(latest.available_th)}</span>
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              {regime && (
+                <span
+                  id="current-regime-badge"
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 font-mono text-[11px] font-semibold tracking-[0.06em] uppercase ${regime.className}`}
+                >
+                  <span className={`h-1.5 w-1.5 rounded-full ${regime.dotClass}`} aria-hidden="true" />
+                  Regime: {regime.label}
+                </span>
+              )}
+              <Link
+                href="/calculator"
+                className="inline-flex items-center rounded-lg bg-baton px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-baton-hover focus:outline-none focus:ring-2 focus:ring-baton focus:ring-offset-2 focus:ring-offset-charcoal"
+              >
+                Pro Calculator →
+              </Link>
+              <span className="font-mono text-xs text-[#9BA1AA] tabular-nums">
+                Updated {formatUtcTimestamp(latest.snapshot_ts)}
+              </span>
+            </div>
+          </div>
         </div>
       </header>
 
-      {isPreview && previewReason && (
-        <div
-          id="preview-mode-banner"
-          role="status"
-          className="mt-4 rounded-md border border-[#e5a00d]/30 bg-[#e5a00d]/10 px-4 py-2.5 text-xs text-[#f2b838]"
-        >
-          {previewReason}
-        </div>
-      )}
+      <div className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+        {isPreview && previewReason && (
+          <div
+            id="preview-mode-banner"
+            role="status"
+            className="mb-6 rounded-lg border border-status-maturing/30 bg-status-maturing/10 px-4 py-3 text-xs font-medium text-status-maturing"
+          >
+            {previewReason}
+          </div>
+        )}
 
-      <main className="mt-5 space-y-5">
-        <DailyTickerStrip ticker={ticker} />
-        <KpiScorecard latest={latest} />
-        <HashrateTrendChart initialHistory={history} isPreview={isPreview} />
-        <ImportDataCtaBanner siteUrl={siteUrl} googleSheetUrl={googleSheetUrl} />
-      </main>
+        <main className="space-y-6">
+          <DailyTickerStrip ticker={ticker} />
+          <KpiScorecard latest={latest} />
+          <HashrateTrendChart initialHistory={history} isPreview={isPreview} />
+          <ImportDataCtaBanner siteUrl={siteUrl} googleSheetUrl={googleSheetUrl} />
+        </main>
 
-      <footer className="mt-8 flex flex-col gap-2 border-t border-hairline pt-4 text-[11px] text-ink-muted sm:flex-row sm:items-center sm:justify-between">
-        <span>
-          Exclusive to Bitcoin XBT (Blake2b). Public endpoints serve delayed{" "}
-          <code className="font-mono text-ink-secondary">v_public_index_delayed</code> data only.
-        </span>
-        <nav aria-label="Public API Endpoints" className="flex flex-wrap items-center gap-4 font-mono">
-          <a href="/api/v1/index/latest" className="hover:text-ink">
-            /index/latest
-          </a>
-          <a href="/api/v1/index/ticker" className="hover:text-ink">
-            /index/ticker
-          </a>
-          <a href="/api/v1/index/history?range=30d" className="hover:text-ink">
-            /index/history
-          </a>
-          <a href="/api/v1/arc-hash-index.csv" className="hover:text-ink">
-            /arc-hash-index.csv
-          </a>
-        </nav>
-      </footer>
+        <footer className="mt-10 flex flex-col gap-3 border-t border-hairline pt-6 text-xs text-muted sm:flex-row sm:items-center sm:justify-between">
+          <span>
+            Exclusive to Bitcoin XBT (Blake2b). Public endpoints serve delayed{" "}
+            <code className="rounded bg-surface px-1.5 py-0.5 font-mono text-[11px] text-ink">
+              v_public_index_delayed
+            </code>{" "}
+            data only.
+          </span>
+          <nav aria-label="Public API Endpoints" className="flex flex-wrap items-center gap-4 font-mono text-[11px]">
+            <a href="/api/v1/index/latest" className="transition-colors hover:text-baton">
+              /index/latest
+            </a>
+            <a href="/api/v1/index/ticker" className="transition-colors hover:text-baton">
+              /index/ticker
+            </a>
+            <a href="/api/v1/index/history?range=30d" className="transition-colors hover:text-baton">
+              /index/history
+            </a>
+            <a href="/api/v1/arc-hash-index.csv" className="transition-colors hover:text-baton">
+              /arc-hash-index.csv
+            </a>
+          </nav>
+        </footer>
+      </div>
     </div>
   );
 }

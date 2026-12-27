@@ -76,13 +76,13 @@ export function HashrateTrendChart({ initialHistory, isPreview }: HashrateTrendC
   }));
 
   return (
-    <section aria-label="P50 vs Intrinsic Network Yield Trend" className="panel p-5">
+    <section aria-label="P50 vs Intrinsic Network Yield Trend" className="panel p-5 sm:p-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-sm font-semibold tracking-tight text-ink">
+          <h2 className="text-base font-semibold tracking-[-0.015em] text-ink">
             P50 Clearing Rate vs. Intrinsic Network Yield
           </h2>
-          <p className="mt-0.5 text-xs text-ink-muted">
+          <p className="mt-0.5 text-xs text-muted">
             Delayed 30 min · Independent XBT (Blake2b) order-book median benchmark
           </p>
         </div>
@@ -91,16 +91,16 @@ export function HashrateTrendChart({ initialHistory, isPreview }: HashrateTrendC
           <div
             role="group"
             aria-label="Chart unit toggle"
-            className="inline-flex rounded-md border border-hairline bg-canvas p-0.5"
+            className="inline-flex rounded-lg border border-hairline bg-surface p-0.5"
           >
             <button
               id="chart-unit-sats"
               type="button"
               onClick={() => setUnit("sats")}
-              className={`rounded px-2.5 py-1 font-mono text-[11px] font-medium transition-colors ${
+              className={`rounded-md px-2.5 py-1 font-mono text-[11px] font-medium transition-colors ${
                 unit === "sats"
-                  ? "bg-surface-elevated text-ink"
-                  : "text-ink-muted hover:text-ink-secondary"
+                  ? "bg-surface-elevated text-ink shadow-subtle"
+                  : "text-muted hover:text-ink"
               }`}
             >
               sats/TH/d
@@ -109,10 +109,10 @@ export function HashrateTrendChart({ initialHistory, isPreview }: HashrateTrendC
               id="chart-unit-btc"
               type="button"
               onClick={() => setUnit("btc")}
-              className={`rounded px-2.5 py-1 font-mono text-[11px] font-medium transition-colors ${
+              className={`rounded-md px-2.5 py-1 font-mono text-[11px] font-medium transition-colors ${
                 unit === "btc"
-                  ? "bg-surface-elevated text-ink"
-                  : "text-ink-muted hover:text-ink-secondary"
+                  ? "bg-surface-elevated text-ink shadow-subtle"
+                  : "text-muted hover:text-ink"
               }`}
             >
               BTC/TH/d
@@ -122,7 +122,7 @@ export function HashrateTrendChart({ initialHistory, isPreview }: HashrateTrendC
           <div
             role="group"
             aria-label="Chart timeframe selector"
-            className="inline-flex rounded-md border border-hairline bg-canvas p-0.5"
+            className="inline-flex rounded-lg border border-hairline bg-surface p-0.5"
           >
             {CHART_RANGES.map((item) => (
               <button
@@ -131,10 +131,10 @@ export function HashrateTrendChart({ initialHistory, isPreview }: HashrateTrendC
                 type="button"
                 disabled={loading}
                 onClick={() => handleRangeChange(item.id)}
-                className={`rounded px-2.5 py-1 font-mono text-[11px] font-medium transition-colors ${
+                className={`rounded-md px-2.5 py-1 font-mono text-[11px] font-semibold transition-colors ${
                   range === item.id
-                    ? "bg-amber/15 text-amber"
-                    : "text-ink-muted hover:text-ink-secondary"
+                    ? "bg-baton text-white"
+                    : "text-muted hover:text-ink"
                 }`}
               >
                 {item.label}
@@ -145,35 +145,35 @@ export function HashrateTrendChart({ initialHistory, isPreview }: HashrateTrendC
       </div>
 
       {error && (
-        <p className="mt-3 rounded border border-crimson/30 bg-crimson/10 px-3 py-2 text-xs text-[#fb7185]">
+        <p className="mt-3 rounded-lg border border-status-critical/30 bg-status-critical/10 px-3 py-2 text-xs font-medium text-status-critical">
           {error}
         </p>
       )}
 
       <div className="mt-5 h-[320px] w-full sm:h-[360px]">
         {chartData.length === 0 ? (
-          <div className="flex h-full items-center justify-center rounded border border-dashed border-hairline text-xs text-ink-muted">
+          <div className="flex h-full items-center justify-center rounded-lg border border-dashed border-hairline bg-canvas text-xs text-muted">
             No delayed snapshots available for this timeframe yet.
           </div>
         ) : (
           <ResponsiveContainer width="100%" height="100%">
             <ComposedChart data={chartData} margin={{ top: 10, right: 12, left: 4, bottom: 4 }}>
               <defs>
-                <linearGradient id="p50AmberFill" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#e5a00d" stopOpacity={0.22} />
-                  <stop offset="95%" stopColor="#e5a00d" stopOpacity={0.01} />
+                <linearGradient id="p50BatonFill" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="5%" stopColor="#FF5700" stopOpacity={0.14} />
+                  <stop offset="95%" stopColor="#FF5700" stopOpacity={0.0} />
                 </linearGradient>
               </defs>
-              <CartesianGrid stroke="#1f2630" strokeDasharray="3 3" vertical={false} />
+              <CartesianGrid stroke="#E2DFD7" strokeDasharray="3 3" vertical={false} />
               <XAxis
                 dataKey="label"
-                tick={{ fill: "#64748b", fontSize: 11, fontFamily: "var(--font-jetbrains-mono)" }}
-                axisLine={{ stroke: "#1f2630" }}
+                tick={{ fill: "#6B7280", fontSize: 11, fontFamily: "var(--font-ibm-plex-mono), monospace" }}
+                axisLine={{ stroke: "#E2DFD7" }}
                 tickLine={false}
                 minTickGap={28}
               />
               <YAxis
-                tick={{ fill: "#64748b", fontSize: 11, fontFamily: "var(--font-jetbrains-mono)" }}
+                tick={{ fill: "#6B7280", fontSize: 11, fontFamily: "var(--font-ibm-plex-mono), monospace" }}
                 axisLine={false}
                 tickLine={false}
                 width={unit === "sats" ? 58 : 78}
@@ -184,12 +184,18 @@ export function HashrateTrendChart({ initialHistory, isPreview }: HashrateTrendC
               />
               <Tooltip
                 contentStyle={{
-                  backgroundColor: "#0e1217",
-                  border: "1px solid #2c3542",
+                  backgroundColor: "#FFFFFF",
+                  border: "1px solid #E2DFD7",
                   borderRadius: "8px",
+                  boxShadow: "0 4px 12px rgba(12, 13, 15, 0.08)",
                   fontSize: "12px",
-                  fontFamily: "var(--font-jetbrains-mono)",
-                  color: "#f1f5f9",
+                  fontFamily: "var(--font-ibm-plex-mono), monospace",
+                  color: "#0C0D0F",
+                }}
+                labelStyle={{
+                  color: "#6B7280",
+                  marginBottom: "4px",
+                  fontWeight: 500,
                 }}
                 labelFormatter={(_, payload) => {
                   const rawTs = payload?.[0]?.payload?.ts as string | undefined;
@@ -206,16 +212,16 @@ export function HashrateTrendChart({ initialHistory, isPreview }: HashrateTrendC
                 type="monotone"
                 dataKey="p50"
                 name="p50"
-                stroke="#e5a00d"
-                strokeWidth={2}
-                fill="url(#p50AmberFill)"
+                stroke="#FF5700"
+                strokeWidth={2.25}
+                fill="url(#p50BatonFill)"
                 isAnimationActive={false}
               />
               <Line
                 type="monotone"
                 dataKey="yieldVal"
                 name="yieldVal"
-                stroke="#38bdf8"
+                stroke="#0C0D0F"
                 strokeWidth={1.75}
                 strokeDasharray="5 4"
                 dot={false}
@@ -227,15 +233,15 @@ export function HashrateTrendChart({ initialHistory, isPreview }: HashrateTrendC
         )}
       </div>
 
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-hairline pt-3 text-[11px] text-ink-muted">
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-hairline pt-3 text-[11px] text-muted">
         <div className="flex items-center gap-5">
           <span className="inline-flex items-center gap-2">
-            <span className="h-0.5 w-4 bg-amber" aria-hidden="true" />
-            <span className="text-ink-secondary">Arc Hash Index P50</span>
+            <span className="h-0.5 w-4 bg-baton" aria-hidden="true" />
+            <span className="font-medium text-ink">Arc Hash Index P50</span>
           </span>
           <span className="inline-flex items-center gap-2">
-            <span className="h-0 w-4 border-t-2 border-dashed border-sky" aria-hidden="true" />
-            <span className="text-ink-secondary">Intrinsic Network Yield</span>
+            <span className="h-0 w-4 border-t-2 border-dashed border-charcoal" aria-hidden="true" />
+            <span className="font-medium text-ink">Intrinsic Network Yield</span>
           </span>
         </div>
         <span className="font-mono tabular-nums">
@@ -244,47 +250,47 @@ export function HashrateTrendChart({ initialHistory, isPreview }: HashrateTrendC
       </div>
 
       {history.monthly_teasers.length > 0 && (
-        <div className="mt-5 border-t border-hairline pt-4">
-          <h3 className="text-[11px] font-semibold tracking-[0.08em] text-ink-muted uppercase">
+        <div className="mt-6 border-t border-hairline pt-5">
+          <h3 className="text-[11px] font-semibold tracking-[0.08em] text-muted uppercase">
             Public Monthly Teaser Rollups
           </h3>
-          <div className="mt-2.5 overflow-x-auto">
+          <div className="mt-3 overflow-x-auto rounded-lg border border-hairline">
             <table className="w-full min-w-[540px] border-collapse text-left text-xs">
               <thead>
-                <tr className="border-b border-hairline text-[11px] font-medium text-ink-muted uppercase">
-                  <th className="py-2 pr-4">Period</th>
-                  <th className="py-2 pr-4 text-right">P25</th>
-                  <th className="py-2 pr-4 text-right">P50 Median</th>
-                  <th className="py-2 pr-4 text-right">P75</th>
-                  <th className="py-2 pr-4 text-right">Avg Util</th>
-                  <th className="py-2 text-right">MoM Δ</th>
+                <tr className="border-b border-hairline bg-surface text-[11px] font-semibold text-muted uppercase">
+                  <th className="px-3 py-2.5">Period</th>
+                  <th className="px-3 py-2.5 text-right">P25</th>
+                  <th className="px-3 py-2.5 text-right">P50 Median</th>
+                  <th className="px-3 py-2.5 text-right">P75</th>
+                  <th className="px-3 py-2.5 text-right">Avg Util</th>
+                  <th className="px-3 py-2.5 text-right">MoM Δ</th>
                 </tr>
               </thead>
               <tbody className="font-mono tabular-nums">
                 {history.monthly_teasers.map((row) => (
                   <tr
                     key={`${row.period_type}-${row.period_month}`}
-                    className="border-b border-hairline/60 last:border-b-0"
+                    className="border-b border-hairline odd:bg-surface-elevated even:bg-surface/45 last:border-b-0"
                   >
-                    <td className="py-2 pr-4 text-ink-secondary">
+                    <td className="px-3 py-2.5 text-ink">
                       {row.period_month.slice(0, 7)}{" "}
-                      <span className="font-sans text-[10px] text-ink-muted uppercase">
+                      <span className="font-sans text-[10px] font-medium text-muted uppercase">
                         ({row.period_type})
                       </span>
                     </td>
-                    <td className="py-2 pr-4 text-right text-ink-secondary">
+                    <td className="px-3 py-2.5 text-right text-muted">
                       {formatSats(row.p25_median, 0)}
                     </td>
-                    <td className="py-2 pr-4 text-right font-medium text-amber">
+                    <td className="px-3 py-2.5 text-right font-semibold text-baton">
                       {formatSats(row.p50_median, 0)}
                     </td>
-                    <td className="py-2 pr-4 text-right text-ink-secondary">
+                    <td className="px-3 py-2.5 text-right text-muted">
                       {formatSats(row.p75_median, 0)}
                     </td>
-                    <td className="py-2 pr-4 text-right text-ink-secondary">
+                    <td className="px-3 py-2.5 text-right text-ink">
                       {formatPct(row.avg_utilization_pct, 1)}
                     </td>
-                    <td className="py-2 text-right text-ink-secondary">
+                    <td className="px-3 py-2.5 text-right text-ink">
                       {formatSignedPct(row.mom_delta_pct, 1)}
                     </td>
                   </tr>
