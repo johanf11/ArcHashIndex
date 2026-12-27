@@ -2,7 +2,8 @@ name: Arc Hash Index Harvest
 
 on:
   schedule:
-    - cron: '*/15 * * * *'
+    # Offset +3m off peak :00/:15/:30/:45 GitHub cron boundaries (collector floors to 15m UTC)
+    - cron: '3,18,33,48 * * * *'
   workflow_dispatch:
     inputs:
       dry_run:
