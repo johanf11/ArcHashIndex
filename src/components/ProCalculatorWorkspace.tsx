@@ -4,13 +4,16 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import {
   ArrowLeft,
+  Check,
   CheckCircle2,
+  Copy,
   FileSpreadsheet,
   KeyRound,
   Lock,
   RefreshCw,
   ShieldCheck,
   Unlock,
+  Zap,
 } from "lucide-react";
 import { ArcLogo } from "@/components/ArcLogo";
 import {
@@ -20,6 +23,7 @@ import {
 } from "@/lib/arbitrage";
 import {
   DEFAULT_INDIFFERENCE_BUFFER_PCT,
+  isPlaceholderPaymentValue,
   MAX_EFFICIENCY_PCT,
   MIN_EFFICIENCY_PCT,
   PRO_PASS_OPTIONS,
@@ -47,6 +51,8 @@ interface ProCalculatorWorkspaceProps {
   isPreview: boolean;
   siteUrl: string;
   googleSheetUrl: string;
+  xbtPaymentAddress: string;
+  lightningPaymentAddress: string;
 }
 
 const REGIME_BADGE_MAP: Record<
@@ -78,8 +84,10 @@ export function ProCalculatorWorkspace({
   isPreview,
   siteUrl,
   googleSheetUrl,
+  xbtPaymentAddress,
+  lightningPaymentAddress,
 }: ProCalculatorWorkspaceProps) {
-  // Pro pass & admin unlock state (strictly verified server-side)
+  // Pro pass & early access unlock state (strictly verified server-side)
   const [walletInput, setWalletInput] = useState("");
   const [subscription, setSubscription] = useState<ProSubscriptionInfo | null>(null);
   const [verifiedAddress, setVerifiedAddress] = useState<string | null>(null);
@@ -90,6 +98,14 @@ export function ProCalculatorWorkspace({
   const [verifying, setVerifying] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [sheetModalOpen, setSheetModalOpen] = useState(false);
+
+  // Payment rail & instant TXID claim state
+  const [paymentRail, setPaymentRail] = useState<"xbt" | "lightning">("xbt");
+  const [copiedPaymentAddr, setCopiedPaymentAddr] = useState(false);
+  const [claimAddress, setClaimAddress] = useState("");
+  const [claimTxid, setClaimTxid] = useState("");
+  const [claiming, setClaiming] = useState(false);
+  const [claimError, setClaimError] = useState<string | null>(null);
 
   // Calculator configurable parameters
   const [dailyTargetXbt, setDailyTargetXbt] = useState<number>(1.0);
@@ -258,13 +274,78 @@ export function ProCalculatorWorkspace({
     setAdminCodeSession(null);
     setLockedPayload(null);
     setAuthError(null);
+    setClaimError(null);
     setSheetModalOpen(false);
     setRawAskSatsThDay(Math.round(initialDelayed.rent_p50_median));
     setDeliveryEfficiencyPct(85.0);
   }
 
+  async function handleCopyPaymentAddress(value: string) {
+    try {
+      await navigator.clipboard.writeText(value);
+    } catch {
+      const input = document.createElement("input");
+      input.value = value;
+      document.body.appendChild(input);
+      input.select();
+      document.execCommand("copy");
+      document.body.removeChild(input);
+    }
+    setCopiedPaymentAddr(true);
+    window.setTimeout(() => setCopiedPaymentAddr(false), 2000);
+  }
+
+  async function handleClaimPayment(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const addr = claimAddress.trim();
+    const txid = claimTxid.trim();
+    if (!addr || !txid) {
+      setClaimError("Enter both your public XBT wallet address and 64-character payment TXID.");
+      return;
+    }
+
+    setClaiming(true);
+    setClaimError(null);
+
+    try {
+      const response = await fetch("/api/v1/pro/claim", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ xbt_address: addr, txid }),
+        cache: "no-store",
+      });
+      const body = await response.json();
+
+      if (!response.ok) {
+        setClaimError(body?.error ?? `Payment verification failed (${response.status})`);
+        return;
+      }
+
+      const data = body as ProVerifySuccessPayload;
+      setSubscription(data.subscription);
+      setVerifiedAddress(data.subscription.xbt_address);
+      setAdminCodeSession(null);
+      setLockedPayload(null);
+      setAuthError(null);
+      setClaimError(null);
+      if (data.live) {
+        setProLive(data.live);
+        applyLiveDefaults(data.live);
+      } else {
+        setProLive(null);
+      }
+      setClaimTxid("");
+    } catch (err) {
+      setClaimError(err instanceof Error ? err.message : "Unable to verify payment right now.");
+    } finally {
+      setClaiming(false);
+    }
+  }
+
   const profitPositive = outputs.netDailyProfitUsd >= 0;
   const passOptions = lockedPayload?.pass_options ?? PRO_PASS_OPTIONS;
+  const activePayAddress = paymentRail === "xbt" ? xbtPaymentAddress : lightningPaymentAddress;
+  const activePayIsPlaceholder = isPlaceholderPaymentValue(activePayAddress);
 
   return (
     <div className="min-h-screen bg-canvas text-ink">
@@ -494,6 +575,161 @@ export function ProCalculatorWorkspace({
                       </div>
                     );
                   })}
+                </div>
+              </div>
+
+              {/* Pay & Activate Pass Section (XBT On-Chain + Lightning) */}
+              <div className="mt-8 border-t border-hairline pt-6">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <h3 className="text-sm font-semibold text-ink">Pay &amp; Activate Pass</h3>
+                    <p className="mt-0.5 text-xs text-muted">
+                      Send the exact sat tier amount below. Your sending address is auto-whitelisted
+                      every 15 minutes, or paste your TXID for instant unlock.
+                    </p>
+                  </div>
+
+                  <div
+                    role="group"
+                    aria-label="Payment rail selector"
+                    className="inline-flex shrink-0 rounded-lg border border-hairline bg-surface p-0.5"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPaymentRail("xbt");
+                        setCopiedPaymentAddr(false);
+                      }}
+                      className={`rounded-md px-3 py-1.5 font-mono text-[11px] font-semibold transition-colors ${
+                        paymentRail === "xbt"
+                          ? "bg-baton text-white"
+                          : "text-muted hover:text-ink"
+                      }`}
+                    >
+                      XBT (Blake2b)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPaymentRail("lightning");
+                        setCopiedPaymentAddr(false);
+                      }}
+                      className={`inline-flex items-center gap-1 rounded-md px-3 py-1.5 font-mono text-[11px] font-semibold transition-colors ${
+                        paymentRail === "lightning"
+                          ? "bg-baton text-white"
+                          : "text-muted hover:text-ink"
+                      }`}
+                    >
+                      <Zap className="h-3 w-3" aria-hidden="true" />
+                      <span>Lightning</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Copyable Public Receiving Address Pill */}
+                <div className="mt-4 rounded-xl border border-hairline bg-surface p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-mono text-[11px] font-semibold tracking-[0.06em] text-muted uppercase">
+                      {paymentRail === "xbt"
+                        ? "Public XBT (Blake2b) Treasury Address"
+                        : "Lightning Payment Address"}
+                    </span>
+                    {activePayIsPlaceholder && (
+                      <span className="rounded-md border border-status-maturing/30 bg-status-maturing/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-status-maturing uppercase">
+                        Placeholder · Pending Live Address
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="mt-2.5 flex items-center gap-2 rounded-lg border border-hairline bg-surface-elevated px-3 py-2">
+                    <code
+                      id="pro-payment-address-text"
+                      className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap font-mono text-xs font-medium text-ink"
+                    >
+                      {activePayAddress}
+                    </code>
+                    <button
+                      type="button"
+                      onClick={() => handleCopyPaymentAddress(activePayAddress)}
+                      className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-hairline bg-surface px-2.5 py-1.5 font-mono text-[11px] font-medium text-ink transition-colors hover:border-baton hover:text-baton"
+                    >
+                      {copiedPaymentAddr ? (
+                        <>
+                          <Check className="h-3.5 w-3.5 text-status-healthy" aria-hidden="true" />
+                          <span className="text-status-healthy">Copied</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Copy</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+
+                  {paymentRail === "xbt" ? (
+                    <form onSubmit={handleClaimPayment} className="mt-4 border-t border-hairline pt-4">
+                      <div className="text-xs font-semibold text-ink">
+                        Already sent XBT? Verify TXID for instant unlock
+                      </div>
+                      <p className="mt-0.5 text-[11px] text-muted">
+                        Checks the XBT (Blake2b) chain immediately and whitelists your wallet for
+                        30, 60, or 90 days based on the amount sent.
+                      </p>
+                      <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                        <input
+                          id="claim-xbt-address"
+                          type="text"
+                          value={claimAddress}
+                          onChange={(e) => setClaimAddress(e.target.value)}
+                          placeholder="Your public XBT address to whitelist"
+                          autoComplete="off"
+                          spellCheck={false}
+                          className="w-full rounded-lg border border-hairline bg-surface-elevated px-3 py-2 font-mono text-xs text-ink placeholder:text-muted focus:border-baton focus:ring-2 focus:ring-baton/20 focus:outline-none"
+                        />
+                        <input
+                          id="claim-xbt-txid"
+                          type="text"
+                          value={claimTxid}
+                          onChange={(e) => setClaimTxid(e.target.value)}
+                          placeholder="64-character XBT transaction ID (TXID)"
+                          autoComplete="off"
+                          spellCheck={false}
+                          className="w-full rounded-lg border border-hairline bg-surface-elevated px-3 py-2 font-mono text-xs text-ink placeholder:text-muted focus:border-baton focus:ring-2 focus:ring-baton/20 focus:outline-none"
+                        />
+                      </div>
+                      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-mono text-[11px] text-muted">
+                          50k sats = 30d · 90k sats = 60d · 125k sats = 90d
+                        </span>
+                        <button
+                          id="verify-payment-claim-btn"
+                          type="submit"
+                          disabled={claiming}
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-charcoal px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-baton disabled:opacity-50"
+                        >
+                          <span>{claiming ? "Verifying On-Chain..." : "Verify Payment & Unlock"}</span>
+                        </button>
+                      </div>
+                      {claimError && (
+                        <p
+                          id="pro-claim-error"
+                          role="alert"
+                          className="mt-3 rounded-lg border border-status-critical/30 bg-status-critical/10 px-3 py-2 text-xs font-medium text-status-critical"
+                        >
+                          {claimError}
+                        </p>
+                      )}
+                    </form>
+                  ) : (
+                    <p className="mt-3 text-xs leading-relaxed text-muted">
+                      Send <span className="font-mono font-semibold text-ink">50,000</span>,{" "}
+                      <span className="font-mono font-semibold text-ink">90,000</span>, or{" "}
+                      <span className="font-mono font-semibold text-ink">125,000 sats</span> via
+                      Lightning and include your public XBT wallet address in the payment
+                      comment/memo to whitelist your pass.
+                    </p>
+                  )}
                 </div>
               </div>
 

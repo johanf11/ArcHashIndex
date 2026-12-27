@@ -346,8 +346,10 @@ describe("Pro Wallet-Gated API routes (/api/v1/pro/*)", () => {
     const allowedAdminFiles = new Set([
       path.join(srcRoot, "lib", "supabase-admin.ts"),
       path.join(srcRoot, "lib", "pro-queries.ts"),
+      path.join(srcRoot, "lib", "pro-payments.ts"),
       path.join(srcRoot, "app", "api", "v1", "pro", "verify", "route.ts"),
       path.join(srcRoot, "app", "api", "v1", "pro", "index", "route.ts"),
+      path.join(srcRoot, "app", "api", "v1", "pro", "claim", "route.ts"),
     ]);
 
     for (const file of collectFiles(srcRoot)) {

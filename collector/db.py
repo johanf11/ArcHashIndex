@@ -149,3 +149,69 @@ class SupabaseRepository:
             results.append(ticker)
 
         return results
+
+    def grant_pro_subscription_if_new(
+        self,
+        *,
+        xbt_address: str,
+        payment_txid: str,
+        duration_days: int,
+        tenant_id: str = DEFAULT_TENANT_ID,
+    ) -> bool:
+        """Idempotently whitelist an XBT wallet address for `duration_days` keyed by unique `payment_txid`."""
+        existing_tx = (
+            self.client.table("pro_subscriptions")
+            .select("id")
+            .eq("payment_txid", payment_txid)
+            .limit(1)
+            .execute()
+        )
+        if getattr(existing_tx, "data", None):
+            return False
+
+        # Stack onto any currently active pass for the same wallet
+        now_utc = datetime.now(timezone.utc)
+        base_dt = now_utc
+        existing_wallet = (
+            self.client.table("pro_subscriptions")
+            .select("expires_at,is_active")
+            .eq("xbt_address", xbt_address)
+            .in_("chain_id", [PRIMARY_CHAIN_ID, "all"])
+            .order("expires_at", desc=True)
+            .limit(3)
+            .execute()
+        )
+        for row in getattr(existing_wallet, "data", None) or []:
+            if not row.get("is_active"):
+                continue
+            raw_exp = row.get("expires_at")
+            if isinstance(raw_exp, str):
+                try:
+                    exp_dt = datetime.fromisoformat(raw_exp.replace("Z", "+00:00"))
+                    if exp_dt.tzinfo is None:
+                        exp_dt = exp_dt.replace(tzinfo=timezone.utc)
+                    if exp_dt > base_dt:
+                        base_dt = exp_dt
+                except ValueError:
+                    pass
+
+        expires_at = (base_dt + timedelta(days=duration_days)).isoformat().replace("+00:00", "Z")
+        self.client.table("pro_subscriptions").insert(
+            {
+                "tenant_id": tenant_id,
+                "chain_id": PRIMARY_CHAIN_ID,
+                "xbt_address": xbt_address,
+                "tier": "pro",
+                "expires_at": expires_at,
+                "payment_txid": payment_txid,
+                "is_active": True,
+            }
+        ).execute()
+        logger.info(
+            "Whitelisted Pro pass for %s (%dd, expires_at=%s, txid=%s)",
+            xbt_address,
+            duration_days,
+            expires_at,
+            payment_txid,
+        )
+        return True

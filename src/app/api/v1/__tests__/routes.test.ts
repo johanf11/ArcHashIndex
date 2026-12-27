@@ -321,8 +321,10 @@ describe("Public API v1 routes", () => {
     const serverOnlyProFiles = new Set([
       path.join(srcRoot, "lib", "supabase-admin.ts"),
       path.join(srcRoot, "lib", "pro-queries.ts"),
+      path.join(srcRoot, "lib", "pro-payments.ts"),
       path.join(srcRoot, "app", "api", "v1", "pro", "verify", "route.ts"),
       path.join(srcRoot, "app", "api", "v1", "pro", "index", "route.ts"),
+      path.join(srcRoot, "app", "api", "v1", "pro", "claim", "route.ts"),
     ]);
     const files = collectSourceFiles(srcRoot).filter((f) => !serverOnlyProFiles.has(f));
     expect(files.length).toBeGreaterThan(0);

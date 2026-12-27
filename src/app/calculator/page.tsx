@@ -1,6 +1,11 @@
 import type { Metadata } from "next";
 import { ProCalculatorWorkspace } from "@/components/ProCalculatorWorkspace";
-import { DEFAULT_GOOGLE_SHEET_URL, DEFAULT_SITE_URL } from "@/lib/constants";
+import {
+  DEFAULT_GOOGLE_SHEET_URL,
+  DEFAULT_SITE_URL,
+  PLACEHOLDER_LIGHTNING_ADDRESS,
+  PLACEHOLDER_XBT_PAYMENT_ADDRESS,
+} from "@/lib/constants";
 import { fetchDashboardData } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
@@ -8,13 +13,17 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Pro Hash Arbitrage Calculator — Arc Hash Index (XBT/Blake2b)",
   description:
-    "Wallet-gated Pro Hash Arbitrage Calculator for Bitcoin XBT (Blake2b). Verify a public XBT address for live P10–P90 rates or model on delayed P50.",
+    "Wallet-gated Pro Hash Arbitrage Calculator for Bitcoin XBT (Blake2b). Verify a public XBT address with an active sat pass for live P10–P90 rates.",
 };
 
 export default async function CalculatorPage() {
   const data = await fetchDashboardData();
   const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL ?? DEFAULT_SITE_URL).replace(/\/+$/, "");
   const googleSheetUrl = process.env.NEXT_PUBLIC_GOOGLE_SHEET_URL ?? DEFAULT_GOOGLE_SHEET_URL;
+  const xbtPaymentAddress =
+    process.env.NEXT_PUBLIC_PRO_PAYMENT_XBT_ADDRESS?.trim() || PLACEHOLDER_XBT_PAYMENT_ADDRESS;
+  const lightningPaymentAddress =
+    process.env.NEXT_PUBLIC_PRO_PAYMENT_LIGHTNING_ADDRESS?.trim() || PLACEHOLDER_LIGHTNING_ADDRESS;
 
   return (
     <ProCalculatorWorkspace
@@ -22,6 +31,8 @@ export default async function CalculatorPage() {
       isPreview={data.isPreview}
       siteUrl={siteUrl}
       googleSheetUrl={googleSheetUrl}
+      xbtPaymentAddress={xbtPaymentAddress}
+      lightningPaymentAddress={lightningPaymentAddress}
     />
   );
 }

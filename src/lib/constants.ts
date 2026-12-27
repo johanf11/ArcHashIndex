@@ -9,6 +9,12 @@ export const DEFAULT_SITE_URL = "https://arcxbt.net";
 export const DEFAULT_GOOGLE_SHEET_URL =
   "https://docs.google.com/spreadsheets/d/1TrY17XciCSvg02p7depolk0wIBGC4ysA2diZqAPIs6g/edit";
 
+// Payment rails (override via NEXT_PUBLIC_PRO_PAYMENT_XBT_ADDRESS & NEXT_PUBLIC_PRO_PAYMENT_LIGHTNING_ADDRESS)
+export const PLACEHOLDER_XBT_PAYMENT_ADDRESS =
+  "xbt1q_PLACEHOLDER_SET_NEXT_PUBLIC_PRO_PAYMENT_XBT_ADDRESS";
+export const PLACEHOLDER_LIGHTNING_ADDRESS = "pro@arcxbt.net (placeholder)";
+export const DEFAULT_XBT_EXPLORER_API_BASE = "https://mempool.kilombino.com/api";
+
 export const VALID_HISTORY_RANGES = ["7d", "30d", "90d", "quarterly", "all"] as const;
 
 export const DEFAULT_INDIFFERENCE_BUFFER_PCT = 15;
@@ -54,3 +60,21 @@ export const PRO_PASS_OPTIONS: readonly ProPassOption[] = [
     summary: "Full 90-day quarterly Pro access with 17% sat savings, live P10–P90 matrix, and API feed.",
   },
 ] as const;
+
+/**
+ * Resolves the highest qualifying sat pass tier for an incoming payment amount (in sats).
+ * Returns null if the payment is below the minimum 1-month pass threshold (50,000 sats).
+ */
+export function resolvePassTierForSats(paidSats: number): ProPassOption | null {
+  if (!Number.isFinite(paidSats) || paidSats <= 0) {
+    return null;
+  }
+  const sortedDesc = [...PRO_PASS_OPTIONS].sort((a, b) => b.price_sats - a.price_sats);
+  return sortedDesc.find((opt) => paidSats >= opt.price_sats) ?? null;
+}
+
+export function isPlaceholderPaymentValue(value: string | null | undefined): boolean {
+  if (!value) return true;
+  const trimmed = value.trim();
+  return !trimmed || trimmed.toLowerCase().includes("placeholder");
+}

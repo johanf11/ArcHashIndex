@@ -83,6 +83,8 @@ class Settings:
     mrr_max_pages: int
     enable_kilombino_fallback: bool
     log_level: str
+    pro_payment_xbt_address: str | None = None
+    xbt_explorer_api_base: str = "https://mempool.kilombino.com/api"
 
 
 def _parse_bool(raw: str | None, default: bool = True) -> bool:
@@ -108,4 +110,13 @@ def load_settings() -> Settings:
         mrr_max_pages=int(os.getenv("MRR_MAX_PAGES", "25")),
         enable_kilombino_fallback=_parse_bool(os.getenv("ENABLE_KILOMBINO_FALLBACK"), default=True),
         log_level=os.getenv("LOG_LEVEL", "INFO").upper(),
+        pro_payment_xbt_address=(
+            os.getenv("PRO_PAYMENT_XBT_ADDRESS")
+            or os.getenv("NEXT_PUBLIC_PRO_PAYMENT_XBT_ADDRESS")
+            or None
+        ),
+        xbt_explorer_api_base=(
+            os.getenv("XBT_EXPLORER_API_BASE", "https://mempool.kilombino.com/api").strip()
+            or "https://mempool.kilombino.com/api"
+        ),
     )

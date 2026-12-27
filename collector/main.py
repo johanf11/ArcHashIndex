@@ -17,6 +17,7 @@ from collector.db import SupabaseRepository
 from collector.http_client import create_http_client
 from collector.models import RawListingRecord, clean_scalar
 from collector.normalize import apply_outlier_filters
+from collector.payments import sync_treasury_payments
 from collector.sources.mrr import fetch_mrr_listings
 from collector.sources.nicehash import fetch_nicehash_buy_info, fetch_nicehash_listings
 from collector.sources.pyblock import fetch_pyblock_spot
@@ -206,6 +207,21 @@ def run_collection(
                 )
                 daily_rollups = [t.to_db_dict() for t in tickers]
 
+        payment_watcher: dict[str, Any] = {"enabled": False}
+        try:
+            payment_watcher = sync_treasury_payments(
+                client,
+                treasury_address=settings.pro_payment_xbt_address,
+                explorer_api_base=settings.xbt_explorer_api_base,
+                repository=repo,
+                tenant_id=settings.tenant_id,
+                dry_run=dry_run,
+                max_retries=settings.http_max_retries,
+            )
+        except Exception as exc:
+            logger.warning("Payment watcher failed (%s): %s; continuing", type(exc).__name__, exc)
+            payment_watcher = {"enabled": True, "ok": False, "error": str(exc)}
+
         result = {
             "chain_id": PRIMARY_CHAIN_ID,
             "snapshot_ts": clean_scalar(snapshot_ts),
@@ -218,6 +234,7 @@ def run_collection(
             "snapshot_btc_th_day": snapshot.to_btc_th_day_dict(),
             "csv_row": snapshot.to_csv_row_dict(),
             "raw_listings_sample": [r.to_db_dict() for r in filtered_listings[:3]],
+            "payment_watcher": payment_watcher,
             "skipped_write": False,
         }
         if not dry_run:
