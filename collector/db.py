@@ -68,7 +68,7 @@ class SupabaseRepository:
         """Fetch valid raw_listings from the most recent prior snapshot (< before_snapshot_ts)."""
         cutoff_iso = before_snapshot_ts.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
         snap_resp = (
-            self.client.table("survey_snapshots")
+            self.client.table("raw_listings")
             .select("snapshot_ts")
             .eq("chain_id", chain_id)
             .lt("snapshot_ts", cutoff_iso)
