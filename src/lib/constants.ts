@@ -7,7 +7,7 @@ export const MAX_BID_CEILING_MULTIPLIER = 1.2;
 
 export const DEFAULT_SITE_URL = "https://arcxbt.net";
 export const DEFAULT_GOOGLE_SHEET_URL =
-  "https://docs.google.com/spreadsheets/d/1TrY17XciCSvg02p7depolk0wIBGC4ysA2diZqAPIs6g/edit";
+  "https://docs.google.com/spreadsheets/d/1LcBFJthmhRmd21Pge77RY6oYI9aFUSI2tGskTF7I7HM/edit";
 
 export const VALID_HISTORY_RANGES = ["7d", "30d", "90d", "quarterly", "all"] as const;
 
