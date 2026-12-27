@@ -13,7 +13,7 @@ export function ImportDataCtaBanner({ siteUrl, googleSheetUrl }: ImportDataCtaBa
   const [copied, setCopied] = useState(false);
 
   const normalizedOrigin = siteUrl.replace(/\/+$/, "");
-  const csvUrl = `${normalizedOrigin}/api/v1/xbt-index.csv`;
+  const csvUrl = `${normalizedOrigin}/api/v1/arc-hash-index.csv`;
   const importFormula = `=IMPORTDATA("${csvUrl}")`;
 
   async function handleCopy() {
@@ -96,7 +96,7 @@ export function ImportDataCtaBanner({ siteUrl, googleSheetUrl }: ImportDataCtaBa
           </a>
           <a
             id="download-xbt-csv-link"
-            href="/api/v1/xbt-index.csv"
+            href="/api/v1/arc-hash-index.csv"
             className="inline-flex items-center gap-1.5 rounded-md border border-hairline-strong px-3.5 py-2 text-xs font-medium text-ink-secondary transition-colors hover:border-ink-muted hover:text-ink"
           >
             <Download className="h-3.5 w-3.5" aria-hidden="true" />

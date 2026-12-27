@@ -33,7 +33,7 @@ export function ImportDataModal({
     return null;
   }
 
-  const csvUrl = `${siteUrl.replace(/\/+$/, "")}/api/v1/xbt-index.csv`;
+  const csvUrl = `${siteUrl.replace(/\/+$/, "")}/api/v1/arc-hash-index.csv`;
   const formula = `=IMPORTDATA("${csvUrl}")`;
 
   async function handleCopy() {
@@ -137,7 +137,7 @@ export function ImportDataModal({
               <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
             </a>
             <a
-              href="/api/v1/xbt-index.csv"
+              href="/api/v1/arc-hash-index.csv"
               className="inline-flex items-center gap-1.5 rounded-md border border-hairline-strong px-3.5 py-2 text-xs font-medium text-ink-secondary transition-colors hover:border-ink-muted hover:text-ink"
             >
               <Download className="h-3.5 w-3.5" aria-hidden="true" />

@@ -1,0 +1,37 @@
+import { NextRequest, NextResponse } from "next/server";
+import { serializeIndexToCsv } from "@/lib/csv";
+import { fetchDelayedCsvRows } from "@/lib/queries";
+import { SupabaseConfigError } from "@/lib/supabase";
+
+export const dynamic = "force-dynamic";
+
+export async function GET(request: NextRequest) {
+  try {
+    const searchParams = request.nextUrl.searchParams;
+    const rawLimit = searchParams.get("limit");
+    const parsedLimit = rawLimit ? Number.parseInt(rawLimit, 10) : 2000;
+    const limit = Number.isFinite(parsedLimit) ? Math.min(Math.max(parsedLimit, 1), 5000) : 2000;
+
+    const rawOrder = searchParams.get("order")?.toLowerCase();
+    const order: "asc" | "desc" = rawOrder === "asc" ? "asc" : "desc";
+
+    const rows = await fetchDelayedCsvRows({ limit, order });
+    const csv = serializeIndexToCsv(rows);
+
+    return new NextResponse(csv, {
+      status: 200,
+      headers: {
+        "Content-Type": "text/csv; charset=utf-8",
+        "Content-Disposition": 'attachment; filename="arc-hash-index.csv"',
+        "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600",
+        "X-Content-Type-Options": "nosniff",
+      },
+    });
+  } catch (error) {
+    if (error instanceof SupabaseConfigError) {
+      return NextResponse.json({ error: error.message }, { status: 503 });
+    }
+    const message = error instanceof Error ? error.message : "Failed to generate arc-hash-index CSV";
+    return NextResponse.json({ error: message }, { status: 500 });
+  }
+}

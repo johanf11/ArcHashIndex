@@ -105,8 +105,8 @@ export function IndexDashboard({ initialData, siteUrl, googleSheetUrl }: IndexDa
           <a href="/api/v1/index/history?range=30d" className="hover:text-ink">
             /index/history
           </a>
-          <a href="/api/v1/xbt-index.csv" className="hover:text-ink">
-            /xbt-index.csv
+          <a href="/api/v1/arc-hash-index.csv" className="hover:text-ink">
+            /arc-hash-index.csv
           </a>
         </nav>
       </footer>

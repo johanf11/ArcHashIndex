@@ -70,6 +70,7 @@ vi.mock("@/lib/supabase", async () => {
   };
 });
 
+import { GET as getArcHashCsv } from "@/app/api/v1/arc-hash-index.csv/route";
 import { GET as getCsv } from "@/app/api/v1/xbt-index.csv/route";
 import { GET as getLatest } from "@/app/api/v1/index/latest/route";
 import { GET as getTicker } from "@/app/api/v1/index/ticker/route";
@@ -178,12 +179,13 @@ describe("Public API v1 routes", () => {
     };
   });
 
-  it("GET /api/v1/xbt-index.csv returns exact CSV headers, content-type, and xbt_blake2b query filter", async () => {
-    const req = new NextRequest("http://localhost:3000/api/v1/xbt-index.csv?limit=50&order=asc");
-    const res = await getCsv(req);
+  it("GET /api/v1/arc-hash-index.csv and /api/v1/xbt-index.csv alias return identical CSV with attachment filename", async () => {
+    const req = new NextRequest("http://localhost:3000/api/v1/arc-hash-index.csv?limit=50&order=asc");
+    const res = await getArcHashCsv(req);
 
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe("text/csv; charset=utf-8");
+    expect(res.headers.get("content-disposition")).toBe('attachment; filename="arc-hash-index.csv"');
     const body = await res.text();
     const lines = body.trim().split("\n");
     expect(lines[0]).toBe(CSV_HEADERS.join(","));
@@ -198,6 +200,13 @@ describe("Public API v1 routes", () => {
     });
     expect(mockState.recordedCalls[0].order).toEqual({ col: "snapshot_ts", ascending: true });
     expect(mockState.recordedCalls[0].limit).toBe(50);
+
+    // Legacy alias for existing Google Sheets =IMPORTDATA(...) formulas
+    const aliasReq = new NextRequest("http://localhost:3000/api/v1/xbt-index.csv?limit=50&order=asc");
+    const aliasRes = await getCsv(aliasReq);
+    expect(aliasRes.status).toBe(200);
+    expect(aliasRes.headers.get("content-disposition")).toBe('attachment; filename="arc-hash-index.csv"');
+    expect(await aliasRes.text()).toBe(body);
   });
 
   it("GET /api/v1/index/latest returns delayed summary and handles 404 when empty", async () => {
