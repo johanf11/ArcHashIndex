@@ -5,6 +5,7 @@ import { Info } from "lucide-react";
 
 interface KpiInfoTooltipProps {
   label: string;
+  title?: string;
   definition: string;
   formula: string;
   /** Desktop horizontal alignment to prevent viewport edge clipping on outer cards. */
@@ -13,6 +14,7 @@ interface KpiInfoTooltipProps {
 
 export function KpiInfoTooltip({
   label,
+  title,
   definition,
   formula,
   desktopAlign = "right",
@@ -80,8 +82,13 @@ export function KpiInfoTooltip({
         <div
           id={tooltipId}
           role="tooltip"
-          className={`absolute top-full z-30 mt-2 w-[268px] max-w-[calc(100vw-3rem)] rounded-lg border border-hairline bg-surface-elevated p-3 text-left shadow-[0_6px_20px_rgba(12,13,15,0.08)] ${positionClass}`}
+          className={`absolute top-full z-30 mt-2 w-[280px] max-w-[calc(100vw-3rem)] rounded-lg border border-hairline bg-surface-elevated p-3 text-left shadow-[0_6px_20px_rgba(12,13,15,0.08)] ${positionClass}`}
         >
+          {title && (
+            <p className="mb-1 font-sans text-[12px] font-semibold text-ink normal-case tracking-normal">
+              {title}
+            </p>
+          )}
           <p className="font-sans text-[12px] leading-relaxed font-normal text-ink normal-case tracking-normal">
             {definition}
           </p>
