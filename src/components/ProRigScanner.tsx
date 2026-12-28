@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
+  Check,
   ChevronDown,
   ChevronUp,
   ExternalLink,
@@ -10,8 +11,10 @@ import {
   RefreshCw,
   Search,
 } from "lucide-react";
+import { MIN_EFFICIENCY_PCT } from "@/lib/constants";
 import { formatHashrateTh, formatPct, formatUtcTimestamp } from "@/lib/format";
 import { MRR_MARKETPLACE_URL, NICEHASH_MARKETPLACE_URL } from "@/lib/mrr-links";
+import { filterScannerListings, type RigFilterMode } from "@/lib/rig-scanner";
 import type {
   ProListingDto,
   ProListingsPayload,
@@ -143,6 +146,7 @@ function RpiHeaderTooltip() {
 
 export interface ProRigScannerProps {
   maxAskSats: number;
+  minEfficiencyPct: number;
   requiredHashrateThs: number;
   breakevenRawAskSats: number;
   verifiedAddress: string | null;
@@ -152,6 +156,7 @@ export interface ProRigScannerProps {
   scanNonce: number;
   mrrMarketplaceUrl?: string;
   hasMrrReferral?: boolean;
+  onLowerEfficiency?: (effPct: number) => void;
   onSessionLocked?: (locked: ProLockedPayload) => void;
 }
 
@@ -177,6 +182,7 @@ function formatRigLabel(listing: ProListingDto): string {
 
 export function ProRigScanner({
   maxAskSats,
+  minEfficiencyPct,
   requiredHashrateThs,
   breakevenRawAskSats,
   verifiedAddress,
@@ -186,9 +192,11 @@ export function ProRigScanner({
   scanNonce,
   mrrMarketplaceUrl = MRR_MARKETPLACE_URL,
   hasMrrReferral = false,
+  onLowerEfficiency,
   onSessionLocked,
 }: ProRigScannerProps) {
   const [statusFilter, setStatusFilter] = useState<ProListingsStatusFilter>("available");
+  const [filterMode, setFilterMode] = useState<RigFilterMode>("both");
   const [data, setData] = useState<ProListingsPayload | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -197,6 +205,10 @@ export function ProRigScanner({
   const hasCredentials = Boolean(adminCodeSession || verifiedAddress);
   const normalizedMaxAsk =
     Number.isFinite(maxAskSats) && maxAskSats > 0 ? Math.round(maxAskSats) : 0;
+  const normalizedMinEff = Number.isFinite(minEfficiencyPct) ? minEfficiencyPct : 85;
+  const effLabel = Number.isInteger(normalizedMinEff)
+    ? String(normalizedMinEff)
+    : normalizedMinEff.toFixed(1);
 
   const fetchListings = useCallback(
     async (askCap: number, status: ProListingsStatusFilter) => {
@@ -211,7 +223,7 @@ export function ProRigScanner({
           params.set("max_sats", String(askCap));
         }
         params.set("status", status);
-        params.set("limit", "50");
+        params.set("limit", "100");
 
         let url = `/api/v1/pro/listings?${params.toString()}`;
         const headers: Record<string, string> = {};
@@ -257,7 +269,7 @@ export function ProRigScanner({
     [adminCodeSession, verifiedAddress, onSessionLocked]
   );
 
-  // Auto-fetch whenever expanded and filter/ask/nonce changes (light debounce for typing)
+  // Auto-fetch whenever expanded and ask/status/nonce changes (slider eff filters client-side with zero extra fetches)
   useEffect(() => {
     if (!expanded || !hasCredentials) return;
     const timer = window.setTimeout(() => {
@@ -266,9 +278,37 @@ export function ProRigScanner({
     return () => window.clearTimeout(timer);
   }, [expanded, hasCredentials, normalizedMaxAsk, statusFilter, scanNonce, fetchListings]);
 
-  const matchingAvailTh = data?.summary.matching_available_th ?? 0;
+  const filtered = useMemo(
+    () =>
+      filterScannerListings({
+        listings: data?.listings ?? [],
+        maxAskSats: normalizedMaxAsk,
+        minEfficiencyPct: normalizedMinEff,
+        mode: filterMode,
+      }),
+    [data, normalizedMaxAsk, normalizedMinEff, filterMode]
+  );
+
+  const displayedListings = filtered.listings;
+  const matchingRigs =
+    filterMode === "price_only" && data ? data.summary.matching_rigs : filtered.matchingRigs;
+  const matchingAvailTh =
+    filterMode === "price_only" && data
+      ? data.summary.matching_available_th
+      : filtered.matchingAvailableTh;
+  const cheapestSats =
+    filterMode === "price_only" && data ? data.summary.cheapest_sats : filtered.cheapestSats;
+
   const sufficientLiquidity =
-    requiredHashrateThs <= 0 || matchingAvailTh >= requiredHashrateThs;
+    matchingRigs > 0 && (requiredHashrateThs <= 0 || matchingAvailTh >= requiredHashrateThs);
+
+  // Step down cleanly to nearest 0.5% below bestAvailableEffPct if within slider bounds
+  const suggestedLowerEff =
+    filtered.bestAvailableEffPct !== null &&
+    filtered.bestAvailableEffPct < normalizedMinEff &&
+    filtered.bestAvailableEffPct >= MIN_EFFICIENCY_PCT
+      ? Math.max(MIN_EFFICIENCY_PCT, Math.floor(filtered.bestAvailableEffPct * 2) / 2)
+      : null;
 
   function handlePrimaryToggle() {
     if (!expanded) {
@@ -302,8 +342,8 @@ export function ProRigScanner({
           </div>
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
             <span>
-              Filter live BLAKE2b order-book listings at or below your target ask with 1-click rig
-              deep links.
+              Filter live BLAKE2b order-book listings by your target ask &amp; delivered efficiency
+              with 1-click rig deep links.
             </span>
             <span className="inline-flex items-center gap-2.5 font-mono text-[11px]">
               <a
@@ -341,7 +381,9 @@ export function ProRigScanner({
           >
             <Search className="h-3.5 w-3.5" aria-hidden="true" />
             <span className="tabular-nums">
-              Find Available Rigs ≤ {normalizedMaxAsk.toLocaleString("en-US")} sats
+              {filterMode === "both"
+                ? `Find Rigs ≤ ${normalizedMaxAsk.toLocaleString("en-US")} sats · ≥ ${effLabel}% eff`
+                : `Find Rigs ≤ ${normalizedMaxAsk.toLocaleString("en-US")} sats`}
             </span>
           </button>
 
@@ -365,38 +407,88 @@ export function ProRigScanner({
       {/* Collapsible Body */}
       {expanded && (
         <div className="border-t border-hairline">
-          {/* Sub-bar: Liquidity Coverage Pill + Status Filter + Refresh */}
-          <div className="flex flex-col gap-3 bg-canvas/70 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-            <div className="flex flex-wrap items-center gap-2.5">
+          {/* Sub-bar: Liquidity Coverage Pill + Combo Mode Toggle + Status Filter + Refresh */}
+          <div className="flex flex-col gap-3 bg-canvas/70 px-4 py-3 lg:flex-row lg:items-center lg:justify-between sm:px-5">
+            <div className="flex flex-wrap items-center gap-2">
               {data ? (
-                <>
-                  <span
-                    id="liquidity-coverage-pill"
-                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-[11px] font-semibold tabular-nums ${
-                      sufficientLiquidity
-                        ? "border-status-healthy/30 bg-status-healthy/10 text-status-healthy"
-                        : "border-status-maturing/30 bg-status-maturing/10 text-status-maturing"
-                    }`}
-                  >
+                matchingRigs === 0 && filterMode === "both" ? (
+                  <>
                     <span
-                      className={`h-2 w-2 rounded-full ${
-                        sufficientLiquidity ? "bg-status-healthy" : "bg-status-maturing"
-                      }`}
-                      aria-hidden="true"
-                    />
-                    {sufficientLiquidity ? "Sufficient Liquidity" : "Partial Liquidity"} ·{" "}
-                    {formatHashrateTh(data.summary.matching_available_th)} avail vs.{" "}
-                    {formatHashrateTh(requiredHashrateThs)} needed
-                  </span>
+                      id="liquidity-coverage-pill"
+                      className="inline-flex items-center gap-1.5 rounded-full border border-status-maturing/30 bg-status-maturing/10 px-3 py-1 font-mono text-[11px] font-semibold text-status-maturing tabular-nums"
+                    >
+                      <span
+                        className="h-2 w-2 rounded-full bg-status-maturing"
+                        aria-hidden="true"
+                      />
+                      No rigs ≥ {effLabel}% eff at ≤ {normalizedMaxAsk.toLocaleString("en-US")} sats
+                    </span>
 
-                  <span className="font-mono text-xs text-muted tabular-nums">
-                    {data.summary.matching_rigs.toLocaleString("en-US")}{" "}
-                    {data.summary.matching_rigs === 1 ? "rig" : "rigs"}
-                    {data.summary.cheapest_sats !== null
-                      ? ` · Floor ${Math.round(data.summary.cheapest_sats).toLocaleString("en-US")} sats`
-                      : ""}
-                  </span>
-                </>
+                    {filtered.priceOnlyCount > 0 && (
+                      <button
+                        id="switch-price-only-btn"
+                        type="button"
+                        onClick={() => setFilterMode("price_only")}
+                        className="rounded-md border border-hairline bg-surface-elevated px-2.5 py-1 font-mono text-[11px] font-semibold text-ink transition-colors hover:border-baton hover:text-baton"
+                      >
+                        Switch to Price Only ({filtered.priceOnlyCount})
+                      </button>
+                    )}
+
+                    {suggestedLowerEff !== null && onLowerEfficiency && (
+                      <button
+                        id="lower-eff-btn"
+                        type="button"
+                        onClick={() => onLowerEfficiency(suggestedLowerEff)}
+                        className="rounded-md border border-baton/35 bg-baton/10 px-2.5 py-1 font-mono text-[11px] font-semibold text-baton transition-colors hover:bg-baton hover:text-white"
+                      >
+                        Lower Eff to {suggestedLowerEff.toFixed(1)}%
+                      </button>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <span
+                      id="liquidity-coverage-pill"
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-[11px] font-semibold tabular-nums ${
+                        sufficientLiquidity
+                          ? "border-status-healthy/30 bg-status-healthy/10 text-status-healthy"
+                          : "border-status-maturing/30 bg-status-maturing/10 text-status-maturing"
+                      }`}
+                    >
+                      <span
+                        className={`h-2 w-2 rounded-full ${
+                          sufficientLiquidity ? "bg-status-healthy" : "bg-status-maturing"
+                        }`}
+                        aria-hidden="true"
+                      />
+                      {sufficientLiquidity ? "Sufficient Liquidity" : "Partial Liquidity"} ·{" "}
+                      {formatHashrateTh(matchingAvailTh)} avail vs.{" "}
+                      {formatHashrateTh(requiredHashrateThs)} needed (
+                      {matchingRigs.toLocaleString("en-US")}{" "}
+                      {matchingRigs === 1 ? "rig" : "rigs"}
+                      {filterMode === "both" ? ` · ≥ ${effLabel}% eff` : ""})
+                    </span>
+
+                    {cheapestSats !== null && (
+                      <span className="font-mono text-xs text-muted tabular-nums">
+                        Floor {Math.round(cheapestSats).toLocaleString("en-US")} sats
+                      </span>
+                    )}
+
+                    {!sufficientLiquidity &&
+                      filterMode === "both" &&
+                      filtered.priceOnlyCount > matchingRigs && (
+                        <button
+                          type="button"
+                          onClick={() => setFilterMode("price_only")}
+                          className="rounded-md border border-hairline bg-surface-elevated px-2 py-0.5 font-mono text-[11px] font-medium text-muted transition-colors hover:border-baton hover:text-baton"
+                        >
+                          Show Price Only ({filtered.priceOnlyCount})
+                        </button>
+                      )}
+                  </>
+                )
               ) : (
                 <span className="font-mono text-xs text-muted">
                   {loading
@@ -407,6 +499,37 @@ export function ProRigScanner({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              <div
+                role="group"
+                aria-label="Filter mode toggle"
+                className="inline-flex rounded-lg border border-hairline bg-surface p-0.5"
+              >
+                <button
+                  id="scanner-mode-both"
+                  type="button"
+                  onClick={() => setFilterMode("both")}
+                  className={`rounded-md px-2.5 py-1 font-mono text-[11px] font-semibold transition-colors ${
+                    filterMode === "both"
+                      ? "bg-surface-elevated text-ink shadow-subtle"
+                      : "text-muted hover:text-ink"
+                  }`}
+                >
+                  Match Both
+                </button>
+                <button
+                  id="scanner-mode-price-only"
+                  type="button"
+                  onClick={() => setFilterMode("price_only")}
+                  className={`rounded-md px-2.5 py-1 font-mono text-[11px] font-semibold transition-colors ${
+                    filterMode === "price_only"
+                      ? "bg-surface-elevated text-ink shadow-subtle"
+                      : "text-muted hover:text-ink"
+                  }`}
+                >
+                  Price Only
+                </button>
+              </div>
+
               <div
                 role="group"
                 aria-label="Listing status filter"
@@ -463,23 +586,53 @@ export function ProRigScanner({
           )}
 
           {/* Responsive Listings Table */}
-          {!error && data && data.listings.length === 0 && !loading && (
+          {!error && data && displayedListings.length === 0 && !loading && (
             <div className="px-4 py-8 text-center sm:px-5">
               <p className="text-sm font-medium text-ink">
-                No {statusFilter === "available" ? "available " : ""}rigs priced at or below{" "}
+                No {statusFilter === "available" ? "available " : ""}rigs matching{" "}
                 <span className="font-mono tabular-nums">
-                  {normalizedMaxAsk.toLocaleString("en-US")} sats/TH/d
+                  ≤ {normalizedMaxAsk.toLocaleString("en-US")} sats/TH/d
                 </span>
+                {filterMode === "both" && (
+                  <>
+                    {" "}
+                    and{" "}
+                    <span className="font-mono tabular-nums">≥ {effLabel}% delivered eff</span>
+                  </>
+                )}
                 .
               </p>
               <p className="mt-1 text-xs text-muted">
-                Raise the Marketplace Ask or click a higher percentile pill (e.g. P50 or P75) to
-                widen the order-book scan.
+                {filterMode === "both" && filtered.priceOnlyCount > 0
+                  ? `${filtered.priceOnlyCount} rigs match your ask ceiling at lower delivered efficiency.`
+                  : "Raise the Marketplace Ask or click a higher percentile pill (e.g. P50 or P75) to widen the order-book scan."}
               </p>
+              {filterMode === "both" && (filtered.priceOnlyCount > 0 || suggestedLowerEff !== null) && (
+                <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+                  {filtered.priceOnlyCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setFilterMode("price_only")}
+                      className="rounded-lg border border-hairline bg-surface-elevated px-3 py-1.5 font-mono text-xs font-semibold text-ink transition-colors hover:border-baton hover:text-baton"
+                    >
+                      Switch to Price Only ({filtered.priceOnlyCount})
+                    </button>
+                  )}
+                  {suggestedLowerEff !== null && onLowerEfficiency && (
+                    <button
+                      type="button"
+                      onClick={() => onLowerEfficiency(suggestedLowerEff)}
+                      className="rounded-lg bg-baton px-3 py-1.5 font-mono text-xs font-semibold text-white transition-colors hover:bg-baton-hover"
+                    >
+                      Lower Eff to {suggestedLowerEff.toFixed(1)}%
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           )}
 
-          {data && data.listings.length > 0 && (
+          {data && displayedListings.length > 0 && (
             <div className="overflow-x-auto">
               <table className="w-full min-w-[700px] border-collapse text-left">
                 <thead>
@@ -499,9 +652,15 @@ export function ProRigScanner({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-hairline text-xs">
-                  {data.listings.map((listing) => {
+                  {displayedListings.map((listing) => {
                     const belowBreakeven =
                       breakevenRawAskSats > 0 && listing.ask_sats_th_day <= breakevenRawAskSats;
+                    const meetsEffTarget =
+                      listing.delivered_eff_pct !== null &&
+                      listing.delivered_eff_pct >= normalizedMinEff;
+                    const belowEffTarget =
+                      listing.delivered_eff_pct !== null &&
+                      listing.delivered_eff_pct < normalizedMinEff;
                     return (
                       <tr
                         key={`${listing.source}:${listing.rig_id}`}
@@ -544,8 +703,19 @@ export function ProRigScanner({
                             maximumFractionDigits: 2,
                           })}
                         </td>
-                        <td className="px-3 py-2.5 text-right font-mono text-ink tabular-nums">
-                          {formatPct(listing.delivered_eff_pct, 1)}
+                        <td className="px-3 py-2.5 text-right font-mono tabular-nums">
+                          {meetsEffTarget ? (
+                            <span className="inline-flex items-center justify-end gap-1 font-semibold text-status-healthy">
+                              <Check className="h-3 w-3" aria-hidden="true" />
+                              <span>{formatPct(listing.delivered_eff_pct, 1)}</span>
+                            </span>
+                          ) : belowEffTarget ? (
+                            <span className="font-medium text-status-maturing">
+                              {formatPct(listing.delivered_eff_pct, 1)}
+                            </span>
+                          ) : (
+                            <span className="text-muted">—</span>
+                          )}
                         </td>
                         <td className="px-3 py-2.5 text-right font-mono text-ink tabular-nums">
                           {listing.rpi_score !== null ? listing.rpi_score.toFixed(1) : "—"}
@@ -571,11 +741,11 @@ export function ProRigScanner({
             </div>
           )}
 
-          {data && data.summary.matching_rigs > data.listings.length && (
+          {data && matchingRigs > displayedListings.length && (
             <div className="border-t border-hairline bg-canvas/50 px-4 py-2.5 text-right font-mono text-[11px] text-muted sm:px-5">
-              Showing lowest {data.listings.length} of{" "}
-              {data.summary.matching_rigs.toLocaleString("en-US")} matching rigs (sorted by ask
-              ascending, posted TH/s descending).
+              Showing lowest {displayedListings.length} of{" "}
+              {matchingRigs.toLocaleString("en-US")} matching rigs (sorted by ask ascending, posted
+              TH/s descending).
             </div>
           )}
         </div>

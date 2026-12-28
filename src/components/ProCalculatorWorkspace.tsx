@@ -1357,6 +1357,7 @@ export function ProCalculatorWorkspace({
 
             <ProRigScanner
               maxAskSats={rawAskSatsThDay}
+              minEfficiencyPct={outputs.clampedEfficiencyPct}
               requiredHashrateThs={outputs.requiredHashrateThs}
               breakevenRawAskSats={breakevenRawAskSats}
               verifiedAddress={verifiedAddress}
@@ -1366,6 +1367,7 @@ export function ProCalculatorWorkspace({
               scanNonce={scannerNonce}
               mrrMarketplaceUrl={mrrMarketplaceUrl}
               hasMrrReferral={hasMrrReferral}
+              onLowerEfficiency={(eff) => setDeliveryEfficiencyPct(clampEfficiencyPct(eff))}
               onSessionLocked={handleScannerSessionLocked}
             />
           </>
