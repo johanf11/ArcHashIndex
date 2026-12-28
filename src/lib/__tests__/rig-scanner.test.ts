@@ -1,4 +1,8 @@
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { ArcPoolStrip } from "@/components/ProRigScanner";
+import { getArcPoolConfig } from "@/lib/pool-config";
 import { filterScannerListings } from "@/lib/rig-scanner";
 import type { ProListingDto } from "@/lib/types";
 
@@ -122,5 +126,42 @@ describe("ProRigScanner combo filter (src/lib/rig-scanner.ts)", () => {
     expect(res.cheapestSats).toBeNull();
     expect(res.priceOnlyCount).toBe(3);
     expect(res.bestAvailableEffPct).toBe(88.0);
+  });
+
+  it("loads Arc Pool config defaults and env overrides cleanly", () => {
+    const defaults = getArcPoolConfig({});
+    expect(defaults).toEqual({
+      POOL_NAME: "Arc Pool",
+      POOL_FEE_LABEL: "1% DATUM",
+      STRATUM_URL: "stratum+tcp://pool.arcxbt.com:3333",
+      WORKER_FORMAT: "YourXBTAddress.rig1",
+      POOL_PASSWORD: "x",
+      SETUP_GUIDE_URL: "#arc-pool-setup",
+    });
+
+    const custom = getArcPoolConfig({
+      NEXT_PUBLIC_ARC_POOL_STRATUM: "stratum+tcp://us.pool.arcxbt.com:4444",
+      NEXT_PUBLIC_ARC_POOL_GUIDE_URL: "https://pool.arcxbt.com/guide",
+    });
+    expect(custom.STRATUM_URL).toBe("stratum+tcp://us.pool.arcxbt.com:4444");
+    expect(custom.SETUP_GUIDE_URL).toBe("https://pool.arcxbt.com/guide");
+  });
+
+  it("renders ArcPoolStrip with Stratum URL, copy buttons, and expandable worker format", () => {
+    const collapsedHtml = renderToStaticMarkup(React.createElement(ArcPoolStrip));
+    expect(collapsedHtml).toContain("Where to point this hash?");
+    expect(collapsedHtml).toContain("Arc Pool · 1% DATUM");
+    expect(collapsedHtml).toContain("stratum+tcp://pool.arcxbt.com:3333");
+    expect(collapsedHtml).toContain("copy-arc-pool-stratum-btn");
+    expect(collapsedHtml).toContain("Worker Format");
+    expect(collapsedHtml).not.toContain("YourXBTAddress.rig1");
+
+    const expandedHtml = renderToStaticMarkup(
+      React.createElement(ArcPoolStrip, { defaultExpanded: true })
+    );
+    expect(expandedHtml).toContain("YourXBTAddress.rig1");
+    expect(expandedHtml).toContain("copy-arc-pool-worker-btn");
+    expect(expandedHtml).toContain("copy-arc-pool-password-btn");
+    expect(expandedHtml).toContain("Paste into MiningRigRentals or NiceHash after clicking");
   });
 });

@@ -6,6 +6,7 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  Copy,
   ExternalLink,
   Info,
   RefreshCw,
@@ -14,6 +15,7 @@ import {
 import { MIN_EFFICIENCY_PCT } from "@/lib/constants";
 import { formatHashrateTh, formatPct, formatUtcTimestamp } from "@/lib/format";
 import { MRR_MARKETPLACE_URL, NICEHASH_MARKETPLACE_URL } from "@/lib/mrr-links";
+import { ARC_POOL_CONFIG, type ArcPoolConfig } from "@/lib/pool-config";
 import { filterScannerListings, type RigFilterMode } from "@/lib/rig-scanner";
 import type {
   ProListingDto,
@@ -141,6 +143,174 @@ function RpiHeaderTooltip() {
           document.body
         )}
     </span>
+  );
+}
+
+export function ArcPoolStrip({
+  config = ARC_POOL_CONFIG,
+  defaultExpanded = false,
+}: {
+  config?: ArcPoolConfig;
+  defaultExpanded?: boolean;
+}) {
+  const [workerOpen, setWorkerOpen] = useState(defaultExpanded);
+  const [copiedField, setCopiedField] = useState<"stratum" | "worker" | "password" | null>(null);
+  const timerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current !== null) {
+        window.clearTimeout(timerRef.current);
+      }
+    };
+  }, []);
+
+  async function handleCopy(field: "stratum" | "worker" | "password", value: string) {
+    try {
+      await navigator.clipboard.writeText(value);
+    } catch {
+      const input = document.createElement("input");
+      input.value = value;
+      document.body.appendChild(input);
+      input.select();
+      document.execCommand("copy");
+      document.body.removeChild(input);
+    }
+    setCopiedField(field);
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+    }
+    timerRef.current = window.setTimeout(() => setCopiedField(null), 2000);
+  }
+
+  const hasExternalGuide = /^https?:\/\//i.test(config.SETUP_GUIDE_URL);
+
+  return (
+    <div
+      id="arc-pool-setup"
+      aria-label="Arc Pool Stratum Quick-Setup"
+      className="border-t border-hairline bg-surface-elevated/90 px-4 py-2.5 sm:px-5"
+    >
+      <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
+        {/* Left: Orange dot + prompt + Arc Pool fee badge */}
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 font-sans text-xs font-semibold text-ink">
+            <span className="h-2 w-2 shrink-0 rounded-full bg-baton" aria-hidden="true" />
+            <span>Where to point this hash?</span>
+          </span>
+          <span className="rounded-md border border-baton/25 bg-baton/10 px-2 py-0.5 font-mono text-[10px] font-semibold tracking-[0.04em] text-baton">
+            {config.POOL_NAME} · {config.POOL_FEE_LABEL}
+          </span>
+        </div>
+
+        {/* Middle: Monospace Stratum URL pill + 1-click Copy */}
+        <div className="flex min-w-0 items-center gap-1.5 rounded-lg border border-hairline bg-canvas px-2.5 py-1">
+          <code
+            id="arc-pool-stratum-url"
+            className="min-w-0 truncate font-mono text-[11px] font-medium text-ink"
+          >
+            {config.STRATUM_URL}
+          </code>
+          <button
+            id="copy-arc-pool-stratum-btn"
+            type="button"
+            onClick={() => void handleCopy("stratum", config.STRATUM_URL)}
+            className={`inline-flex shrink-0 items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold transition-colors ${
+              copiedField === "stratum"
+                ? "border-status-healthy/30 bg-status-healthy/10 text-status-healthy"
+                : "border-hairline bg-surface-elevated text-ink hover:border-baton hover:text-baton"
+            }`}
+          >
+            {copiedField === "stratum" ? (
+              <>
+                <Check className="h-3 w-3" aria-hidden="true" />
+                <span>Copied ✓</span>
+              </>
+            ) : (
+              <>
+                <Copy className="h-3 w-3" aria-hidden="true" />
+                <span>Copy</span>
+              </>
+            )}
+          </button>
+        </div>
+
+        {/* Right: Subtle Worker Format expand toggle */}
+        <div className="flex shrink-0 items-center gap-2">
+          {hasExternalGuide && (
+            <a
+              href={config.SETUP_GUIDE_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-0.5 font-mono text-[11px] font-medium text-muted transition-colors hover:text-baton hover:underline"
+            >
+              <span>Guide</span>
+              <ExternalLink className="h-3 w-3" aria-hidden="true" />
+            </a>
+          )}
+          <button
+            id="toggle-worker-format-btn"
+            type="button"
+            aria-expanded={workerOpen}
+            onClick={() => setWorkerOpen((prev) => !prev)}
+            className="inline-flex items-center gap-1 rounded-md border border-hairline bg-canvas px-2.5 py-1 font-mono text-[11px] font-medium text-muted transition-colors hover:border-hairline-strong hover:text-ink"
+          >
+            <span>Worker Format</span>
+            {workerOpen ? (
+              <ChevronUp className="h-3 w-3" aria-hidden="true" />
+            ) : (
+              <ChevronDown className="h-3 w-3" aria-hidden="true" />
+            )}
+          </button>
+        </div>
+      </div>
+
+      {/* Expandable Worker & Password Details */}
+      {workerOpen && (
+        <div className="mt-2 flex flex-col gap-2 border-t border-hairline/70 pt-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex items-center gap-1.5 rounded-md border border-hairline bg-canvas px-2 py-1 font-mono text-[11px]">
+              <span className="text-muted">Worker:</span>
+              <code className="font-medium text-ink">{config.WORKER_FORMAT}</code>
+              <button
+                id="copy-arc-pool-worker-btn"
+                type="button"
+                onClick={() => void handleCopy("worker", config.WORKER_FORMAT)}
+                className={`inline-flex items-center gap-0.5 rounded border px-1.5 py-0.5 text-[10px] font-semibold transition-colors ${
+                  copiedField === "worker"
+                    ? "border-status-healthy/30 bg-status-healthy/10 text-status-healthy"
+                    : "border-hairline bg-surface-elevated text-ink hover:border-baton hover:text-baton"
+                }`}
+              >
+                {copiedField === "worker" ? "Copied ✓" : "Copy"}
+              </button>
+            </div>
+
+            <div className="inline-flex items-center gap-1.5 rounded-md border border-hairline bg-canvas px-2 py-1 font-mono text-[11px]">
+              <span className="text-muted">Password:</span>
+              <code className="font-medium text-ink">{config.POOL_PASSWORD}</code>
+              <button
+                id="copy-arc-pool-password-btn"
+                type="button"
+                onClick={() => void handleCopy("password", config.POOL_PASSWORD)}
+                className={`inline-flex items-center gap-0.5 rounded border px-1.5 py-0.5 text-[10px] font-semibold transition-colors ${
+                  copiedField === "password"
+                    ? "border-status-healthy/30 bg-status-healthy/10 text-status-healthy"
+                    : "border-hairline bg-surface-elevated text-ink hover:border-baton hover:text-baton"
+                }`}
+              >
+                {copiedField === "password" ? "Copied ✓" : "Copy"}
+              </button>
+            </div>
+          </div>
+
+          <span className="font-sans text-[11px] text-muted">
+            Paste into MiningRigRentals or NiceHash after clicking{" "}
+            <span className="font-mono font-semibold text-baton">Rent ↗</span>.
+          </span>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -573,6 +743,9 @@ export function ProRigScanner({
               </button>
             </div>
           </div>
+
+          {/* Compact "Where to Point Your Hash" Arc Pool Strip */}
+          <ArcPoolStrip />
 
           {error && (
             <div className="px-4 py-3 sm:px-5">
