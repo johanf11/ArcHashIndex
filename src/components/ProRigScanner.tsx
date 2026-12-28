@@ -409,7 +409,7 @@ export function ProRigScanner({
         <div className="border-t border-hairline">
           {/* Sub-bar: Liquidity Coverage Pill + Combo Mode Toggle + Status Filter + Refresh */}
           <div className="flex flex-col gap-3 bg-canvas/70 px-4 py-3 lg:flex-row lg:items-center lg:justify-between sm:px-5">
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="min-w-0 flex-1 flex flex-wrap items-center gap-2">
               {data ? (
                 matchingRigs === 0 && filterMode === "both" ? (
                   <>
@@ -498,7 +498,7 @@ export function ProRigScanner({
               )}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 sm:flex-nowrap">
               <div
                 role="group"
                 aria-label="Filter mode toggle"
