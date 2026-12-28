@@ -93,7 +93,7 @@ export function KpiScorecard({ latest }: KpiScorecardProps) {
           </span>
           <KpiInfoTooltip
             label="Hashprice (100% Base)"
-            definition="Theoretical daily revenue earned by 1 TH/s at 100% uptime and 0% pool fee, converted to sats/TH/d at spot. Serves as the baseline benchmark for comparing rental asks. Reading the % (Hashprice vs. P50): A positive value (green dot) means theoretical Hashprice is above the median rental ask (a raw positive spread for renting hash before fees and efficiency loss). A negative value (amber/red dot) means rental asks exceed theoretical Hashprice (sellers are charging a premium)."
+            definition="Theoretical daily revenue per 1 TH/s (100% uptime, 0% fee) in sats/TH/d at spot. A positive spread means Hashprice exceeds the P50 rental ask before fees and efficiency loss; negative means sellers are charging a premium."
             formula="Hashprice = (1 / TH_per_XBT_d) * (XBT/BTC) * 10^8"
           />
         </div>
