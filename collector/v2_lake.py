@@ -276,9 +276,18 @@ def build_v2_payloads(
         )
         remaining_blocks = RETARGET_EPOCH_BLOCKS - blocks_in_epoch
         pace_sec = avg_block_time_sec if avg_block_time_sec is not None else TARGET_BLOCK_TIME_SEC
-        est_retarget_ts = snapshot.snapshot_ts.astimezone(timezone.utc) + timedelta(
-            seconds=remaining_blocks * pace_sec
+        est_retarget_ts = (
+            telemetry.est_retarget_ts
+            if telemetry.est_retarget_ts is not None
+            else snapshot.snapshot_ts.astimezone(timezone.utc)
+            + timedelta(seconds=remaining_blocks * pace_sec)
         )
+        if telemetry.est_retarget_pct is not None:
+            est_retarget_pct: float | None = round(float(telemetry.est_retarget_pct), 4)
+        elif avg_block_time_sec is not None and avg_block_time_sec > 0:
+            est_retarget_pct = round(((TARGET_BLOCK_TIME_SEC / avg_block_time_sec) - 1.0) * 100.0, 2)
+        else:
+            est_retarget_pct = None
         onchain_epochs = clean_scalar(
             {
                 "chain_id": PRIMARY_CHAIN_ID,
@@ -289,10 +298,10 @@ def build_v2_payloads(
                 "network_hashrate_ths": float(telemetry.net_hash_ths),
                 "avg_block_time_sec": avg_block_time_sec,
                 "epoch_progress_pct": epoch_progress_pct,
-                "est_retarget_pct": None,
+                "est_retarget_pct": est_retarget_pct,
                 "est_retarget_ts": est_retarget_ts,
-                "fee_share_pct": None,
-                "mempool_tx_count": None,
+                "fee_share_pct": telemetry.fee_share_pct,
+                "mempool_tx_count": telemetry.mempool_tx_count,
             }
         )
 

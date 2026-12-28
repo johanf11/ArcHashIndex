@@ -484,3 +484,104 @@ def test_main_run_collection_non_blocking_on_v2_error_and_dry_run_preview(
     assert live_result["skipped_write"] is False
     assert len(live_result["csv_row"]) == 22
     assert live_result["ahi_v2"] == {"ok": False, "error": "simulated ahi_v2 failure"}
+
+
+def test_parse_xbt_live_and_kilombino_onchain_epoch_fields() -> None:
+    from collector.sources.xbt_live import parse_kilombino_payload, parse_xbt_live_payload
+
+    xbt_parsed = parse_xbt_live_payload(
+        {
+            "height": 987877,
+            "hashrate": 39752697556322460,
+            "difficulty": 5588258188.78,
+            "blocks24h": 166,
+            "retarget": {
+                "change": 0.69044956,
+                "remainingBlocks": 1979,
+                "eta": 1799603945530,
+            },
+        }
+    )
+    assert xbt_parsed is not None
+    assert xbt_parsed.est_retarget_pct == pytest.approx(0.69044956)
+    assert xbt_parsed.est_retarget_ts is not None
+    assert xbt_parsed.est_retarget_ts.tzinfo == timezone.utc
+    assert xbt_parsed.fee_share_pct is None
+    assert xbt_parsed.mempool_tx_count is None
+
+    kb_parsed = parse_kilombino_payload(
+        {
+            "height": 987877,
+            "networkHashps": 54308581918067020,
+            "difficulty": 5588258188.78,
+            "difficultyChangePct": 0.544818,
+            "difficultyRetargetDate": 1799606092365,
+            "cleanBlockTxs": 641,
+            "recentBlocks": [
+                {"height": 987877, "totalFees": 312_500},
+                {"height": 987876, "totalFees": 312_500},
+            ],
+        }
+    )
+    assert kb_parsed is not None
+    assert kb_parsed.est_retarget_pct == pytest.approx(0.544818)
+    assert kb_parsed.est_retarget_ts is not None
+    # 312,500 sats fee / (312,500,000 + 312,500) = 0.0999%
+    assert kb_parsed.fee_share_pct == pytest.approx(0.0999)
+    assert kb_parsed.mempool_tx_count == 641
+
+
+def test_onchain_epochs_derives_retarget_pct_and_preserves_null_fallbacks() -> None:
+    listings = [_make_listing("r1", 2800.0, status="available", posted_th=1.0, owner="alice")]
+    snapshot = compute_survey_snapshot(
+        chain_id=PRIMARY_CHAIN_ID,
+        snapshot_ts=SNAPSHOT_TS,
+        listings=listings,
+        silo=XBT_BLAKE2B_SILO,
+        telemetry=_sample_telemetry(),
+        spot_data=_sample_spot(),
+    )
+    assert snapshot is not None
+
+    # 1. Upstream est_retarget_pct omitted, blocks_24h_observed=160 -> avg_block_time=540s -> +11.11%
+    derived_telem = NetworkTelemetry(
+        source="xbt_live",
+        chain_id=PRIMARY_CHAIN_ID,
+        height=988_000,
+        block_reward=3.125,
+        net_hash_hs=450e12,
+        net_hash_ths=450.0,
+        difficulty=65_000.0,
+        blocks_24h_observed=160,
+    )
+    payloads = v2_lake.build_v2_payloads(
+        snapshot=snapshot,
+        listings=listings,
+        telemetry=derived_telem,
+    )
+    ep = payloads["onchain_epochs"]
+    assert ep["avg_block_time_sec"] == pytest.approx(540.0)
+    assert ep["est_retarget_pct"] == pytest.approx(11.11)
+    assert ep["fee_share_pct"] is None
+    assert ep["mempool_tx_count"] is None
+
+    # 2. Both upstream est_retarget_pct and blocks_24h_observed omitted -> gracefully NULL
+    sparse_telem = NetworkTelemetry(
+        source="mempool_kilombino",
+        chain_id=PRIMARY_CHAIN_ID,
+        height=988_000,
+        block_reward=3.125,
+        net_hash_hs=450e12,
+        net_hash_ths=450.0,
+        difficulty=65_000.0,
+        blocks_24h_observed=None,
+    )
+    sparse_ep = v2_lake.build_v2_payloads(
+        snapshot=snapshot,
+        listings=listings,
+        telemetry=sparse_telem,
+    )["onchain_epochs"]
+    assert sparse_ep["est_retarget_pct"] is None
+    assert sparse_ep["fee_share_pct"] is None
+    assert sparse_ep["mempool_tx_count"] is None
+

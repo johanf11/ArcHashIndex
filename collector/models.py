@@ -133,6 +133,10 @@ class NetworkTelemetry:
     xbt_per_btc_fallback: float | None = None
     xbt_usd_fallback: float | None = None
     btc_usd_fallback: float | None = None
+    est_retarget_pct: float | None = None
+    est_retarget_ts: datetime | None = None
+    fee_share_pct: float | None = None
+    mempool_tx_count: int | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return _sanitize_dict(
@@ -149,6 +153,10 @@ class NetworkTelemetry:
                 "xbt_per_btc_fallback": self.xbt_per_btc_fallback,
                 "xbt_usd_fallback": self.xbt_usd_fallback,
                 "btc_usd_fallback": self.btc_usd_fallback,
+                "est_retarget_pct": self.est_retarget_pct,
+                "est_retarget_ts": self.est_retarget_ts,
+                "fee_share_pct": self.fee_share_pct,
+                "mempool_tx_count": self.mempool_tx_count,
             }
         )
 

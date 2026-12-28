@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 import logging
 from typing import Any
 
@@ -30,6 +31,64 @@ def _safe_float(value: Any) -> float | None:
         return float(value)
     except (TypeError, ValueError):
         return None
+
+
+def _safe_int(value: Any) -> int | None:
+    f = _safe_float(value)
+    if f is None or f < 0:
+        return None
+    return int(f)
+
+
+def _parse_epoch_ts(value: Any) -> datetime | None:
+    """Parse Unix timestamp (ms or s) or ISO-8601 string into UTC datetime."""
+    if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        ts = float(value)
+        if ts <= 0:
+            return None
+        # Heuristic: values >= 1e12 are epoch milliseconds
+        if ts >= 1e12:
+            ts /= 1000.0
+        try:
+            return datetime.fromtimestamp(ts, tz=timezone.utc)
+        except (OverflowError, OSError, ValueError):
+            return None
+    if isinstance(value, str):
+        raw = value.strip()
+        if not raw:
+            return None
+        num = _safe_float(raw)
+        if num is not None:
+            return _parse_epoch_ts(num)
+        try:
+            dt = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+            return dt.astimezone(timezone.utc) if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+        except ValueError:
+            return None
+    return None
+
+
+def _derive_fee_share_pct_from_blocks(blocks: Any, block_reward: float) -> float | None:
+    """Derive average fee share % of total block reward from recentBlocks[].totalFees (sats)."""
+    if not isinstance(blocks, list) or not blocks or block_reward <= 0:
+        return None
+    fee_sats_values: list[float] = []
+    for blk in blocks:
+        if not isinstance(blk, dict):
+            continue
+        fee_sats = _safe_float(blk.get("totalFees"))
+        if fee_sats is not None and fee_sats >= 0:
+            fee_sats_values.append(fee_sats)
+    if not fee_sats_values:
+        return None
+    avg_fee_sats = sum(fee_sats_values) / len(fee_sats_values)
+    subsidy_sats = float(block_reward) * SATS_PER_BTC
+    total_reward_sats = subsidy_sats + avg_fee_sats
+    if total_reward_sats <= 0:
+        return None
+    return round((avg_fee_sats / total_reward_sats) * 100.0, 4)
 
 
 def derive_block_reward_from_height(height: int) -> float:
@@ -90,6 +149,20 @@ def parse_xbt_live_payload(payload: dict[str, Any]) -> NetworkTelemetry | None:
     if xbt_per_btc is not None and xbt_per_btc <= 0:
         xbt_per_btc = None
 
+    retarget = payload.get("retarget")
+    est_retarget_pct: float | None = None
+    est_retarget_ts: datetime | None = None
+    if isinstance(retarget, dict):
+        est_retarget_pct = _safe_float(retarget.get("change"))
+        est_retarget_ts = _parse_epoch_ts(retarget.get("eta"))
+
+    fee_share_pct = _safe_float(payload.get("feeSharePct"))
+    mempool_tx_count = _safe_int(
+        payload.get("mempoolTxCount")
+        if payload.get("mempoolTxCount") is not None
+        else payload.get("mempoolTxs")
+    )
+
     return NetworkTelemetry(
         source="xbt_live",
         chain_id=PRIMARY_CHAIN_ID,
@@ -103,6 +176,10 @@ def parse_xbt_live_payload(payload: dict[str, Any]) -> NetworkTelemetry | None:
         xbt_per_btc_fallback=xbt_per_btc,
         xbt_usd_fallback=_safe_float(payload.get("price")),
         btc_usd_fallback=_safe_float(payload.get("btcUsd")),
+        est_retarget_pct=est_retarget_pct,
+        est_retarget_ts=est_retarget_ts,
+        fee_share_pct=fee_share_pct,
+        mempool_tx_count=mempool_tx_count,
     )
 
 
@@ -143,6 +220,18 @@ def parse_kilombino_payload(payload: dict[str, Any]) -> NetworkTelemetry | None:
     else:
         xbt_per_btc_fallback = None
 
+    est_retarget_pct = _safe_float(payload.get("difficultyChangePct"))
+    est_retarget_ts = _parse_epoch_ts(payload.get("difficultyRetargetDate"))
+    fee_share_pct = _safe_float(payload.get("feeSharePct"))
+    if fee_share_pct is None:
+        fee_share_pct = _derive_fee_share_pct_from_blocks(payload.get("recentBlocks"), block_reward)
+
+    mempool_tx_count = _safe_int(
+        payload.get("mempoolTxCount")
+        if payload.get("mempoolTxCount") is not None
+        else payload.get("cleanBlockTxs")
+    )
+
     return NetworkTelemetry(
         source="mempool_kilombino",
         chain_id=PRIMARY_CHAIN_ID,
@@ -156,6 +245,10 @@ def parse_kilombino_payload(payload: dict[str, Any]) -> NetworkTelemetry | None:
         xbt_per_btc_fallback=xbt_per_btc_fallback,
         xbt_usd_fallback=xbt_usd_fallback,
         btc_usd_fallback=btc_usd_fallback,
+        est_retarget_pct=est_retarget_pct,
+        est_retarget_ts=est_retarget_ts,
+        fee_share_pct=fee_share_pct,
+        mempool_tx_count=mempool_tx_count,
     )
 
 
