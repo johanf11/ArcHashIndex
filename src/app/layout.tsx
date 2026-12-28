@@ -19,7 +19,7 @@ const ibmPlexMono = IBM_Plex_Mono({
 export const metadata: Metadata = {
   title: "Arc Hash Index — Bitcoin XBT (Blake2b) Hashrate Rental Benchmark",
   description:
-    "Manipulation-resistant clearing rates (P50), intrinsic network yield, capacity utilization, and public CSV feed for the Bitcoin XBT (Blake2b) hashrate rental market.",
+    "Manipulation-resistant clearing rates (P50), hashprice, capacity utilization, and public CSV feed for the Bitcoin XBT (Blake2b) hashrate rental market.",
   icons: {
     icon: [
       { url: "/favicon.ico" },

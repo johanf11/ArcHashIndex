@@ -95,7 +95,7 @@ function SharedTerminalTooltip({ active, payload, unit }: SharedTooltipProps) {
         <div className="flex items-center justify-between gap-4">
           <span className="inline-flex items-center gap-1.5 text-muted">
             <span className="h-0 w-2 border-t-2 border-dashed border-charcoal" aria-hidden="true" />
-            <span>Intrinsic Yield</span>
+            <span>Hashprice</span>
           </span>
           <span className="font-medium text-ink">
             {yieldFormatted}
@@ -240,11 +240,11 @@ export function HashrateTrendChart({ initialHistory, isPreview }: HashrateTrendC
   const latestVol24h = latestPoint?.implied_vol_usd_24h ?? null;
 
   return (
-    <section aria-label="P50 vs Intrinsic Network Yield Trend" className="panel p-5 sm:p-6">
+    <section aria-label="P50 vs Hashprice Trend" className="panel p-5 sm:p-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="text-base font-semibold tracking-[-0.015em] text-ink">
-            P50 Clearing Rate vs. Intrinsic Network Yield
+            P50 Clearing Rate vs. Hashprice
           </h2>
           <p className="mt-0.5 text-xs text-muted">
             Delayed 30 min · Independent XBT (Blake2b) order-book median benchmark
@@ -481,8 +481,8 @@ export function HashrateTrendChart({ initialHistory, isPreview }: HashrateTrendC
             }`}
             title={
               showYield
-                ? "Hide Intrinsic Network Yield line to focus on P50 movement"
-                : "Overlay Intrinsic Network Yield dashed reference line"
+                ? "Hide Hashprice line to focus on P50 movement"
+                : "Overlay Hashprice dashed reference line"
             }
           >
             <span
@@ -492,7 +492,7 @@ export function HashrateTrendChart({ initialHistory, isPreview }: HashrateTrendC
               aria-hidden="true"
             />
             <span className="font-medium">
-              Intrinsic Yield
+              Hashprice
               {latestYieldDisplay ? (
                 <span className="ml-1 font-mono tabular-nums">: {latestYieldDisplay}</span>
               ) : null}

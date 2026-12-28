@@ -86,10 +86,10 @@ export function DailyTickerStrip({
             {vsYieldPct !== null && (
               <span
                 id="ticker-vs-yield-badge"
-                title="P50 rental ask compared to Intrinsic Network Yield (negative = discount to yield)"
+                title="P50 rental ask compared to Hashprice (negative = discount to Hashprice)"
                 className={`inline-flex items-center rounded-md border px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums whitespace-nowrap ${vsYieldClass}`}
               >
-                vs. Yield: {formatSignedPct(vsYieldPct, 1)}
+                vs. Hashprice: {formatSignedPct(vsYieldPct, 1)}
               </span>
             )}
           </div>

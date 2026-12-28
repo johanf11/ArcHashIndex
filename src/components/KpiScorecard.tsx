@@ -19,6 +19,13 @@ export function KpiScorecard({ latest }: KpiScorecardProps) {
       ? ((latest.rent_p50_median - latest.network_yield_native) / latest.network_yield_native) * 100
       : null;
 
+  const hashpriceUsdPerThDay =
+    latest.network_yield_native !== null &&
+    latest.btc_usd !== null &&
+    latest.btc_usd > 0
+      ? (latest.network_yield_native / 100_000_000) * latest.btc_usd
+      : null;
+
   const ceilingHeadroomPct =
     latest.max_bid_ceiling && latest.rent_p50_median > 0
       ? ((latest.max_bid_ceiling - latest.rent_p50_median) / latest.rent_p50_median) * 100
@@ -41,8 +48,8 @@ export function KpiScorecard({ latest }: KpiScorecardProps) {
           </span>
           <KpiInfoTooltip
             label="Arc Hash Index P50"
-            definition="Median (middle) daily rental ask for 1 TH/s of BLAKE2b hashrate across active marketplace listings—resistant to extreme idle-rig outliers. Fuel Price shows the same rate in USD."
-            formula="P50 = Median(BTC/TH/d) | Fuel = P50 × BTC/USD"
+            definition="Median (middle) daily rental ask for 1 TH/s of BLAKE2b hashrate across active marketplace listings—resistant to extreme idle-rig outliers. USD Rate shows the same rate in USD."
+            formula="P50 = Median(BTC/TH/d) | USD Rate = P50 × BTC/USD"
             desktopAlign="left"
           />
         </div>
@@ -57,7 +64,7 @@ export function KpiScorecard({ latest }: KpiScorecardProps) {
         <div className="mt-3 border-t border-hairline pt-2.5 text-[11px] text-muted tabular-nums">
           {latest.rent_usd_th_day_p50 !== null ? (
             <div className="flex items-center justify-between gap-1.5">
-              <span>Fuel Price</span>
+              <span>USD Rate</span>
               <span className="font-mono font-semibold text-ink">
                 {formatUsd(latest.rent_usd_th_day_p50, 3)} / TH/d
               </span>
@@ -68,7 +75,7 @@ export function KpiScorecard({ latest }: KpiScorecardProps) {
         </div>
       </article>
 
-      {/* 2. Intrinsic Network Yield */}
+      {/* 2. Hashprice (100% Base) */}
       <article className="panel flex flex-col justify-between p-4">
         <div className="flex items-center justify-between gap-2">
           <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-[0.06em] text-muted uppercase">
@@ -80,12 +87,12 @@ export function KpiScorecard({ latest }: KpiScorecardProps) {
                 aria-hidden="true"
               />
             )}
-            <span>Intrinsic Yield</span>
+            <span>Hashprice (100% Base)</span>
           </span>
           <KpiInfoTooltip
-            label="Intrinsic Yield"
-            definition="Theoretical daily revenue earned by 1 TH/s at 100% uptime and 0% pool fee, converted to sats/TH/d at spot. Serves as the baseline floor for comparing rental asks. Reading the %: A negative value (green dot) means the median rental ask is below theoretical network payout (a raw discount before fees and efficiency loss). Positive (amber dot) means sellers are charging a premium."
-            formula="Yield = (1 / TH_per_XBT_d) × (XBT/BTC) × 10^8"
+            label="Hashprice (100% Base)"
+            definition="Theoretical daily revenue earned by 1 TH/s at 100% uptime and 0% pool fee, converted to sats/TH/d at spot. Serves as the baseline floor for comparing rental asks. Reading the %: A negative value (green dot) means the median rental ask is below theoretical Hashprice (a raw discount before fees and efficiency loss). Positive (amber dot) means sellers are charging a premium."
+            formula="Hashprice = (1 / TH_per_XBT_d) × (XBT/BTC) × 10^8"
           />
         </div>
         <div className="mt-3">
@@ -94,14 +101,26 @@ export function KpiScorecard({ latest }: KpiScorecardProps) {
           </div>
           <div className="mt-1 font-mono text-xs text-muted tabular-nums">
             {rawPremiumPct !== null
-              ? `P50 vs Yield: ${formatSignedPct(rawPremiumPct, 1)}`
+              ? `P50 vs Hashprice: ${formatSignedPct(rawPremiumPct, 1)}`
               : "100% uptime · 0% pool fee"}
           </div>
+          {latest.xbt_net_hash_ths !== null && (
+            <div className="mt-0.5 font-mono text-[11px] text-muted/80 tabular-nums">
+              Net hash {(latest.xbt_net_hash_ths / 1000).toFixed(2)} PH/s
+            </div>
+          )}
         </div>
-        <div className="mt-3 border-t border-hairline pt-2.5 font-mono text-[11px] text-muted tabular-nums">
-          {latest.xbt_net_hash_ths !== null
-            ? `Net hash ${(latest.xbt_net_hash_ths / 1000).toFixed(2)} PH/s`
-            : "Theoretical Blake2b subsidy yield"}
+        <div className="mt-3 border-t border-hairline pt-2.5 text-[11px] text-muted tabular-nums">
+          {hashpriceUsdPerThDay !== null ? (
+            <div className="flex items-center justify-between gap-1.5">
+              <span>USD Rate</span>
+              <span className="font-mono font-semibold text-ink">
+                {formatUsd(hashpriceUsdPerThDay, 3)} / TH/d
+              </span>
+            </div>
+          ) : (
+            "100% uptime · 0% pool fee"
+          )}
         </div>
       </article>
 
@@ -138,8 +157,8 @@ export function KpiScorecard({ latest }: KpiScorecardProps) {
           </span>
           <KpiInfoTooltip
             label="Target Max Bid (+20%)"
-            definition="Disciplined raw bid ceiling set at 20% above intrinsic network yield. Bidding above this cap leaves little margin once fees and efficiency loss are applied."
-            formula="Max Bid = Intrinsic Yield × 1.20"
+            definition="Disciplined raw bid ceiling set at 20% above Hashprice (100% base). Bidding above this cap leaves little margin once fees and efficiency loss are applied."
+            formula="Max Bid = Hashprice × 1.20"
           />
         </div>
         <div className="mt-3">
@@ -149,7 +168,7 @@ export function KpiScorecard({ latest }: KpiScorecardProps) {
           <div className="mt-1 font-mono text-xs text-muted tabular-nums">
             {ceilingHeadroomPct !== null
               ? `Headroom: ${formatSignedPct(ceilingHeadroomPct, 1)}`
-              : "Yield × 1.20 entry discipline"}
+              : "Hashprice × 1.20 entry discipline"}
           </div>
         </div>
         <div className="mt-3 border-t border-hairline pt-2.5 text-[11px] text-muted">

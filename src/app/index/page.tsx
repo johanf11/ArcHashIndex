@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Arc Hash Index — XBT/Blake2b Daily Ticker & Benchmark",
   description:
-    "Delayed public benchmark for Bitcoin XBT (Blake2b) rental pricing, intrinsic network yield, all-in effective cost at 85% efficiency, and Google Sheets IMPORTDATA feed.",
+    "Delayed public benchmark for Bitcoin XBT (Blake2b) rental pricing, hashprice, all-in effective cost at 85% efficiency, and Google Sheets IMPORTDATA feed.",
 };
 
 export default async function IndexPage() {
