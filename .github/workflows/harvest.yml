@@ -1,9 +1,7 @@
 name: Arc Hash Index Harvest
 
 on:
-  schedule:
-    # Offset +3m off peak :00/:15/:30/:45 GitHub cron boundaries (collector floors to 15m UTC)
-    - cron: '3,18,33,48 * * * *'
+  # Triggered every 15m by Supabase pg_cron (arc-hash-index-harvest-15m) or manually via GitHub Actions UI
   workflow_dispatch:
     inputs:
       dry_run:
