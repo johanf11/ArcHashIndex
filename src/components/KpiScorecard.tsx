@@ -80,10 +80,10 @@ export function KpiScorecard({ latest }: KpiScorecardProps) {
                 aria-hidden="true"
               />
             )}
-            <span>Intrinsic Network Yield</span>
+            <span>Intrinsic Yield</span>
           </span>
           <KpiInfoTooltip
-            label="Intrinsic Network Yield"
+            label="Intrinsic Yield"
             definition="Theoretical daily revenue earned by 1 TH/s at 100% uptime and 0% pool fee, converted to sats/TH/d at spot. Serves as the baseline floor for comparing rental asks. Reading the %: A negative value (green dot) means the median rental ask is below theoretical network payout (a raw discount before fees and efficiency loss). Positive (amber dot) means sellers are charging a premium."
             formula="Yield = (1 / TH_per_XBT_d) × (XBT/BTC) × 10^8"
           />
