@@ -353,13 +353,13 @@ def post_discord_webhook(
     raise RuntimeError("Discord webhook exhausted retries")
 
 
-def fetch_latest_from_supabase(
+def fetch_latest_pair_from_supabase(
     supabase_url: str,
     service_role_key: str,
     *,
     chain_id: str = PRIMARY_CHAIN_ID,
-) -> dict[str, Any]:
-    """Fetch the most recent snapshot row from public.survey_snapshots."""
+) -> tuple[dict[str, Any], dict[str, Any] | None]:
+    """Fetch the latest 2 snapshot rows from public.survey_snapshots for stateless shift detection."""
     from supabase import create_client
 
     client = create_client(supabase_url, service_role_key)
@@ -371,13 +371,28 @@ def fetch_latest_from_supabase(
         )
         .eq("chain_id", chain_id)
         .order("snapshot_ts", desc=True)
-        .limit(1)
+        .limit(2)
         .execute()
     )
     rows = getattr(resp, "data", None) or []
     if not rows:
         raise RuntimeError(f"No survey_snapshots found for chain_id={chain_id!r}")
-    return rows[0]
+    latest = rows[0]
+    previous = rows[1] if len(rows) >= 2 else None
+    return latest, previous
+
+
+def fetch_latest_from_supabase(
+    supabase_url: str,
+    service_role_key: str,
+    *,
+    chain_id: str = PRIMARY_CHAIN_ID,
+) -> dict[str, Any]:
+    """Fetch the most recent snapshot row from public.survey_snapshots."""
+    latest, _ = fetch_latest_pair_from_supabase(
+        supabase_url, service_role_key, chain_id=chain_id
+    )
+    return latest
 
 
 def sample_test_input() -> dict[str, Any]:
@@ -440,7 +455,7 @@ def notify_arc_hash_alert(
             timestamp=resolved.timestamp,
         )
 
-    if on_shift_only and not resolved.is_regime_shift and stored_regime is not None:
+    if on_shift_only and not resolved.is_regime_shift and resolved.previous_regime is not None:
         logger.info(
             "Regime unchanged (%s); skipping Discord post (--on-shift-only)",
             resolved.regime,
@@ -496,7 +511,10 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--on-shift-only",
         action="store_true",
-        help="Only post when regime differs from .last_regime.json (anti-spam for frequent cron)",
+        help=(
+            "Only post when regime differs from the previous Supabase snapshot "
+            "(or .last_regime.json when running locally)"
+        ),
     )
     parser.add_argument(
         "--state-file",
@@ -512,6 +530,7 @@ def main(argv: list[str] | None = None) -> int:
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
     load_dotenv(override=False)
+    load_dotenv(dotenv_path=Path(".env.local"), override=False)
     load_dotenv(dotenv_path=Path("collector/.env"), override=False)
 
     args = build_arg_parser().parse_args(argv)
@@ -520,6 +539,7 @@ def main(argv: list[str] | None = None) -> int:
     webhook_url = os.getenv("DISCORD_WEBHOOK_URL")
     role_id = os.getenv("DISCORD_ALERT_ROLE_ID")
 
+    alert: TelemetryAlertInput | None = None
     if args.test:
         alert = TelemetryAlertInput.from_dict(sample_test_input())
     elif args.json_str:
@@ -532,14 +552,20 @@ def main(argv: list[str] | None = None) -> int:
         raw_stdin = sys.stdin.read().strip()
         if raw_stdin:
             alert = TelemetryAlertInput.from_dict(json.loads(raw_stdin))
-        else:
-            raise RuntimeError("Empty stdin; pass --input, --json, --test, or configure SUPABASE_URL.")
-    else:
+
+    if alert is None:
         supabase_url = os.getenv("SUPABASE_URL") or os.getenv("NEXT_PUBLIC_SUPABASE_URL")
         service_key = os.getenv("SUPABASE_SERVICE_ROLE_KEY")
         if supabase_url and service_key:
-            row = fetch_latest_from_supabase(supabase_url, service_key)
-            alert = TelemetryAlertInput.from_snapshot_row(row)
+            latest_row, prev_row = fetch_latest_pair_from_supabase(supabase_url, service_key)
+            prev_regime: str | None = None
+            if prev_row is not None:
+                raw_prev = str(prev_row.get("regime_signal") or "").strip().upper()
+                if raw_prev in VALID_REGIMES:
+                    prev_regime = raw_prev
+            alert = TelemetryAlertInput.from_snapshot_row(
+                latest_row, previous_regime=prev_regime
+            )
         else:
             raise RuntimeError(
                 "No input provided and SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY not set. "

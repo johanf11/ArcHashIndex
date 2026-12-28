@@ -147,3 +147,60 @@ def test_dry_run_never_writes_state_or_calls_network(tmp_path: Path) -> None:
     assert res["dry_run"] is True
     assert "payload" in res
     assert not state_file.exists()
+
+
+@respx.mock
+def test_stateless_runner_two_row_supabase_shift_detection(tmp_path: Path) -> None:
+    """Ephemeral GitHub Actions runners have no .last_regime.json; compare latest 2 Supabase rows."""
+    webhook_url = "https://discord.com/api/webhooks/333/stateless-ci"
+    route = respx.post(webhook_url).mock(return_value=httpx.Response(204))
+
+    base_row = {
+        "snapshot_ts": "2026-12-28T14:45:00Z",
+        "regime_signal": "NEUTRAL",
+        "network_yield_native": 3992,
+        "rent_p10": 2510,
+        "rent_p50_median": 2641,
+        "rent_p90": 3580,
+        "arb_spread_pct_p50": 12.5,
+        "xbt_difficulty": 5588258188.78,
+        "xbt_usd": 168.91,
+    }
+
+    # Case 1: Fresh runner, no state file, latest 2 rows both NEUTRAL -> MUST skip (no spam)
+    unchanged_alert = TelemetryAlertInput.from_snapshot_row(
+        base_row, previous_regime="NEUTRAL"
+    )
+    with httpx.Client() as client:
+        res_skip = notify_arc_hash_alert(
+            unchanged_alert,
+            webhook_url=webhook_url,
+            role_id="777",
+            on_shift_only=True,
+            state_file=tmp_path / "fresh_runner_1.json",
+            client=client,
+        )
+        assert res_skip["skipped"] is True
+        assert res_skip["reason"] == "regime_unchanged"
+        assert route.call_count == 0
+
+        # Case 2: Fresh runner, no state file, latest 2 rows flipped NEUTRAL -> RENT_HASH -> fires!
+        flipped_row = {**base_row, "regime_signal": "RENT_HASH", "arb_spread_pct_p50": 52.08}
+        shifted_alert = TelemetryAlertInput.from_snapshot_row(
+            flipped_row, previous_regime="NEUTRAL"
+        )
+        res_fire = notify_arc_hash_alert(
+            shifted_alert,
+            webhook_url=webhook_url,
+            role_id="777",
+            on_shift_only=True,
+            state_file=tmp_path / "fresh_runner_2.json",
+            client=client,
+        )
+        assert res_fire["ok"] is True
+        assert res_fire["is_regime_shift"] is True
+        assert route.call_count == 1
+        sent = json.loads(route.calls[0].request.content.decode("utf-8"))
+        assert sent["content"] == "<@&777>"
+        assert sent["embeds"][0]["title"] == "Regime Shift: NEUTRAL → RENT_HASH"
+        assert sent["embeds"][0]["color"] == 1477206

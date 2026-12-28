@@ -9,6 +9,11 @@ on:
         required: false
         type: boolean
         default: false
+      force_discord_alert:
+        description: 'Post current snapshot to Discord even if regime did not shift (manual test)'
+        required: false
+        type: boolean
+        default: false
 
 concurrency:
   group: arc-hash-harvest
@@ -48,3 +53,24 @@ jobs:
           else
             python -m collector.main
           fi
+
+      - name: Send Discord regime-shift alert (#arc-hash-alerts)
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          DISCORD_ALERT_ROLE_ID: ${{ secrets.DISCORD_ALERT_ROLE_ID }}
+          LOG_LEVEL: INFO
+        run: |
+          if [ -z "$DISCORD_WEBHOOK_URL" ] && [ "${{ inputs.dry_run }}" != "true" ]; then
+            echo "DISCORD_WEBHOOK_URL secret not set; skipping Discord alert."
+            exit 0
+          fi
+          ARGS="--on-shift-only"
+          if [ "${{ inputs.force_discord_alert }}" = "true" ]; then
+            ARGS=""
+          fi
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            ARGS="$ARGS --dry-run"
+          fi
+          python -m collector.discord_alerts $ARGS
