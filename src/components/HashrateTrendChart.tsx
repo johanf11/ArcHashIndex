@@ -4,6 +4,7 @@ import { useState } from "react";
 import {
   Area,
   Bar,
+  BarChart,
   CartesianGrid,
   ComposedChart,
   Line,
@@ -41,15 +42,133 @@ const CHART_RANGES: Array<{ id: HistoryRange; label: string }> = [
 
 type UnitMode = "sats" | "btc";
 
+interface ChartDatum {
+  ts: string;
+  label: string;
+  p50: number;
+  yieldVal: number | null;
+  p50Sats: number;
+  yieldSats: number | null;
+  utilization: number | null;
+  newlyRentedTh: number | null;
+}
+
+interface SharedTooltipProps {
+  active?: boolean;
+  payload?: Array<{ payload?: ChartDatum }>;
+  unit: UnitMode;
+}
+
+function SharedTerminalTooltip({ active, payload, unit }: SharedTooltipProps) {
+  if (!active || !payload || payload.length === 0) {
+    return null;
+  }
+  const point = payload[0]?.payload;
+  if (!point) return null;
+
+  const p50Formatted =
+    unit === "sats" ? formatSats(point.p50, 0) : formatBtc(point.p50, 8);
+  const yieldFormatted =
+    point.yieldVal !== null
+      ? unit === "sats"
+        ? formatSats(point.yieldVal, 0)
+        : formatBtc(point.yieldVal, 8)
+      : "—";
+  const discountPct =
+    point.yieldSats !== null && point.yieldSats > 0
+      ? ((point.p50Sats - point.yieldSats) / point.yieldSats) * 100
+      : null;
+
+  return (
+    <div className="rounded-lg border border-hairline bg-surface-elevated px-3 py-2.5 font-mono text-xs text-ink shadow-md">
+      <div className="mb-1.5 text-[11px] font-medium text-muted">
+        {formatUtcTimestamp(point.ts)}
+      </div>
+      <div className="space-y-1 tabular-nums">
+        <div className="flex items-center justify-between gap-4">
+          <span className="inline-flex items-center gap-1.5 text-muted">
+            <span className="h-2 w-2 rounded-full bg-baton" aria-hidden="true" />
+            <span>P50 Rate</span>
+          </span>
+          <span className="font-semibold text-ink">{p50Formatted}</span>
+        </div>
+        <div className="flex items-center justify-between gap-4">
+          <span className="inline-flex items-center gap-1.5 text-muted">
+            <span className="h-0 w-2 border-t-2 border-dashed border-charcoal" aria-hidden="true" />
+            <span>Intrinsic Yield</span>
+          </span>
+          <span className="font-medium text-ink">
+            {yieldFormatted}
+            {discountPct !== null && (
+              <span
+                className={`ml-1.5 text-[11px] font-semibold ${
+                  discountPct < 0 ? "text-status-healthy" : "text-status-maturing"
+                }`}
+              >
+                ({formatSignedPct(discountPct, 1)})
+              </span>
+            )}
+          </span>
+        </div>
+        <div className="flex items-center justify-between gap-4 border-t border-hairline/70 pt-1">
+          <span className="inline-flex items-center gap-1.5 text-muted">
+            <span
+              className="h-2 w-2 rounded-[2px] border border-hairline bg-baton/30"
+              aria-hidden="true"
+            />
+            <span>New Flow</span>
+          </span>
+          <span className="font-medium text-ink">
+            {point.newlyRentedTh !== null ? formatHashrateTh(point.newlyRentedTh) : "—"}
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function computeTightPriceDomain(
+  data: ChartDatum[],
+  showYield: boolean,
+  unit: UnitMode
+): [number, number] | ["auto", "auto"] {
+  const values: number[] = [];
+  for (const d of data) {
+    if (Number.isFinite(d.p50)) values.push(d.p50);
+    if (showYield && d.yieldVal !== null && Number.isFinite(d.yieldVal)) {
+      values.push(d.yieldVal);
+    }
+  }
+  if (values.length === 0) return ["auto", "auto"];
+
+  const minVal = Math.min(...values);
+  const maxVal = Math.max(...values);
+  const span = maxVal - minVal;
+
+  if (span > 0) {
+    const pad = span * 0.12;
+    const low = Math.max(0, minVal - pad);
+    const high = maxVal + pad;
+    return unit === "sats" ? [Math.floor(low), Math.ceil(high)] : [low, high];
+  }
+
+  const fallbackPad = Math.max(minVal * 0.04, unit === "sats" ? 25 : 0.0000005);
+  const low = Math.max(0, minVal - fallbackPad);
+  const high = maxVal + fallbackPad;
+  return unit === "sats" ? [Math.floor(low), Math.ceil(high)] : [low, high];
+}
+
 export function HashrateTrendChart({ initialHistory, isPreview }: HashrateTrendChartProps) {
   const [range, setRange] = useState<HistoryRange>(initialHistory.range);
   const [unit, setUnit] = useState<UnitMode>("sats");
+  const [showYield, setShowYield] = useState<boolean>(initialHistory.range !== "1d");
   const [history, setHistory] = useState<HistoryPayload>(initialHistory);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function handleRangeChange(nextRange: HistoryRange) {
     setRange(nextRange);
+    setShowYield(nextRange !== "1d");
     setError(null);
 
     if (isPreview) {
@@ -93,22 +212,29 @@ export function HashrateTrendChart({ initialHistory, isPreview }: HashrateTrendC
       : 0;
   const useIntradayTicks = range === "1d" || visibleSpanHours <= 48;
 
-  const chartData = history.points.map((pt) => ({
+  const chartData: ChartDatum[] = history.points.map((pt) => ({
     ts: pt.snapshot_ts,
     label: useIntradayTicks ? formatUtcTime(pt.snapshot_ts) : formatUtcShort(pt.snapshot_ts),
     p50: unit === "sats" ? pt.rent_p50_median : pt.rent_btc_th_day_p50,
     yieldVal: unit === "sats" ? pt.network_yield_native : pt.network_yield_btc_th_day,
+    p50Sats: pt.rent_p50_median,
+    yieldSats: pt.network_yield_native,
     utilization: pt.utilization_pct,
     newlyRentedTh: pt.newly_rented_th ?? null,
   }));
 
-  const maxFlowTh = chartData.reduce(
-    (acc, d) => (d.newlyRentedTh !== null && d.newlyRentedTh > acc ? d.newlyRentedTh : acc),
-    0
-  );
-  const hasFlowBars = maxFlowTh > 0;
+  const priceDomain = computeTightPriceDomain(chartData, showYield, unit);
+  const yAxisWidth = unit === "sats" ? 58 : 78;
+
+  const hasFlowBars = chartData.some((d) => d.newlyRentedTh !== null && d.newlyRentedTh > 0);
 
   const latestPoint = history.points.length > 0 ? history.points[history.points.length - 1] : null;
+  const latestYieldDisplay =
+    latestPoint && latestPoint.network_yield_native !== null
+      ? unit === "sats"
+        ? formatSats(latestPoint.network_yield_native, 0)
+        : formatBtc(latestPoint.network_yield_btc_th_day, 8)
+      : null;
   const latestTurnover = latestPoint?.turnover_rate_pct ?? null;
   const latestNewFlow = latestPoint?.newly_rented_th ?? null;
   const latestVol24h = latestPoint?.implied_vol_usd_24h ?? null;
@@ -188,130 +314,194 @@ export function HashrateTrendChart({ initialHistory, isPreview }: HashrateTrendC
         </p>
       )}
 
-      <div className="mt-5 h-[320px] w-full sm:h-[360px]">
+      {/* 2-Pane Synchronized Trading-Terminal Chart */}
+      <div className="mt-5 w-full">
         {chartData.length === 0 ? (
-          <div className="flex h-full items-center justify-center rounded-lg border border-dashed border-hairline bg-canvas text-xs text-muted">
+          <div className="flex h-[320px] items-center justify-center rounded-lg border border-dashed border-hairline bg-canvas text-xs text-muted sm:h-[360px]">
             No delayed snapshots available for this timeframe yet.
           </div>
         ) : (
-          <ResponsiveContainer width="100%" height="100%">
-            <ComposedChart data={chartData} margin={{ top: 10, right: 12, left: 4, bottom: 4 }}>
-              <defs>
-                <linearGradient id="p50BatonFill" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#FF5700" stopOpacity={0.14} />
-                  <stop offset="95%" stopColor="#FF5700" stopOpacity={0.0} />
-                </linearGradient>
-              </defs>
-              <CartesianGrid stroke="#E2DFD7" strokeDasharray="3 3" vertical={false} />
-              <XAxis
-                dataKey="label"
-                tick={{ fill: "#6B7280", fontSize: 11, fontFamily: "var(--font-ibm-plex-mono), monospace" }}
-                axisLine={{ stroke: "#E2DFD7" }}
-                tickLine={false}
-                minTickGap={28}
-              />
-              <YAxis
-                yAxisId="price"
-                tick={{ fill: "#6B7280", fontSize: 11, fontFamily: "var(--font-ibm-plex-mono), monospace" }}
-                axisLine={false}
-                tickLine={false}
-                width={unit === "sats" ? 58 : 78}
-                domain={["auto", "auto"]}
-                tickFormatter={(v: number) =>
-                  unit === "sats" ? v.toLocaleString("en-US") : v.toFixed(6)
-                }
-              />
-              {hasFlowBars && (
-                <YAxis
-                  yAxisId="flow"
-                  orientation="right"
-                  hide
-                  domain={[0, Math.ceil(maxFlowTh * 3.5)]}
-                />
-              )}
-              <Tooltip
-                contentStyle={{
-                  backgroundColor: "#FFFFFF",
-                  border: "1px solid #E2DFD7",
-                  borderRadius: "8px",
-                  boxShadow: "0 4px 12px rgba(12, 13, 15, 0.08)",
-                  fontSize: "12px",
-                  fontFamily: "var(--font-ibm-plex-mono), monospace",
-                  color: "#0C0D0F",
-                }}
-                labelStyle={{
-                  color: "#6B7280",
-                  marginBottom: "4px",
-                  fontWeight: 500,
-                }}
-                labelFormatter={(_, payload) => {
-                  const rawTs = payload?.[0]?.payload?.ts as string | undefined;
-                  return rawTs ? formatUtcTimestamp(rawTs) : "";
-                }}
-                formatter={(value, name) => {
-                  const numeric = typeof value === "number" ? value : Number(value);
-                  if (name === "newlyRentedTh") {
-                    return [formatHashrateTh(numeric), "New Rental Flow"];
-                  }
-                  const formatted =
-                    unit === "sats" ? formatSats(numeric, 0) : formatBtc(numeric, 8);
-                  return [formatted, name === "p50" ? "P50 Clearing Rate" : "Intrinsic Network Yield"];
-                }}
-              />
-              {hasFlowBars && (
-                <Bar
-                  yAxisId="flow"
-                  dataKey="newlyRentedTh"
-                  name="newlyRentedTh"
-                  fill="#FF5700"
-                  fillOpacity={0.18}
-                  stroke="#E2DFD7"
-                  strokeWidth={0.5}
-                  radius={[2, 2, 0, 0]}
-                  maxBarSize={14}
-                  isAnimationActive={false}
-                />
-              )}
-              <Area
-                yAxisId="price"
-                type="monotone"
-                dataKey="p50"
-                name="p50"
-                stroke="#FF5700"
-                strokeWidth={2.25}
-                fill="url(#p50BatonFill)"
-                isAnimationActive={false}
-              />
-              <Line
-                yAxisId="price"
-                type="monotone"
-                dataKey="yieldVal"
-                name="yieldVal"
-                stroke="#0C0D0F"
-                strokeWidth={1.75}
-                strokeDasharray="5 4"
-                dot={false}
-                connectNulls
-                isAnimationActive={false}
-              />
-            </ComposedChart>
-          </ResponsiveContainer>
+          <div className="flex flex-col">
+            {/* Top Pane (~75% height): P50 Clearing Rate + Optional Intrinsic Yield */}
+            <div className={hasFlowBars ? "h-[245px] w-full sm:h-[275px]" : "h-[320px] w-full sm:h-[360px]"}>
+              <ResponsiveContainer width="100%" height="100%">
+                <ComposedChart
+                  data={chartData}
+                  syncId="arcHashTrend"
+                  margin={{ top: 10, right: 12, left: 4, bottom: hasFlowBars ? 2 : 4 }}
+                >
+                  <defs>
+                    <linearGradient id="p50BatonFill" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#FF5700" stopOpacity={0.14} />
+                      <stop offset="95%" stopColor="#FF5700" stopOpacity={0.0} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid stroke="#E2DFD7" strokeDasharray="3 3" vertical={false} />
+                  <XAxis
+                    dataKey="label"
+                    hide={hasFlowBars}
+                    tick={{
+                      fill: "#6B7280",
+                      fontSize: 11,
+                      fontFamily: "var(--font-ibm-plex-mono), monospace",
+                    }}
+                    axisLine={{ stroke: "#E2DFD7" }}
+                    tickLine={false}
+                    minTickGap={28}
+                  />
+                  <YAxis
+                    tick={{
+                      fill: "#6B7280",
+                      fontSize: 11,
+                      fontFamily: "var(--font-ibm-plex-mono), monospace",
+                    }}
+                    axisLine={false}
+                    tickLine={false}
+                    width={yAxisWidth}
+                    domain={priceDomain}
+                    tickFormatter={(v: number) =>
+                      unit === "sats" ? v.toLocaleString("en-US") : v.toFixed(6)
+                    }
+                  />
+                  <Tooltip
+                    content={<SharedTerminalTooltip unit={unit} />}
+                    cursor={{ stroke: "#D0CCC2", strokeDasharray: "3 3" }}
+                  />
+                  <Area
+                    type="linear"
+                    dataKey="p50"
+                    name="p50"
+                    stroke="#FF5700"
+                    strokeWidth={2.25}
+                    fill="url(#p50BatonFill)"
+                    dot={chartData.length <= 24 ? { r: 2.5, fill: "#FF5700", strokeWidth: 0 } : false}
+                    activeDot={{ r: 4.5, fill: "#FF5700", stroke: "#FFFFFF", strokeWidth: 1.5 }}
+                    isAnimationActive={false}
+                  />
+                  {showYield && (
+                    <Line
+                      type="linear"
+                      dataKey="yieldVal"
+                      name="yieldVal"
+                      stroke="#0C0D0F"
+                      strokeWidth={1.75}
+                      strokeDasharray="5 4"
+                      dot={false}
+                      connectNulls
+                      isAnimationActive={false}
+                    />
+                  )}
+                </ComposedChart>
+              </ResponsiveContainer>
+            </div>
+
+            {/* Bottom Pane (~25% height): Independent 0-Based New Flow (TH/s) Bars */}
+            {hasFlowBars && (
+              <div className="mt-1 border-t border-hairline/70 pt-1.5">
+                <div className="mb-0.5 flex items-center justify-between pl-1">
+                  <span className="font-mono text-[10px] font-semibold tracking-[0.06em] text-muted uppercase">
+                    New Flow (TH/s)
+                  </span>
+                </div>
+                <div className="h-[88px] w-full sm:h-[96px]">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart
+                      data={chartData}
+                      syncId="arcHashTrend"
+                      margin={{ top: 4, right: 12, left: 4, bottom: 2 }}
+                    >
+                      <CartesianGrid stroke="#E2DFD7" strokeDasharray="3 3" vertical={false} />
+                      <XAxis
+                        dataKey="label"
+                        tick={{
+                          fill: "#6B7280",
+                          fontSize: 11,
+                          fontFamily: "var(--font-ibm-plex-mono), monospace",
+                        }}
+                        axisLine={{ stroke: "#E2DFD7" }}
+                        tickLine={false}
+                        minTickGap={28}
+                      />
+                      <YAxis
+                        tick={{
+                          fill: "#6B7280",
+                          fontSize: 10,
+                          fontFamily: "var(--font-ibm-plex-mono), monospace",
+                        }}
+                        axisLine={false}
+                        tickLine={false}
+                        width={yAxisWidth}
+                        tickCount={3}
+                        domain={[0, "auto"]}
+                        tickFormatter={(v: number) =>
+                          v === 0 ? "0" : Math.round(v).toLocaleString("en-US")
+                        }
+                      />
+                      <Tooltip
+                        content={() => null}
+                        cursor={{ fill: "rgba(255, 87, 0, 0.08)" }}
+                      />
+                      <Bar
+                        dataKey="newlyRentedTh"
+                        name="newlyRentedTh"
+                        fill="#FF5700"
+                        fillOpacity={0.28}
+                        stroke="#E2DFD7"
+                        strokeWidth={0.75}
+                        radius={[3, 3, 0, 0]}
+                        maxBarSize={24}
+                        isAnimationActive={false}
+                      />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+            )}
+          </div>
         )}
       </div>
 
+      {/* Legend + Optional Intrinsic Yield Toggle + Live Flow Summary Strip */}
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-hairline pt-3 text-[11px] text-muted">
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <span className="inline-flex items-center gap-2">
             <span className="h-0.5 w-4 bg-baton" aria-hidden="true" />
             <span className="font-medium text-ink">Arc Hash Index P50</span>
           </span>
-          <span className="inline-flex items-center gap-2">
-            <span className="h-0 w-4 border-t-2 border-dashed border-charcoal" aria-hidden="true" />
-            <span className="font-medium text-ink">Intrinsic Network Yield</span>
-          </span>
+
+          <button
+            id="chart-toggle-intrinsic-yield"
+            type="button"
+            aria-pressed={showYield}
+            onClick={() => setShowYield((prev) => !prev)}
+            className={`inline-flex items-center gap-2 rounded-md border px-2 py-0.5 transition-colors ${
+              showYield
+                ? "border-charcoal/25 bg-surface text-ink"
+                : "border-hairline bg-canvas text-muted hover:border-hairline-strong hover:text-ink"
+            }`}
+            title={
+              showYield
+                ? "Hide Intrinsic Network Yield line to focus on P50 movement"
+                : "Overlay Intrinsic Network Yield dashed reference line"
+            }
+          >
+            <span
+              className={`h-0 w-3.5 border-t-2 border-dashed ${
+                showYield ? "border-charcoal" : "border-muted/60"
+              }`}
+              aria-hidden="true"
+            />
+            <span className="font-medium">
+              Intrinsic Yield
+              {latestYieldDisplay ? (
+                <span className="ml-1 font-mono tabular-nums">: {latestYieldDisplay}</span>
+              ) : null}
+            </span>
+          </button>
+
           <span className="inline-flex items-center gap-1.5">
             <span
-              className="h-2.5 w-2.5 rounded-[2px] border border-hairline bg-baton/20"
+              className="h-2.5 w-2.5 rounded-[2px] border border-hairline bg-baton/30"
               aria-hidden="true"
             />
             <span className="font-medium text-ink">New Flow (TH/s)</span>
