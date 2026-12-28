@@ -11,6 +11,7 @@ from typing import Any, Sequence
 
 import httpx
 
+from collector import v2_lake
 from collector.analytics import compute_survey_snapshot
 from collector.config import PRIMARY_CHAIN_ID, XBT_BLAKE2B_SILO, Settings, load_settings
 from collector.db import SupabaseRepository
@@ -219,6 +220,23 @@ def run_collection(
                 )
                 daily_rollups = [t.to_db_dict() for t in tickers]
 
+        ahi_v2_payload: dict[str, Any] | None = None
+        try:
+            ahi_v2_payload = v2_lake.write_snapshot(
+                repository=repo,
+                snapshot=snapshot,
+                listings=filtered_listings,
+                telemetry=xbt_telemetry,
+                dry_run=dry_run,
+            )
+        except Exception as exc:
+            logger.warning(
+                "ahi_v2 data lake write failed (%s): %s; continuing without blocking v1 harvest",
+                type(exc).__name__,
+                exc,
+            )
+            ahi_v2_payload = {"ok": False, "error": str(exc)}
+
         payment_watcher: dict[str, Any] = {"enabled": False}
         try:
             payment_watcher = sync_treasury_payments(
@@ -245,6 +263,7 @@ def run_collection(
             "snapshot": snapshot.to_db_dict(),
             "snapshot_btc_th_day": snapshot.to_btc_th_day_dict(),
             "csv_row": snapshot.to_csv_row_dict(),
+            "ahi_v2": ahi_v2_payload,
             "raw_listings_sample": [r.to_db_dict() for r in filtered_listings[:3]],
             "payment_watcher": payment_watcher,
             "skipped_write": False,
