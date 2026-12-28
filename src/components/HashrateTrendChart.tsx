@@ -161,14 +161,13 @@ function computeTightPriceDomain(
 export function HashrateTrendChart({ initialHistory, isPreview }: HashrateTrendChartProps) {
   const [range, setRange] = useState<HistoryRange>(initialHistory.range);
   const [unit, setUnit] = useState<UnitMode>("sats");
-  const [showYield, setShowYield] = useState<boolean>(initialHistory.range !== "1d");
+  const [showYield, setShowYield] = useState<boolean>(true);
   const [history, setHistory] = useState<HistoryPayload>(initialHistory);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function handleRangeChange(nextRange: HistoryRange) {
     setRange(nextRange);
-    setShowYield(nextRange !== "1d");
     setError(null);
 
     if (isPreview) {
@@ -481,8 +480,8 @@ export function HashrateTrendChart({ initialHistory, isPreview }: HashrateTrendC
             }`}
             title={
               showYield
-                ? "Hide Hashprice (100% Base) line to focus on P50 movement"
-                : "Overlay Hashprice (100% Base) dashed reference line"
+                ? "Hide Hashprice line to focus on P50 movement"
+                : "Overlay Hashprice dashed reference line"
             }
           >
             <span
@@ -491,12 +490,7 @@ export function HashrateTrendChart({ initialHistory, isPreview }: HashrateTrendC
               }`}
               aria-hidden="true"
             />
-            <span className="font-medium">
-              Hashprice (100% Base)
-              {latestYieldDisplay ? (
-                <span className="ml-1 font-mono tabular-nums">: {latestYieldDisplay}</span>
-              ) : null}
-            </span>
+            <span className="font-medium">Hashprice</span>
           </button>
 
           <span className="inline-flex items-center gap-1.5">
