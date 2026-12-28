@@ -74,9 +74,9 @@ function SharedTerminalTooltip({ active, payload, unit }: SharedTooltipProps) {
         ? formatSats(point.yieldVal, 0)
         : formatBtc(point.yieldVal, 8)
       : "—";
-  const discountPct =
-    point.yieldSats !== null && point.yieldSats > 0
-      ? ((point.p50Sats - point.yieldSats) / point.yieldSats) * 100
+  const hashpriceVsP50Pct =
+    point.yieldSats !== null && point.yieldSats > 0 && point.p50Sats > 0
+      ? ((point.yieldSats - point.p50Sats) / point.p50Sats) * 100
       : null;
 
   return (
@@ -88,24 +88,24 @@ function SharedTerminalTooltip({ active, payload, unit }: SharedTooltipProps) {
         <div className="flex items-center justify-between gap-4">
           <span className="inline-flex items-center gap-1.5 text-muted">
             <span className="h-2 w-2 rounded-full bg-baton" aria-hidden="true" />
-            <span>P50 Rate</span>
+            <span>P50 Clearing Rate</span>
           </span>
           <span className="font-semibold text-ink">{p50Formatted}</span>
         </div>
         <div className="flex items-center justify-between gap-4">
           <span className="inline-flex items-center gap-1.5 text-muted">
             <span className="h-0 w-2 border-t-2 border-dashed border-charcoal" aria-hidden="true" />
-            <span>Hashprice</span>
+            <span>Hashprice (100% Base)</span>
           </span>
           <span className="font-medium text-ink">
             {yieldFormatted}
-            {discountPct !== null && (
+            {hashpriceVsP50Pct !== null && (
               <span
                 className={`ml-1.5 text-[11px] font-semibold ${
-                  discountPct < 0 ? "text-status-healthy" : "text-status-maturing"
+                  hashpriceVsP50Pct > 0 ? "text-status-healthy" : "text-status-maturing"
                 }`}
               >
-                ({formatSignedPct(discountPct, 1)})
+                ({formatSignedPct(hashpriceVsP50Pct, 1)})
               </span>
             )}
           </span>
@@ -240,11 +240,11 @@ export function HashrateTrendChart({ initialHistory, isPreview }: HashrateTrendC
   const latestVol24h = latestPoint?.implied_vol_usd_24h ?? null;
 
   return (
-    <section aria-label="P50 vs Hashprice Trend" className="panel p-5 sm:p-6">
+    <section aria-label="Hashprice vs. P50 Clearing Rate Trend" className="panel p-5 sm:p-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="text-base font-semibold tracking-[-0.015em] text-ink">
-            P50 Clearing Rate vs. Hashprice
+            Hashprice vs. P50 Clearing Rate
           </h2>
           <p className="mt-0.5 text-xs text-muted">
             Delayed 30 min · Independent XBT (Blake2b) order-book median benchmark
@@ -466,7 +466,7 @@ export function HashrateTrendChart({ initialHistory, isPreview }: HashrateTrendC
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <span className="inline-flex items-center gap-2">
             <span className="h-0.5 w-4 bg-baton" aria-hidden="true" />
-            <span className="font-medium text-ink">Arc Hash Index P50</span>
+            <span className="font-medium text-ink">P50 Clearing Rate</span>
           </span>
 
           <button
@@ -481,8 +481,8 @@ export function HashrateTrendChart({ initialHistory, isPreview }: HashrateTrendC
             }`}
             title={
               showYield
-                ? "Hide Hashprice line to focus on P50 movement"
-                : "Overlay Hashprice dashed reference line"
+                ? "Hide Hashprice (100% Base) line to focus on P50 movement"
+                : "Overlay Hashprice (100% Base) dashed reference line"
             }
           >
             <span
@@ -492,7 +492,7 @@ export function HashrateTrendChart({ initialHistory, isPreview }: HashrateTrendC
               aria-hidden="true"
             />
             <span className="font-medium">
-              Hashprice
+              Hashprice (100% Base)
               {latestYieldDisplay ? (
                 <span className="ml-1 font-mono tabular-nums">: {latestYieldDisplay}</span>
               ) : null}

@@ -14,9 +14,11 @@ interface KpiScorecardProps {
 }
 
 export function KpiScorecard({ latest }: KpiScorecardProps) {
-  const rawPremiumPct =
-    latest.network_yield_native && latest.network_yield_native > 0
-      ? ((latest.rent_p50_median - latest.network_yield_native) / latest.network_yield_native) * 100
+  const hashpriceVsP50Pct =
+    latest.network_yield_native &&
+    latest.network_yield_native > 0 &&
+    latest.rent_p50_median > 0
+      ? ((latest.network_yield_native - latest.rent_p50_median) / latest.rent_p50_median) * 100
       : null;
 
   const hashpriceUsdPerThDay =
@@ -79,10 +81,10 @@ export function KpiScorecard({ latest }: KpiScorecardProps) {
       <article className="panel flex flex-col justify-between p-4">
         <div className="flex items-center justify-between gap-2">
           <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-[0.06em] text-muted uppercase">
-            {rawPremiumPct !== null && (
+            {hashpriceVsP50Pct !== null && (
               <span
                 className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                  rawPremiumPct < 0 ? "bg-status-healthy" : "bg-status-maturing"
+                  hashpriceVsP50Pct > 0 ? "bg-status-healthy" : "bg-status-maturing"
                 }`}
                 aria-hidden="true"
               />
@@ -91,8 +93,8 @@ export function KpiScorecard({ latest }: KpiScorecardProps) {
           </span>
           <KpiInfoTooltip
             label="Hashprice (100% Base)"
-            definition="Theoretical daily revenue earned by 1 TH/s at 100% uptime and 0% pool fee, converted to sats/TH/d at spot. Serves as the baseline floor for comparing rental asks. Reading the %: A negative value (green dot) means the median rental ask is below theoretical Hashprice (a raw discount before fees and efficiency loss). Positive (amber dot) means sellers are charging a premium."
-            formula="Hashprice = (1 / TH_per_XBT_d) × (XBT/BTC) × 10^8"
+            definition="Theoretical daily revenue earned by 1 TH/s at 100% uptime and 0% pool fee, converted to sats/TH/d at spot. Serves as the baseline benchmark for comparing rental asks. Reading the % (Hashprice vs. P50): A positive value (green dot) means theoretical Hashprice is above the median rental ask (a raw positive spread for renting hash before fees and efficiency loss). A negative value (amber/red dot) means rental asks exceed theoretical Hashprice (sellers are charging a premium)."
+            formula="Hashprice = (1 / TH_per_XBT_d) * (XBT/BTC) * 10^8"
           />
         </div>
         <div className="mt-3">
@@ -100,15 +102,10 @@ export function KpiScorecard({ latest }: KpiScorecardProps) {
             {formatSats(latest.network_yield_native, 0)}
           </div>
           <div className="mt-1 font-mono text-xs text-muted tabular-nums">
-            {rawPremiumPct !== null
-              ? `P50 vs Hashprice: ${formatSignedPct(rawPremiumPct, 1)}`
+            {hashpriceVsP50Pct !== null
+              ? `Hashprice vs. P50: ${formatSignedPct(hashpriceVsP50Pct, 1)}`
               : "100% uptime · 0% pool fee"}
           </div>
-          {latest.xbt_net_hash_ths !== null && (
-            <div className="mt-0.5 font-mono text-[11px] text-muted/80 tabular-nums">
-              Net hash {(latest.xbt_net_hash_ths / 1000).toFixed(2)} PH/s
-            </div>
-          )}
         </div>
         <div className="mt-3 border-t border-hairline pt-2.5 text-[11px] text-muted tabular-nums">
           {hashpriceUsdPerThDay !== null ? (

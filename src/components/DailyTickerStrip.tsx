@@ -36,18 +36,20 @@ export function DailyTickerStrip({
       ? "text-status-critical"
       : "text-muted";
 
-  // Live spread vs. Intrinsic Network Yield (negative = renting below network yield)
+  // Live spread: Hashprice vs. P50 (positive = Hashprice > P50, favorable raw baseline for renting hash)
   const refP50 = liveP50Sats ?? ticker.p50_close;
   const refYield = liveNetworkYieldSats ?? ticker.network_yield_native;
-  const vsYieldPct =
-    refYield !== null && refYield > 0 ? ((refP50 - refYield) / refYield) * 100 : null;
+  const hashpriceVsP50Pct =
+    refYield !== null && refYield > 0 && refP50 > 0
+      ? ((refYield - refP50) / refP50) * 100
+      : null;
 
-  const vsYieldClass =
-    vsYieldPct === null
+  const hashpriceVsP50Class =
+    hashpriceVsP50Pct === null
       ? "border-hairline bg-surface-elevated text-muted"
-      : vsYieldPct < -2
+      : hashpriceVsP50Pct > 2
         ? "border-status-healthy/30 bg-status-healthy/10 text-status-healthy"
-        : vsYieldPct > 2
+        : hashpriceVsP50Pct < -2
           ? "border-status-critical/30 bg-status-critical/10 text-status-critical"
           : "border-status-maturing/30 bg-status-maturing/10 text-status-maturing";
 
@@ -83,13 +85,13 @@ export function DailyTickerStrip({
             <span className="font-mono text-xs text-muted tabular-nums whitespace-nowrap">
               ({formatBtc(ticker.p50_close_btc_th_day, 8)})
             </span>
-            {vsYieldPct !== null && (
+            {hashpriceVsP50Pct !== null && (
               <span
                 id="ticker-vs-yield-badge"
-                title="P50 rental ask compared to Hashprice (negative = discount to Hashprice)"
-                className={`inline-flex items-center rounded-md border px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums whitespace-nowrap ${vsYieldClass}`}
+                title="Hashprice compared to P50 rental ask (positive = Hashprice above P50)"
+                className={`inline-flex items-center rounded-md border px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums whitespace-nowrap ${hashpriceVsP50Class}`}
               >
-                vs. Hashprice: {formatSignedPct(vsYieldPct, 1)}
+                Hashprice vs. P50: {formatSignedPct(hashpriceVsP50Pct, 1)}
               </span>
             )}
           </div>
