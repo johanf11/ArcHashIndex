@@ -1,10 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   ChevronDown,
   ChevronUp,
   ExternalLink,
+  Info,
   RefreshCw,
   Search,
 } from "lucide-react";
@@ -16,6 +18,128 @@ import type {
   ProListingsStatusFilter,
   ProLockedPayload,
 } from "@/lib/types";
+
+function RpiHeaderTooltip() {
+  const [hoverOpen, setHoverOpen] = useState(false);
+  const [pinnedOpen, setPinnedOpen] = useState(false);
+  const [focusOpen, setFocusOpen] = useState(false);
+  const [coords, setCoords] = useState<{ top: number; left: number } | null>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
+  const tooltipId = useId();
+
+  const isOpen = hoverOpen || pinnedOpen || focusOpen;
+
+  const updatePosition = useCallback(() => {
+    const btn = buttonRef.current;
+    if (!btn) return;
+    const rect = btn.getBoundingClientRect();
+    const popoverWidth = Math.min(280, window.innerWidth - 24);
+    const preferredLeft = rect.right - popoverWidth;
+    const clampedLeft = Math.max(12, Math.min(preferredLeft, window.innerWidth - popoverWidth - 12));
+    setCoords({
+      top: rect.bottom + 8,
+      left: clampedLeft,
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    updatePosition();
+
+    function handlePointerDown(event: MouseEvent | TouchEvent) {
+      const target = event.target as Node;
+      const inButton = buttonRef.current?.contains(target);
+      const inPopover = popoverRef.current?.contains(target);
+      if (!inButton && !inPopover) {
+        setPinnedOpen(false);
+        setHoverOpen(false);
+        setFocusOpen(false);
+      }
+    }
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setPinnedOpen(false);
+        setHoverOpen(false);
+        setFocusOpen(false);
+      }
+    }
+
+    window.addEventListener("resize", updatePosition);
+    window.addEventListener("scroll", updatePosition, true);
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("touchstart", handlePointerDown, { passive: true });
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("resize", updatePosition);
+      window.removeEventListener("scroll", updatePosition, true);
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("touchstart", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isOpen, updatePosition]);
+
+  return (
+    <span
+      className="inline-flex shrink-0 items-center"
+      onMouseEnter={() => setHoverOpen(true)}
+      onMouseLeave={() => setHoverOpen(false)}
+    >
+      <button
+        ref={buttonRef}
+        id="rpi-header-info-btn"
+        type="button"
+        aria-label="Info about Rig Performance Index (RPI)"
+        aria-expanded={isOpen}
+        aria-controls={tooltipId}
+        onClick={() => setPinnedOpen((prev) => !prev)}
+        onFocus={() => setFocusOpen(true)}
+        onBlur={(event) => {
+          if (!popoverRef.current?.contains(event.relatedTarget as Node | null)) {
+            setFocusOpen(false);
+            setPinnedOpen(false);
+          }
+        }}
+        className={`inline-flex h-4 w-4 items-center justify-center rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-baton/30 ${
+          isOpen ? "text-baton" : "text-muted hover:text-baton"
+        }`}
+      >
+        <Info className="h-3.5 w-3.5" aria-hidden="true" />
+      </button>
+
+      {isOpen &&
+        coords &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            ref={popoverRef}
+            id={tooltipId}
+            role="tooltip"
+            style={{ top: coords.top, left: coords.left }}
+            onMouseEnter={() => setHoverOpen(true)}
+            onMouseLeave={() => setHoverOpen(false)}
+            className="fixed z-50 w-[280px] max-w-[calc(100vw-24px)] rounded-xl border border-hairline bg-surface-elevated p-3.5 text-left shadow-[0_6px_20px_rgba(12,13,15,0.08)]"
+          >
+            <div className="font-sans text-xs font-semibold text-ink normal-case tracking-normal">
+              Rig Performance Index (RPI)
+            </div>
+            <p className="mt-1.5 font-sans text-[12px] leading-relaxed font-normal text-ink normal-case tracking-normal">
+              MiningRigRentals&apos; historical reliability and uptime score (
+              <span className="font-mono tabular-nums">0–100</span>). Higher is steadier — rigs at{" "}
+              <span className="font-mono tabular-nums">90+</span> tend to run closer to advertised
+              hashrate with fewer disconnects, while scores below{" "}
+              <span className="font-mono tabular-nums">80</span> carry higher downtime risk.
+            </p>
+            <p className="mt-2 border-t border-hairline pt-2 font-sans text-[11px] leading-snug text-muted normal-case tracking-normal">
+              Pair with Delivered Eff % to estimate real-world effective cost.
+            </p>
+          </div>,
+          document.body
+        )}
+    </span>
+  );
+}
 
 export interface ProRigScannerProps {
   maxAskSats: number;
@@ -364,7 +488,12 @@ export function ProRigScanner({
                     <th className="px-3 py-2.5 text-right">Ask (sats/TH/d)</th>
                     <th className="px-3 py-2.5 text-right">Posted TH/s</th>
                     <th className="px-3 py-2.5 text-right">Delivered Eff %</th>
-                    <th className="px-3 py-2.5 text-right">RPI</th>
+                    <th className="px-3 py-2.5 text-right">
+                      <span className="inline-flex items-center justify-end gap-1">
+                        <span>RPI</span>
+                        <RpiHeaderTooltip />
+                      </span>
+                    </th>
                     <th className="px-3 py-2.5 text-right">Min–Max Hours</th>
                     <th className="px-4 py-2.5 text-right sm:px-5">Action</th>
                   </tr>
