@@ -1241,7 +1241,8 @@ export function ProCalculatorWorkspace({
                         {formatSats(outputs.effectiveRateSatsThDay, 0)} / TH/d
                       </div>
                       <div className="mt-1 font-mono text-xs text-muted tabular-nums">
-                        {formatBtc(outputs.effectiveRateBtcThDay, 8)} / TH/d
+                        {formatBtc(outputs.effectiveRateBtcThDay, 8)} / TH/d · (
+                        {formatUsd(outputs.effectiveRateBtcThDay * activeBtcUsd, 2)} / TH/d)
                       </div>
                     </div>
 
