@@ -26,7 +26,7 @@ export function DailyTickerStrip({ ticker }: DailyTickerStripProps) {
   return (
     <section
       aria-label="Daily Rolling P50 Ticker"
-      className="ticker-strip px-4 py-3 sm:px-5"
+      className="ticker-strip relative z-30 px-4 py-3 sm:px-5"
     >
       <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between md:gap-4">
         {/* Left Cluster: Label + Headline Rolling P50 + Info Tooltip */}
@@ -41,14 +41,14 @@ export function DailyTickerStrip({ ticker }: DailyTickerStripProps) {
           <span className="hidden h-4 w-px bg-hairline sm:inline-block" aria-hidden="true" />
 
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span className="inline-flex items-center gap-1 text-xs font-medium text-muted whitespace-nowrap">
-              <span>Rolling P50 (BTC/TH/d)</span>
+            <span className="inline-flex items-center gap-1 text-xs font-medium text-muted">
+              <span className="whitespace-nowrap">Rolling P50 (BTC/TH/d)</span>
               <KpiInfoTooltip
                 label="Daily Rolling P50 Average"
                 title="Daily Rolling P50 Average"
                 definition="The rolling 24-hour median (P50) daily rental ask for 1 TH/s of BLAKE2b hashrate across delayed public snapshots. It smooths out single-snapshot noise, which is why it may differ slightly from the live Arc Hash Index P50 card below."
                 formula="Rolling P50 = Median(P50 asks over trailing 24h UTC)"
-                desktopAlign="left"
+                desktopAlign="center"
               />
             </span>
             <span className="font-mono text-base font-semibold text-ink tabular-nums whitespace-nowrap">

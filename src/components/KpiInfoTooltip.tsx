@@ -9,7 +9,7 @@ interface KpiInfoTooltipProps {
   definition: string;
   formula: string;
   /** Desktop horizontal alignment to prevent viewport edge clipping on outer cards. */
-  desktopAlign?: "left" | "right";
+  desktopAlign?: "left" | "right" | "center";
 }
 
 export function KpiInfoTooltip({
@@ -54,9 +54,11 @@ export function KpiInfoTooltip({
   }, [isOpen]);
 
   const positionClass =
-    desktopAlign === "left"
-      ? "right-0 lg:left-0 lg:right-auto"
-      : "right-0";
+    desktopAlign === "center"
+      ? "left-1/2 -translate-x-1/2"
+      : desktopAlign === "left"
+        ? "right-0 lg:left-0 lg:right-auto"
+        : "right-0";
 
   return (
     <div
@@ -82,17 +84,17 @@ export function KpiInfoTooltip({
         <div
           id={tooltipId}
           role="tooltip"
-          className={`absolute top-full z-30 mt-2 w-[280px] max-w-[calc(100vw-3rem)] rounded-lg border border-hairline bg-surface-elevated p-3 text-left shadow-[0_6px_20px_rgba(12,13,15,0.08)] ${positionClass}`}
+          className={`pointer-events-auto absolute top-full z-[9999] mt-2 w-[280px] max-w-[calc(100vw-2rem)] whitespace-normal break-words rounded-lg border border-[#E2DFD7] bg-white p-3 text-left shadow-lg ${positionClass}`}
         >
           {title && (
-            <p className="mb-1 font-sans text-[12px] font-semibold text-ink normal-case tracking-normal">
+            <p className="mb-1 whitespace-normal break-words font-sans text-[12px] font-semibold tracking-normal text-ink normal-case">
               {title}
             </p>
           )}
-          <p className="font-sans text-[12px] leading-relaxed font-normal text-ink normal-case tracking-normal">
+          <p className="whitespace-normal break-words font-sans text-[12px] leading-relaxed font-normal tracking-normal text-ink normal-case">
             {definition}
           </p>
-          <div className="mt-2.5 rounded-md border border-hairline bg-surface px-2.5 py-1.5 font-mono text-[11px] leading-snug text-muted normal-case tracking-normal break-words">
+          <div className="mt-2.5 whitespace-normal break-words rounded-md border border-[#E2DFD7] bg-[#F1EFEA] px-2.5 py-1.5 font-mono text-[11px] leading-snug tracking-normal text-muted normal-case">
             {formula}
           </div>
         </div>

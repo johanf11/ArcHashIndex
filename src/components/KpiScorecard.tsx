@@ -39,7 +39,7 @@ export function KpiScorecard({ latest }: KpiScorecardProps) {
   return (
     <section
       aria-label="Arc Hash Index KPI Scorecard"
-      className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5"
+      className="relative z-10 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5"
     >
       {/* 1. Arc Hash Index P50 */}
       <article className="panel flex flex-col justify-between p-4">
