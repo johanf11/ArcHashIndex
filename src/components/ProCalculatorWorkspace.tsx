@@ -369,9 +369,9 @@ export function ProCalculatorWorkspace({
   const isFoundingPhase = initialPricing.active_phase === "founding";
   const activePricingTiers = initialPricing.tiers;
   const phase2Tiers = initialPricing.upcoming_phase2_tiers;
-  const refBtcUsdFormatted = Math.round(initialPricing.reference_btc_usd_30d).toLocaleString(
-    "en-US"
-  );
+  const refXbtUsdFormatted = Math.round(
+    initialPricing.reference_xbt_usd_30d ?? initialPricing.reference_btc_usd_30d
+  ).toLocaleString("en-US");
   const p2OneMonth = phase2Tiers.find((t) => t.id === "1_month");
   const p2ThreeMonths = phase2Tiers.find((t) => t.id === "3_months");
   const p2SixMonths = phase2Tiers.find((t) => t.id === "6_months");
@@ -597,7 +597,9 @@ export function ProCalculatorWorkspace({
                             <span className="font-mono text-2xl font-semibold tracking-tight text-baton tabular-nums">
                               {tier.price_sats.toLocaleString("en-US")}
                             </span>
-                            <span className="font-mono text-xs font-medium text-muted">sats</span>
+                            <span className="font-mono text-xs font-medium text-muted">
+                              XBT sats
+                            </span>
                           </div>
                           <div className="mt-0.5 font-mono text-[11px] text-muted tabular-nums">
                             {tier.months === 1 ? (
@@ -608,12 +610,13 @@ export function ProCalculatorWorkspace({
                             ) : (
                               <>
                                 ~${tier.usd_anchor} total · ~
-                                {tier.sats_per_month.toLocaleString("en-US")} sats/mo
+                                {tier.sats_per_month.toLocaleString("en-US")} XBT sats/mo
                               </>
                             )}
                           </div>
                           <div className="mt-0.5 font-mono text-[10px] text-muted tabular-nums">
-                            {tier.price_btc.toFixed(5)} BTC · {tier.duration_days} days
+                            {(tier.price_xbt ?? tier.price_btc).toFixed(5)} XBT ·{" "}
+                            {tier.duration_days} days
                           </div>
                           <p className="mt-3 text-xs leading-relaxed text-muted">{tier.summary}</p>
                         </div>
@@ -653,25 +656,25 @@ export function ProCalculatorWorkspace({
                   id="pricing-reset-note"
                   className="mt-4 rounded-lg border border-hairline bg-surface/70 px-3.5 py-2.5 text-[11px] leading-relaxed text-muted"
                 >
-                  Sat prices are locked for the calendar month and reset on the 1st using the
-                  30-day trailing avg BTC/USD from Arc Hash Index (currently{" "}
+                  XBT sat prices are locked for the calendar month and reset on the 1st using the
+                  30-day trailing avg XBT/USD from Arc Hash Index (currently{" "}
                   <span className="font-mono font-medium text-ink tabular-nums">
-                    ~${refBtcUsdFormatted}
+                    ~${refXbtUsdFormatted}
                   </span>
                   ).{" "}
                   {isFoundingPhase && p2OneMonth && p2ThreeMonths && p2SixMonths && (
                     <>
                       Founding Miner rates lock in early access ahead of standard pricing (
                       <span className="font-mono font-medium text-ink tabular-nums">
-                        {p2OneMonth.price_sats.toLocaleString("en-US")} sats/mo
+                        {p2OneMonth.price_sats.toLocaleString("en-US")} XBT sats/mo
                       </span>{" "}
                       ·{" "}
                       <span className="font-mono font-medium text-ink tabular-nums">
-                        {p2ThreeMonths.price_sats.toLocaleString("en-US")} sats/3 mo
+                        {p2ThreeMonths.price_sats.toLocaleString("en-US")} XBT sats/3 mo
                       </span>{" "}
                       ·{" "}
                       <span className="font-mono font-medium text-ink tabular-nums">
-                        {p2SixMonths.price_sats.toLocaleString("en-US")} sats/6 mo
+                        {p2SixMonths.price_sats.toLocaleString("en-US")} XBT sats/6 mo
                       </span>
                       ).
                     </>

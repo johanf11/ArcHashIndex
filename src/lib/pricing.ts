@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { CHAIN_ID, SATS_PER_BTC } from "./constants";
+import { CHAIN_ID, SATS_PER_BTC, type ProPassOption } from "./constants";
 import { getPublicSupabaseClient, isSupabasePublicConfigured } from "./supabase";
 
 export type PricingPhase = "founding" | "standard";
@@ -18,6 +18,8 @@ export interface PricingTierAnchor {
 
 export interface ComputedPricingTier extends PricingTierAnchor {
   price_sats: number;
+  price_xbt: number;
+  /** @deprecated Backwards-compatible alias for price_xbt */
   price_btc: number;
   sats_per_month: number;
 }
@@ -32,13 +34,16 @@ export interface PricingResetCycle {
 
 export interface PricingPayload {
   active_phase: PricingPhase;
+  reference_xbt_usd_30d: number;
+  /** @deprecated Backwards-compatible alias for reference_xbt_usd_30d */
   reference_btc_usd_30d: number;
   reset_cycle: PricingResetCycle;
   tiers: ComputedPricingTier[];
   upcoming_phase2_tiers: ComputedPricingTier[];
 }
 
-export const DEFAULT_REFERENCE_BTC_USD = 49_637;
+export const DEFAULT_REFERENCE_XBT_USD = 175;
+export const DEFAULT_REFERENCE_BTC_USD = DEFAULT_REFERENCE_XBT_USD;
 export const STANDARD_MONTHLY_USD_ANCHOR = 50;
 
 export const PRICING_ANCHORS: Record<PricingPhase, readonly PricingTierAnchor[]> = {
@@ -113,30 +118,57 @@ export function roundToNearest5k(sats: number): number {
   return Math.round(sats / 5000) * 5000;
 }
 
-export function usdToLockedSats(usdAnchor: number, avgBtcUsd30d: number): number {
+export function usdToLockedSats(usdAnchor: number, avgXbtUsd30d: number): number {
   if (!Number.isFinite(usdAnchor) || usdAnchor <= 0) return 0;
-  if (!Number.isFinite(avgBtcUsd30d) || avgBtcUsd30d <= 0) return 0;
-  return roundToNearest5k((usdAnchor / avgBtcUsd30d) * SATS_PER_BTC);
+  if (!Number.isFinite(avgXbtUsd30d) || avgXbtUsd30d <= 0) return 0;
+  return roundToNearest5k((usdAnchor / avgXbtUsd30d) * SATS_PER_BTC);
 }
 
 export function computePricingTiers(
   phase: PricingPhase,
-  avgBtcUsd30d: number
+  avgXbtUsd30d: number
 ): ComputedPricingTier[] {
-  const refBtc =
-    Number.isFinite(avgBtcUsd30d) && avgBtcUsd30d > 0 ? avgBtcUsd30d : DEFAULT_REFERENCE_BTC_USD;
+  const refXbt =
+    Number.isFinite(avgXbtUsd30d) && avgXbtUsd30d > 0 ? avgXbtUsd30d : DEFAULT_REFERENCE_XBT_USD;
 
   return PRICING_ANCHORS[phase].map((anchor) => {
-    const priceSats = usdToLockedSats(anchor.usd_anchor, refBtc);
-    const priceBtc = Number((priceSats / SATS_PER_BTC).toFixed(8));
+    const priceSats = usdToLockedSats(anchor.usd_anchor, refXbt);
+    const priceXbt = Number((priceSats / SATS_PER_BTC).toFixed(8));
     const satsPerMonth = Math.round(priceSats / anchor.months);
     return {
       ...anchor,
       price_sats: priceSats,
-      price_btc: priceBtc,
+      price_xbt: priceXbt,
+      price_btc: priceXbt,
       sats_per_month: satsPerMonth,
     };
   });
+}
+
+export function resolveDynamicPassTierForSats(
+  paidSats: number,
+  tiers: readonly ComputedPricingTier[]
+): ProPassOption | null {
+  if (!Number.isFinite(paidSats) || paidSats <= 0 || tiers.length === 0) {
+    return null;
+  }
+  const sortedDesc = [...tiers].sort((a, b) => b.price_sats - a.price_sats);
+  const match = sortedDesc.find((t) => paidSats >= t.price_sats);
+  if (!match) return null;
+  const idMap: Record<PricingTierId, ProPassOption["id"]> = {
+    "1_month": "pro_30d",
+    "3_months": "pro_90d",
+    "6_months": "pro_90d",
+  };
+  return {
+    id: idMap[match.id],
+    label: `${match.label} (${match.duration_days} Days)`,
+    duration_days: match.duration_days,
+    tier: "pro",
+    price_sats: match.price_sats,
+    price_btc: match.price_xbt,
+    summary: match.summary,
+  };
 }
 
 function computeResetCycle(
@@ -158,38 +190,41 @@ function computeResetCycle(
 }
 
 export function buildPricingPayload(params: {
-  avgBtcUsd30d: number;
+  avgXbtUsd30d?: number;
+  avgBtcUsd30d?: number;
   phase?: PricingPhase;
   now?: Date;
   sampleCount?: number;
   usedFallbackAllV2?: boolean;
 }): PricingPayload {
   const activePhase = params.phase ?? getActivePricingPhase();
-  const refBtc =
-    Number.isFinite(params.avgBtcUsd30d) && params.avgBtcUsd30d > 0
-      ? Number(params.avgBtcUsd30d.toFixed(2))
-      : DEFAULT_REFERENCE_BTC_USD;
+  const rawPrice = params.avgXbtUsd30d ?? params.avgBtcUsd30d ?? DEFAULT_REFERENCE_XBT_USD;
+  const refXbt =
+    Number.isFinite(rawPrice) && rawPrice > 0
+      ? Number(rawPrice.toFixed(2))
+      : DEFAULT_REFERENCE_XBT_USD;
   const now = params.now ?? new Date();
 
   return {
     active_phase: activePhase,
-    reference_btc_usd_30d: refBtc,
+    reference_xbt_usd_30d: refXbt,
+    reference_btc_usd_30d: refXbt,
     reset_cycle: computeResetCycle(
       now,
       params.sampleCount ?? 0,
       params.usedFallbackAllV2 ?? false
     ),
-    tiers: computePricingTiers(activePhase, refBtc),
-    upcoming_phase2_tiers: computePricingTiers("standard", refBtc),
+    tiers: computePricingTiers(activePhase, refXbt),
+    upcoming_phase2_tiers: computePricingTiers("standard", refXbt),
   };
 }
 
-interface BtcUsdRow {
-  btc_usd: number | string | null;
+interface XbtUsdRow {
+  xbt_usd: number | string | null;
   snapshot_ts?: string | null;
 }
 
-function extractValidBtcPrices(rows: BtcUsdRow[]): {
+function extractValidXbtPrices(rows: XbtUsdRow[]): {
   avg: number | null;
   count: number;
   spanDays: number;
@@ -200,7 +235,7 @@ function extractValidBtcPrices(rows: BtcUsdRow[]): {
   let maxTs = Number.NEGATIVE_INFINITY;
 
   for (const row of rows) {
-    const val = typeof row.btc_usd === "number" ? row.btc_usd : Number(row.btc_usd);
+    const val = typeof row.xbt_usd === "number" ? row.xbt_usd : Number(row.xbt_usd);
     if (!Number.isFinite(val) || val <= 0) continue;
     sum += val;
     count += 1;
@@ -225,13 +260,13 @@ function extractValidBtcPrices(rows: BtcUsdRow[]): {
   };
 }
 
-async function querySurveyBtcRows(
+async function querySurveyXbtRows(
   client: SupabaseClient,
   opts: { cutoffIso: string | null; filterV2: boolean }
-): Promise<{ rows: BtcUsdRow[]; error: { message: string } | null }> {
+): Promise<{ rows: XbtUsdRow[]; error: { message: string } | null }> {
   let query = client
     .from("survey_snapshots")
-    .select("btc_usd,snapshot_ts")
+    .select("xbt_usd,snapshot_ts")
     .eq("chain_id", CHAIN_ID);
 
   if (opts.filterV2) {
@@ -246,24 +281,24 @@ async function querySurveyBtcRows(
     .limit(2880);
 
   return {
-    rows: (data ?? []) as unknown as BtcUsdRow[],
+    rows: (data ?? []) as unknown as XbtUsdRow[],
     error: error ? { message: error.message } : null,
   };
 }
 
 /**
- * Fetches the trailing 30-day average `btc_usd` from `public.survey_snapshots`
+ * Fetches the trailing 30-day average `xbt_usd` from `public.survey_snapshots`
  * (using the public anon client). Falls back to all available `schema_version = 'v2.0'`
  * rows until 30 days of history accumulate, and gracefully handles environments
  * where `schema_version` is not yet granted to `anon` or Supabase is unconfigured.
  */
-export async function fetchTrailing30dAvgBtcUsd(
+export async function fetchTrailing30dAvgXbtUsd(
   clientArg?: SupabaseClient,
   now: Date = new Date()
-): Promise<{ avgBtcUsd30d: number; sampleCount: number; usedFallbackAllV2: boolean }> {
+): Promise<{ avgXbtUsd30d: number; sampleCount: number; usedFallbackAllV2: boolean }> {
   if (!clientArg && !isSupabasePublicConfigured()) {
     return {
-      avgBtcUsd30d: DEFAULT_REFERENCE_BTC_USD,
+      avgXbtUsd30d: DEFAULT_REFERENCE_XBT_USD,
       sampleCount: 0,
       usedFallbackAllV2: true,
     };
@@ -273,20 +308,20 @@ export async function fetchTrailing30dAvgBtcUsd(
   const cutoffIso = new Date(now.getTime() - 30 * 86_400_000).toISOString();
 
   // 1. Primary: trailing 30d of schema_version = 'v2.0'
-  let res = await querySurveyBtcRows(client, { cutoffIso, filterV2: true });
+  let res = await querySurveyXbtRows(client, { cutoffIso, filterV2: true });
   let filterV2Supported = true;
 
   // If anon role lacks SELECT grant on schema_version, retry without schema_version filter
   if (res.error) {
     filterV2Supported = false;
-    res = await querySurveyBtcRows(client, { cutoffIso, filterV2: false });
+    res = await querySurveyXbtRows(client, { cutoffIso, filterV2: false });
   }
 
   if (!res.error) {
-    const stats = extractValidBtcPrices(res.rows);
+    const stats = extractValidXbtPrices(res.rows);
     if (stats.avg !== null) {
       return {
-        avgBtcUsd30d: stats.avg,
+        avgXbtUsd30d: stats.avg,
         sampleCount: stats.count,
         usedFallbackAllV2: stats.spanDays < 29,
       };
@@ -294,16 +329,16 @@ export async function fetchTrailing30dAvgBtcUsd(
   }
 
   // 2. Fallback: all available schema_version = 'v2.0' rows (or all rows if schema_version unavailable)
-  const fallbackRes = await querySurveyBtcRows(client, {
+  const fallbackRes = await querySurveyXbtRows(client, {
     cutoffIso: null,
     filterV2: filterV2Supported,
   });
 
   if (!fallbackRes.error) {
-    const stats = extractValidBtcPrices(fallbackRes.rows);
+    const stats = extractValidXbtPrices(fallbackRes.rows);
     if (stats.avg !== null) {
       return {
-        avgBtcUsd30d: stats.avg,
+        avgXbtUsd30d: stats.avg,
         sampleCount: stats.count,
         usedFallbackAllV2: true,
       };
@@ -311,7 +346,7 @@ export async function fetchTrailing30dAvgBtcUsd(
   }
 
   return {
-    avgBtcUsd30d: DEFAULT_REFERENCE_BTC_USD,
+    avgXbtUsd30d: DEFAULT_REFERENCE_XBT_USD,
     sampleCount: 0,
     usedFallbackAllV2: true,
   };
@@ -322,12 +357,12 @@ export async function fetchMonthlyPricing(
   opts?: { phase?: PricingPhase; now?: Date }
 ): Promise<PricingPayload> {
   const now = opts?.now ?? new Date();
-  const { avgBtcUsd30d, sampleCount, usedFallbackAllV2 } = await fetchTrailing30dAvgBtcUsd(
+  const { avgXbtUsd30d, sampleCount, usedFallbackAllV2 } = await fetchTrailing30dAvgXbtUsd(
     clientArg,
     now
   );
   return buildPricingPayload({
-    avgBtcUsd30d,
+    avgXbtUsd30d,
     phase: opts?.phase,
     now,
     sampleCount,

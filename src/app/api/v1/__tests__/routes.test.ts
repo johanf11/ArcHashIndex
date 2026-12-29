@@ -328,9 +328,9 @@ describe("Public API v1 routes", () => {
     expect((await getHistory(new NextRequest("http://localhost:3000/api/v1/index/history"))).status).toBe(503);
   });
 
-  it("GET /api/v1/pricing returns locked monthly sats pricing with 1h public cache headers", async () => {
+  it("GET /api/v1/pricing returns locked monthly XBT sats pricing with 1h public cache headers", async () => {
     mockState.tableData.survey_snapshots = [
-      { btc_usd: 49_637, snapshot_ts: "2026-12-27T16:30:00Z" },
+      { xbt_usd: 175, snapshot_ts: "2026-12-27T16:30:00Z" },
     ];
     const res = await getPricing();
     expect(res.status).toBe(200);
@@ -339,10 +339,10 @@ describe("Public API v1 routes", () => {
     );
     const json = await res.json();
     expect(json.active_phase).toBe("founding");
-    expect(json.reference_btc_usd_30d).toBe(49_637);
+    expect(json.reference_xbt_usd_30d).toBe(175);
     expect(json.tiers).toHaveLength(2);
-    expect(json.tiers[0].price_sats).toBe(70_000);
-    expect(json.tiers[1].price_sats).toBe(180_000);
+    expect(json.tiers[0].price_sats).toBe(20_000_000);
+    expect(json.tiers[1].price_sats).toBe(51_430_000);
     expect(json.upcoming_phase2_tiers).toHaveLength(3);
   });
 

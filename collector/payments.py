@@ -13,12 +13,32 @@ from collector.http_client import get_json_with_retry
 
 logger = logging.getLogger(__name__)
 
-# Descending (min_sats, duration_days) tiers matching src/lib/constants.ts PRO_PASS_OPTIONS
+# XBT-denominated sat pass tiers (default reference $175/XBT: $35=20M sats, $90=51.43M sats)
+DEFAULT_XBT_USD_REFERENCE = 175.0
 PASS_TIERS_SATS: tuple[tuple[int, int], ...] = (
-    (125_000, 90),  # 3-Month Pass
-    (90_000, 60),   # 2-Month Pass
-    (50_000, 30),   # 1-Month Pass
+    (51_430_000, 90),  # 3-Month Pass ($90 / $175 * 1e8 rounded to 5k)
+    (20_000_000, 30),  # 1-Month Pass ($35 / $175 * 1e8 rounded to 5k)
 )
+
+
+def compute_xbt_pass_tiers_sats(
+    avg_xbt_usd_30d: float = DEFAULT_XBT_USD_REFERENCE,
+    *,
+    phase: str = "founding",
+) -> tuple[tuple[int, int], ...]:
+    """Compute descending (min_xbt_sats, duration_days) tiers from 30d avg XBT/USD."""
+    ref = avg_xbt_usd_30d if avg_xbt_usd_30d > 0 else DEFAULT_XBT_USD_REFERENCE
+    anchors = (
+        ((90.0, 90), (35.0, 30))
+        if phase != "standard"
+        else ((210.0, 180), (120.0, 90), (50.0, 30))
+    )
+    tiers: list[tuple[int, int]] = []
+    for usd_anchor, days in anchors:
+        raw_sats = (usd_anchor / ref) * 100_000_000.0
+        rounded = int(round(raw_sats / 5000.0) * 5000)
+        tiers.append((rounded, days))
+    return tuple(tiers)
 
 
 @dataclass(frozen=True)
@@ -36,11 +56,14 @@ def is_placeholder_address(address: str | None) -> bool:
     return not trimmed or "placeholder" in trimmed.lower()
 
 
-def resolve_pass_duration_days(paid_sats: int) -> int | None:
-    """Map an incoming payment in sats to pass duration days, or None if below minimum."""
+def resolve_pass_duration_days(
+    paid_sats: int,
+    tiers: tuple[tuple[int, int], ...] = PASS_TIERS_SATS,
+) -> int | None:
+    """Map an incoming XBT payment in sats to pass duration days, or None if below minimum."""
     if paid_sats <= 0:
         return None
-    for min_sats, days in PASS_TIERS_SATS:
+    for min_sats, days in tiers:
         if paid_sats >= min_sats:
             return days
     return None

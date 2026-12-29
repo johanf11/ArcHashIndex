@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { CHAIN_ID, PRO_PASS_OPTIONS } from "@/lib/constants";
+import { CHAIN_ID } from "@/lib/constants";
+import { fetchMonthlyPricing, resolveDynamicPassTierForSats } from "@/lib/pricing";
 import {
   extractPaidSatsToAddress,
   fetchXbtTransaction,
@@ -7,7 +8,6 @@ import {
   grantOrExtendProSubscription,
   normalizeTxid,
   PaymentConflictError,
-  resolvePassTierForSats,
 } from "@/lib/pro-payments";
 import { fetchLiveProIndex, normalizeXbtAddress } from "@/lib/pro-queries";
 import { SupabaseAdminConfigError } from "@/lib/supabase-admin";
@@ -59,7 +59,10 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const tx = await fetchXbtTransaction(txid);
+    const [tx, pricing] = await Promise.all([
+      fetchXbtTransaction(txid),
+      fetchMonthlyPricing(),
+    ]);
     if (!tx) {
       return NextResponse.json(
         {
@@ -71,18 +74,18 @@ export async function POST(request: NextRequest) {
     }
 
     const paidSats = extractPaidSatsToAddress(tx, treasuryAddress);
-    const pass = resolvePassTierForSats(paidSats);
+    const pass = resolveDynamicPassTierForSats(paidSats, pricing.tiers);
     if (!pass) {
-      const minSats = Math.min(...PRO_PASS_OPTIONS.map((p) => p.price_sats));
+      const minSats = Math.min(...pricing.tiers.map((p) => p.price_sats));
       return NextResponse.json(
         {
           error:
             paidSats > 0
-              ? `Transaction sent ${paidSats.toLocaleString("en-US")} sats to the treasury, which is below the ${minSats.toLocaleString("en-US")} sat minimum for a 1-Month Pass.`
+              ? `Transaction sent ${paidSats.toLocaleString("en-US")} XBT sats to the treasury, which is below the ${minSats.toLocaleString("en-US")} XBT sat minimum for a 1-Month Pass.`
               : "No output in this transaction pays the ArcXBT treasury address.",
           paid_sats: paidSats,
           min_required_sats: minSats,
-          pass_options: PRO_PASS_OPTIONS,
+          pass_options: pricing.tiers,
         },
         { status: 402, headers: NO_STORE_HEADERS }
       );

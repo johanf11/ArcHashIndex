@@ -3,9 +3,9 @@ import { describe, expect, it } from "vitest";
 import {
   buildPricingPayload,
   computePricingTiers,
-  DEFAULT_REFERENCE_BTC_USD,
+  DEFAULT_REFERENCE_XBT_USD,
   fetchMonthlyPricing,
-  fetchTrailing30dAvgBtcUsd,
+  fetchTrailing30dAvgXbtUsd,
   getActivePricingPhase,
   roundToNearest5k,
   usdToLockedSats,
@@ -82,26 +82,28 @@ describe("Monthly locked sats pricing (src/lib/pricing.ts)", () => {
       process.env.NEXT_PUBLIC_PRICING_PHASE = "FOUNDING";
       expect(getActivePricingPhase()).toBe("founding");
 
-      const foundingTiers = computePricingTiers("founding", 49_637);
+      const foundingTiers = computePricingTiers("founding", 175);
       expect(foundingTiers.map((t) => [t.id, t.price_sats])).toEqual([
-        ["1_month", 70_000],
-        ["3_months", 180_000],
+        ["1_month", 20_000_000],
+        ["3_months", 51_430_000],
       ]);
-      expect(foundingTiers[1].sats_per_month).toBe(60_000);
+      expect(foundingTiers[0].price_xbt).toBeCloseTo(0.2, 5);
+      expect(foundingTiers[1].sats_per_month).toBe(17_143_333);
 
-      const standardTiers = computePricingTiers("standard", 49_637);
+      const standardTiers = computePricingTiers("standard", 175);
       expect(standardTiers.map((t) => [t.id, t.price_sats])).toEqual([
-        ["1_month", 100_000],
-        ["3_months", 240_000],
-        ["6_months", 425_000],
+        ["1_month", 28_570_000],
+        ["3_months", 68_570_000],
+        ["6_months", 120_000_000],
       ]);
 
       const payload = buildPricingPayload({
-        avgBtcUsd30d: 49_637,
+        avgXbtUsd30d: 175,
         phase: "founding",
         now: new Date("2026-12-27T15:00:00Z"),
       });
       expect(payload.active_phase).toBe("founding");
+      expect(payload.reference_xbt_usd_30d).toBe(175);
       expect(payload.reset_cycle.locked_month).toBe("2026-12");
       expect(payload.reset_cycle.next_reset_iso).toBe("2027-01-01T00:00:00.000Z");
       expect(payload.tiers).toHaveLength(2);
@@ -115,18 +117,18 @@ describe("Monthly locked sats pricing (src/lib/pricing.ts)", () => {
     }
   });
 
-  it("computes 30-day trailing avg btc_usd from v2.0 rows and marks full 30d window", async () => {
+  it("computes 30-day trailing avg xbt_usd from v2.0 rows and marks full 30d window", async () => {
     const now = new Date("2026-12-27T00:00:00Z");
     const { client, calls } = createFakeSurveyClient(() => ({
       data: [
-        { btc_usd: 50_000, snapshot_ts: "2026-12-27T00:00:00Z" },
-        { btc_usd: 49_000, snapshot_ts: "2026-11-27T00:00:00Z" },
+        { xbt_usd: 180, snapshot_ts: "2026-12-27T00:00:00Z" },
+        { xbt_usd: 170, snapshot_ts: "2026-11-27T00:00:00Z" },
       ],
       error: null,
     }));
 
-    const result = await fetchTrailing30dAvgBtcUsd(client, now);
-    expect(result.avgBtcUsd30d).toBeCloseTo(49_500, 2);
+    const result = await fetchTrailing30dAvgXbtUsd(client, now);
+    expect(result.avgXbtUsd30d).toBeCloseTo(175, 2);
     expect(result.sampleCount).toBe(2);
     expect(result.usedFallbackAllV2).toBe(false);
     expect(calls[0].filters).toContainEqual({ op: "eq", col: "chain_id", val: "xbt_blake2b" });
@@ -139,16 +141,16 @@ describe("Monthly locked sats pricing (src/lib/pricing.ts)", () => {
     // Case A: 30d query returns only 3 days of v2.0 history -> averages them and flags usedFallbackAllV2
     const shortHistory = createFakeSurveyClient(() => ({
       data: [
-        { btc_usd: 50_000, snapshot_ts: "2026-12-27T00:00:00Z" },
-        { btc_usd: 49_274, snapshot_ts: "2026-12-24T00:00:00Z" },
+        { xbt_usd: 180, snapshot_ts: "2026-12-27T00:00:00Z" },
+        { xbt_usd: 170, snapshot_ts: "2026-12-24T00:00:00Z" },
       ],
       error: null,
     }));
     const payloadA = await fetchMonthlyPricing(shortHistory.client, { phase: "founding", now });
-    expect(payloadA.reference_btc_usd_30d).toBe(49_637);
+    expect(payloadA.reference_xbt_usd_30d).toBe(175);
     expect(payloadA.reset_cycle.used_fallback_all_v2).toBe(true);
-    expect(payloadA.tiers[0].price_sats).toBe(70_000);
-    expect(payloadA.tiers[1].price_sats).toBe(180_000);
+    expect(payloadA.tiers[0].price_sats).toBe(20_000_000);
+    expect(payloadA.tiers[1].price_sats).toBe(51_430_000);
 
     // Case B: 30d query returns empty, fallback without cutoff returns older v2.0 rows
     const empty30d = createFakeSurveyClient((call) => {
@@ -158,14 +160,14 @@ describe("Monthly locked sats pricing (src/lib/pricing.ts)", () => {
       }
       return {
         data: [
-          { btc_usd: 60_000, snapshot_ts: "2026-10-01T00:00:00Z" },
-          { btc_usd: 60_000, snapshot_ts: "2026-10-02T00:00:00Z" },
+          { xbt_usd: 200, snapshot_ts: "2026-10-01T00:00:00Z" },
+          { xbt_usd: 200, snapshot_ts: "2026-10-02T00:00:00Z" },
         ],
         error: null,
       };
     });
-    const resB = await fetchTrailing30dAvgBtcUsd(empty30d.client, now);
-    expect(resB.avgBtcUsd30d).toBe(60_000);
+    const resB = await fetchTrailing30dAvgXbtUsd(empty30d.client, now);
+    expect(resB.avgXbtUsd30d).toBe(200);
     expect(resB.usedFallbackAllV2).toBe(true);
     expect(empty30d.calls).toHaveLength(2);
 
@@ -176,18 +178,18 @@ describe("Monthly locked sats pricing (src/lib/pricing.ts)", () => {
         return { data: null, error: { message: "permission denied for table survey_snapshots" } };
       }
       return {
-        data: [{ btc_usd: 52_000, snapshot_ts: "2026-12-26T00:00:00Z" }],
+        data: [{ xbt_usd: 185, snapshot_ts: "2026-12-26T00:00:00Z" }],
         error: null,
       };
     });
-    const resC = await fetchTrailing30dAvgBtcUsd(permDenied.client, now);
-    expect(resC.avgBtcUsd30d).toBe(52_000);
+    const resC = await fetchTrailing30dAvgXbtUsd(permDenied.client, now);
+    expect(resC.avgXbtUsd30d).toBe(185);
     expect(resC.sampleCount).toBe(1);
 
-    // Case D: zero rows anywhere falls back to DEFAULT_REFERENCE_BTC_USD
+    // Case D: zero rows anywhere falls back to DEFAULT_REFERENCE_XBT_USD
     const emptyAll = createFakeSurveyClient(() => ({ data: [], error: null }));
-    const resD = await fetchTrailing30dAvgBtcUsd(emptyAll.client, now);
-    expect(resD.avgBtcUsd30d).toBe(DEFAULT_REFERENCE_BTC_USD);
+    const resD = await fetchTrailing30dAvgXbtUsd(emptyAll.client, now);
+    expect(resD.avgXbtUsd30d).toBe(DEFAULT_REFERENCE_XBT_USD);
     expect(resD.sampleCount).toBe(0);
   });
 });
