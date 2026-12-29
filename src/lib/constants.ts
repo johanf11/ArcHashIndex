@@ -12,10 +12,9 @@ export const DEFAULT_PRO_GOOGLE_SHEET_URL =
   "https://docs.google.com/spreadsheets/d/1TrY17XciCSvg02p7depolk0wIBGC4ysA2diZqAPIs6g/edit";
 export const DEFAULT_GOOGLE_SHEET_URL = DEFAULT_FREE_GOOGLE_SHEET_URL;
 
-// Payment rails (override via NEXT_PUBLIC_PRO_PAYMENT_XBT_ADDRESS & NEXT_PUBLIC_PRO_PAYMENT_LIGHTNING_ADDRESS)
+// Payment rail (override via NEXT_PUBLIC_PRO_PAYMENT_XBT_ADDRESS)
 export const PLACEHOLDER_XBT_PAYMENT_ADDRESS =
   "xbt1q_PLACEHOLDER_SET_NEXT_PUBLIC_PRO_PAYMENT_XBT_ADDRESS";
-export const PLACEHOLDER_LIGHTNING_ADDRESS = "pro@arcxbt.net (placeholder)";
 export const DEFAULT_XBT_EXPLORER_API_BASE = "https://mempool.kilombino.com/api";
 
 export const VALID_HISTORY_RANGES = ["1d", "7d", "30d", "90d", "quarterly", "all"] as const;

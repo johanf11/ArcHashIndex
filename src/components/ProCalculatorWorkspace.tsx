@@ -13,7 +13,6 @@ import {
   RefreshCw,
   ShieldCheck,
   Unlock,
-  Zap,
 } from "lucide-react";
 import { ArcLogo } from "@/components/ArcLogo";
 import {
@@ -55,7 +54,6 @@ interface ProCalculatorWorkspaceProps {
   siteUrl: string;
   googleSheetUrl: string;
   xbtPaymentAddress: string;
-  lightningPaymentAddress: string;
   mrrMarketplaceUrl: string;
   hasMrrReferral: boolean;
 }
@@ -91,7 +89,6 @@ export function ProCalculatorWorkspace({
   siteUrl,
   googleSheetUrl,
   xbtPaymentAddress,
-  lightningPaymentAddress,
   mrrMarketplaceUrl,
   hasMrrReferral,
 }: ProCalculatorWorkspaceProps) {
@@ -110,7 +107,6 @@ export function ProCalculatorWorkspace({
   const [scannerNonce, setScannerNonce] = useState(0);
 
   // Payment rail & instant TXID claim state
-  const [paymentRail, setPaymentRail] = useState<"xbt" | "lightning">("xbt");
   const [copiedPaymentAddr, setCopiedPaymentAddr] = useState(false);
   const [claimAddress, setClaimAddress] = useState("");
   const [claimTxid, setClaimTxid] = useState("");
@@ -379,7 +375,7 @@ export function ProCalculatorWorkspace({
   const p2OneMonth = phase2Tiers.find((t) => t.id === "1_month");
   const p2ThreeMonths = phase2Tiers.find((t) => t.id === "3_months");
   const p2SixMonths = phase2Tiers.find((t) => t.id === "6_months");
-  const activePayAddress = paymentRail === "xbt" ? xbtPaymentAddress : lightningPaymentAddress;
+  const activePayAddress = xbtPaymentAddress;
   const activePayIsPlaceholder = isPlaceholderPaymentValue(activePayAddress);
 
   return (
@@ -683,7 +679,7 @@ export function ProCalculatorWorkspace({
                 </p>
               </div>
 
-              {/* Pay & Activate Pass Section (XBT On-Chain + Lightning) */}
+              {/* Pay & Activate Pass Section (XBT On-Chain) */}
               <div className="mt-8 border-t border-hairline pt-6">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div>
@@ -695,50 +691,16 @@ export function ProCalculatorWorkspace({
                     </p>
                   </div>
 
-                  <div
-                    role="group"
-                    aria-label="Payment rail selector"
-                    className="inline-flex shrink-0 rounded-lg border border-hairline bg-surface p-0.5"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPaymentRail("xbt");
-                        setCopiedPaymentAddr(false);
-                      }}
-                      className={`rounded-md px-3 py-1.5 font-mono text-[11px] font-semibold transition-colors ${
-                        paymentRail === "xbt"
-                          ? "bg-baton text-white"
-                          : "text-muted hover:text-ink"
-                      }`}
-                    >
-                      XBT (Blake2b)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPaymentRail("lightning");
-                        setCopiedPaymentAddr(false);
-                      }}
-                      className={`inline-flex items-center gap-1 rounded-md px-3 py-1.5 font-mono text-[11px] font-semibold transition-colors ${
-                        paymentRail === "lightning"
-                          ? "bg-baton text-white"
-                          : "text-muted hover:text-ink"
-                      }`}
-                    >
-                      <Zap className="h-3 w-3" aria-hidden="true" />
-                      <span>Lightning</span>
-                    </button>
-                  </div>
+                  <span className="inline-flex shrink-0 items-center rounded-lg border border-hairline bg-surface px-3 py-1.5 font-mono text-[11px] font-semibold text-ink">
+                    XBT (Blake2b) On-Chain
+                  </span>
                 </div>
 
                 {/* Copyable Public Receiving Address Pill */}
                 <div className="mt-4 rounded-xl border border-hairline bg-surface p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-mono text-[11px] font-semibold tracking-[0.06em] text-muted uppercase">
-                      {paymentRail === "xbt"
-                        ? "Public XBT (Blake2b) Treasury Address"
-                        : "Lightning Payment Address"}
+                      Public XBT (Blake2b) Treasury Address
                     </span>
                     {activePayIsPlaceholder && (
                       <span className="rounded-md border border-status-maturing/30 bg-status-maturing/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-status-maturing uppercase">
@@ -773,80 +735,64 @@ export function ProCalculatorWorkspace({
                     </button>
                   </div>
 
-                  {paymentRail === "xbt" ? (
-                    <form onSubmit={handleClaimPayment} className="mt-4 border-t border-hairline pt-4">
-                      <div className="text-xs font-semibold text-ink">
-                        Already sent XBT? Verify TXID for instant unlock
-                      </div>
-                      <p className="mt-0.5 text-[11px] text-muted">
-                        Checks the XBT (Blake2b) chain immediately and whitelists your wallet based
-                        on the locked monthly sat tier sent.
-                      </p>
-                      <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                        <input
-                          id="claim-xbt-address"
-                          type="text"
-                          value={claimAddress}
-                          onChange={(e) => setClaimAddress(e.target.value)}
-                          placeholder="Your public XBT address to whitelist"
-                          autoComplete="off"
-                          spellCheck={false}
-                          className="w-full rounded-lg border border-hairline bg-surface-elevated px-3 py-2 font-mono text-xs text-ink placeholder:text-muted focus:border-baton focus:ring-2 focus:ring-baton/20 focus:outline-none"
-                        />
-                        <input
-                          id="claim-xbt-txid"
-                          type="text"
-                          value={claimTxid}
-                          onChange={(e) => setClaimTxid(e.target.value)}
-                          placeholder="64-character XBT transaction ID (TXID)"
-                          autoComplete="off"
-                          spellCheck={false}
-                          className="w-full rounded-lg border border-hairline bg-surface-elevated px-3 py-2 font-mono text-xs text-ink placeholder:text-muted focus:border-baton focus:ring-2 focus:ring-baton/20 focus:outline-none"
-                        />
-                      </div>
-                      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-mono text-[11px] text-muted tabular-nums">
-                          {activePricingTiers
-                            .map(
-                              (t) =>
-                                `${t.price_sats.toLocaleString("en-US")} sats = ${t.duration_days}d`
-                            )
-                            .join(" · ")}
-                        </span>
-                        <button
-                          id="verify-payment-claim-btn"
-                          type="submit"
-                          disabled={claiming}
-                          className="inline-flex items-center gap-1.5 rounded-lg bg-charcoal px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-baton disabled:opacity-50"
-                        >
-                          <span>{claiming ? "Verifying On-Chain..." : "Verify Payment & Unlock"}</span>
-                        </button>
-                      </div>
-                      {claimError && (
-                        <p
-                          id="pro-claim-error"
-                          role="alert"
-                          className="mt-3 rounded-lg border border-status-critical/30 bg-status-critical/10 px-3 py-2 text-xs font-medium text-status-critical"
-                        >
-                          {claimError}
-                        </p>
-                      )}
-                    </form>
-                  ) : (
-                    <p className="mt-3 text-xs leading-relaxed text-muted">
-                      Send{" "}
-                      {activePricingTiers.map((t, idx) => (
-                        <span key={t.id}>
-                          {idx > 0 && (idx === activePricingTiers.length - 1 ? " or " : ", ")}
-                          <span className="font-mono font-semibold text-ink tabular-nums">
-                            {t.price_sats.toLocaleString("en-US")} sats
-                          </span>
-                        </span>
-                      ))}{" "}
-                      via Lightning and include your public XBT wallet address in the payment
-                      comment/memo to whitelist your pass.
+                  <form onSubmit={handleClaimPayment} className="mt-4 border-t border-hairline pt-4">
+                    <div className="text-xs font-semibold text-ink">
+                      Already sent XBT? Verify TXID for instant unlock
+                    </div>
+                    <p className="mt-0.5 text-[11px] text-muted">
+                      Checks the XBT (Blake2b) chain immediately and whitelists your wallet based
+                      on the locked monthly sat tier sent.
                     </p>
-                  )}
+                    <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                      <input
+                        id="claim-xbt-address"
+                        type="text"
+                        value={claimAddress}
+                        onChange={(e) => setClaimAddress(e.target.value)}
+                        placeholder="Your public XBT address to whitelist"
+                        autoComplete="off"
+                        spellCheck={false}
+                        className="w-full rounded-lg border border-hairline bg-surface-elevated px-3 py-2 font-mono text-xs text-ink placeholder:text-muted focus:border-baton focus:ring-2 focus:ring-baton/20 focus:outline-none"
+                      />
+                      <input
+                        id="claim-xbt-txid"
+                        type="text"
+                        value={claimTxid}
+                        onChange={(e) => setClaimTxid(e.target.value)}
+                        placeholder="64-character XBT transaction ID (TXID)"
+                        autoComplete="off"
+                        spellCheck={false}
+                        className="w-full rounded-lg border border-hairline bg-surface-elevated px-3 py-2 font-mono text-xs text-ink placeholder:text-muted focus:border-baton focus:ring-2 focus:ring-baton/20 focus:outline-none"
+                      />
+                    </div>
+                    <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-mono text-[11px] text-muted tabular-nums">
+                        {activePricingTiers
+                          .map(
+                            (t) =>
+                              `${t.price_sats.toLocaleString("en-US")} sats = ${t.duration_days}d`
+                          )
+                          .join(" · ")}
+                      </span>
+                      <button
+                        id="verify-payment-claim-btn"
+                        type="submit"
+                        disabled={claiming}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-charcoal px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-baton disabled:opacity-50"
+                      >
+                        <span>{claiming ? "Verifying On-Chain..." : "Verify Payment & Unlock"}</span>
+                      </button>
+                    </div>
+                    {claimError && (
+                      <p
+                        id="pro-claim-error"
+                        role="alert"
+                        className="mt-3 rounded-lg border border-status-critical/30 bg-status-critical/10 px-3 py-2 text-xs font-medium text-status-critical"
+                      >
+                        {claimError}
+                      </p>
+                    )}
+                  </form>
                 </div>
               </div>
 
