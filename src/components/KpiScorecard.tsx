@@ -17,16 +17,23 @@ interface KpiScorecardProps {
 export function KpiScorecard({ latest, locale = "en" }: KpiScorecardProps) {
   const copy = DASHBOARD_COPY[locale];
 
-  const hashpriceVsP50Pct =
-    latest.network_yield_native &&
-    latest.network_yield_native > 0 &&
-    latest.rent_p50_median > 0
-      ? ((latest.network_yield_native - latest.rent_p50_median) / latest.rent_p50_median) * 100
+  const networkYieldUsd =
+    latest.network_yield_native !== null && latest.btc_usd !== null
+      ? (latest.network_yield_native / 100_000_000) * latest.btc_usd
       : null;
 
-  const ceilingHeadroomPct =
-    latest.max_bid_ceiling && latest.rent_p50_median > 0
-      ? ((latest.max_bid_ceiling - latest.rent_p50_median) / latest.rent_p50_median) * 100
+  const rentAdvantagePct =
+    latest.network_yield_native !== null &&
+    latest.network_yield_native > 0 &&
+    latest.rent_all_in_85_eff_p50 > 0
+      ? ((latest.network_yield_native - latest.rent_all_in_85_eff_p50) /
+          latest.rent_all_in_85_eff_p50) *
+        100
+      : null;
+
+  const rentAdvantageSats =
+    latest.network_yield_native !== null && latest.rent_all_in_85_eff_p50 > 0
+      ? latest.network_yield_native - latest.rent_all_in_85_eff_p50
       : null;
 
   const utilizationClamped =
@@ -63,27 +70,23 @@ export function KpiScorecard({ latest, locale = "en" }: KpiScorecardProps) {
           </div>
         </article>
 
-        {/* 2. Hashprice (100% Base) */}
+        {/* 2. Network Yield */}
         <article className="flex flex-col justify-between lg:px-6">
           <div className="flex items-center gap-1.5">
-            <span className="text-xs font-medium text-muted">{copy.kpiHashpriceLabel}</span>
+            <span className="text-xs font-medium text-muted">{copy.kpiNetworkYieldLabel}</span>
             <KpiInfoTooltip
-              label="Hashprice (100% Base)"
-              definition="Theoretical daily revenue per 1 TH/s (100% uptime, 0% fee) in sats/TH/d at spot. A positive spread means Hashprice exceeds the P50 rental ask before fees and efficiency loss; negative means sellers are charging a premium."
-              formula="Hashprice = (1 / TH_per_XBT_d) * (XBT/BTC) * 10^8"
+              label="Network Yield"
+              definition="Intrinsic baseline coinbase reward per 1 TH/s/day (100% uptime, 0% pool fee) converted to sats/TH/d at spot XBT/BTC."
+              formula="Network Yield = (1 / TH_per_XBT_d) × (XBT/BTC) × 10^8"
             />
           </div>
           <div className="mt-2 font-mono text-2xl font-semibold tracking-tight text-ink tabular-nums sm:text-[26px]">
             {formatSats(latest.network_yield_native, 0)}
           </div>
           <div className="mt-1 text-xs text-muted">
-            {hashpriceVsP50Pct !== null ? (
-              <span
-                className={`font-mono font-medium tabular-nums ${
-                  hashpriceVsP50Pct > 0 ? "text-status-healthy" : "text-status-maturing"
-                }`}
-              >
-                {formatSignedPct(hashpriceVsP50Pct, 1)} vs. P50
+            {networkYieldUsd !== null ? (
+              <span className="font-mono tabular-nums">
+                {formatUsd(networkYieldUsd, 3)} / TH/d
               </span>
             ) : (
               "100% uptime · 0% pool fee"
@@ -107,29 +110,37 @@ export function KpiScorecard({ latest, locale = "en" }: KpiScorecardProps) {
           <div className="mt-1 text-xs text-muted">{copy.kpiAllInSub}</div>
         </article>
 
-        {/* 4. Target Max Bid (+20%) */}
+        {/* 4. Rent Advantage / Spread */}
         <article className="flex flex-col justify-between lg:px-6">
           <div className="flex items-center gap-1.5">
-            <span className="text-xs font-medium text-muted">{copy.kpiMaxBidLabel}</span>
+            <span className="text-xs font-medium text-muted">{copy.kpiSpreadLabel}</span>
             <KpiInfoTooltip
-              label="Target Max Bid (+20%)"
-              definition="Disciplined raw bid ceiling set at 20% above Hashprice (100% base). Bidding above this cap leaves little margin once fees and efficiency loss are applied."
-              formula="Max Bid = Hashprice × 1.20"
+              label="Rent Advantage / Spread"
+              definition={`Compares All-In Cost (85% Eff.) against Network Yield. Positive (+) means renting hash is cheaper than buying spot; negative (-) means buying spot is cheaper. Target Max Bid (+20% ceiling): ${formatSats(latest.max_bid_ceiling, 0)} raw ask cap.`}
+              formula="Spread = (Yield - All-In) / All-In | Max Bid = Yield × 1.20"
             />
           </div>
-          <div className="mt-2 font-mono text-2xl font-semibold tracking-tight text-ink tabular-nums sm:text-[26px]">
-            {formatSats(latest.max_bid_ceiling, 0)}
+          <div
+            className={`mt-2 font-mono text-2xl font-semibold tracking-tight tabular-nums sm:text-[26px] ${
+              rentAdvantagePct === null
+                ? "text-ink"
+                : rentAdvantagePct > 0
+                  ? "text-status-healthy"
+                  : rentAdvantagePct < 0
+                    ? "text-status-critical"
+                    : "text-status-maturing"
+            }`}
+          >
+            {rentAdvantagePct !== null ? formatSignedPct(rentAdvantagePct, 1) : "—"}
           </div>
           <div className="mt-1 text-xs text-muted">
-            {ceilingHeadroomPct !== null ? (
-              <>
-                <span className="font-mono tabular-nums">
-                  {formatSignedPct(ceilingHeadroomPct, 1)}
-                </span>{" "}
-                headroom
-              </>
+            {rentAdvantageSats !== null ? (
+              <span className="font-mono tabular-nums">
+                {rentAdvantageSats >= 0 ? "+" : "-"}
+                {Math.abs(Math.round(rentAdvantageSats)).toLocaleString("en-US")} sats vs. yield
+              </span>
             ) : (
-              "Hashprice × 1.20 cap"
+              "All-In vs. Network Yield"
             )}
           </div>
         </article>
