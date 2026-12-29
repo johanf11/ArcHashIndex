@@ -28,9 +28,13 @@ from typing import Any, Callable, Mapping
 import httpx
 from dotenv import load_dotenv
 
+from collector.analytics import CANONICAL_REGIME_BASIS, classify_canonical_regime
 from collector.config import PRIMARY_CHAIN_ID, SATS_PER_BTC
 
 logger = logging.getLogger(__name__)
+
+FRESHNESS_TIER_LIVE_PRO = "LIVE PRO"
+FRESHNESS_TIER_DELAYED_PUBLIC = "DELAYED PUBLIC >=30m"
 
 # Strict ArcXBT v2.0 Brand Palette (decimal integers for Discord embed.color)
 REGIME_COLORS: dict[str, int] = {
@@ -42,7 +46,7 @@ REGIME_COLORS: dict[str, int] = {
 VALID_REGIMES = frozenset(REGIME_COLORS.keys())
 
 EMBED_FOOTER_TEXT = (
-    "Arc Hash Index · Raw baseline (verify fees & 75–90% delivered efficiency) · Not financial advice"
+    "Arc Hash Index · Basis: EFFECTIVE_85_EFF · Not financial advice"
 )
 
 DEFAULT_STATE_FILE = ".last_regime.json"
@@ -98,6 +102,13 @@ def _normalize_iso_timestamp(raw: str | datetime | None) -> str:
     return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
 
 
+def _normalize_regime(raw: Any) -> str | None:
+    if raw is None:
+        return None
+    text = str(raw).strip().upper()
+    return text if text in VALID_REGIMES else None
+
+
 @dataclass(frozen=True)
 class TelemetryAlertInput:
     """Normalized telemetry payload accepted by the Discord alert formatter."""
@@ -112,6 +123,10 @@ class TelemetryAlertInput:
     difficulty: str | float | int
     xbt_price_usd: float
     timestamp: str
+    chain_id: str = PRIMARY_CHAIN_ID
+    regime_basis: str = CANONICAL_REGIME_BASIS
+    freshness_tier: str = FRESHNESS_TIER_DELAYED_PUBLIC
+    raw_spread_pct: float | None = None
 
     @classmethod
     def from_dict(
@@ -120,18 +135,19 @@ class TelemetryAlertInput:
         *,
         fallback_previous_regime: str | None = None,
     ) -> "TelemetryAlertInput":
-        regime = str(data.get("regime") or "").strip().upper()
-        if regime not in VALID_REGIMES:
-            raise ValueError(f"Invalid regime {regime!r}; expected one of {sorted(VALID_REGIMES)}")
+        raw_regime = str(data.get("regime") or "").strip().upper()
+        if raw_regime not in VALID_REGIMES:
+            raise ValueError(f"Invalid regime {raw_regime!r}; expected one of {sorted(VALID_REGIMES)}")
 
-        raw_prev = data.get("previous_regime")
-        if raw_prev is not None and str(raw_prev).strip():
-            prev_regime: str | None = str(raw_prev).strip().upper()
-        else:
-            prev_regime = fallback_previous_regime
+        prev_regime = _normalize_regime(data.get("previous_regime"))
+        if prev_regime is None:
+            prev_regime = _normalize_regime(fallback_previous_regime)
+
+        raw_spread_val = data.get("raw_spread_pct")
+        raw_spread = float(raw_spread_val) if raw_spread_val is not None and raw_spread_val != "" else None
 
         return cls(
-            regime=regime,
+            regime=raw_regime,
             previous_regime=prev_regime,
             hashprice_btc_th_day=float(data["hashprice_btc_th_day"]),
             rental_p10=float(data["rental_p10"]),
@@ -141,6 +157,10 @@ class TelemetryAlertInput:
             difficulty=data["difficulty"],
             xbt_price_usd=float(data["xbt_price_usd"]),
             timestamp=_normalize_iso_timestamp(data.get("timestamp")),
+            chain_id=str(data.get("chain_id") or PRIMARY_CHAIN_ID).strip() or PRIMARY_CHAIN_ID,
+            regime_basis=str(data.get("regime_basis") or CANONICAL_REGIME_BASIS).strip() or CANONICAL_REGIME_BASIS,
+            freshness_tier=str(data.get("freshness_tier") or FRESHNESS_TIER_DELAYED_PUBLIC).strip() or FRESHNESS_TIER_DELAYED_PUBLIC,
+            raw_spread_pct=raw_spread,
         )
 
     @classmethod
@@ -149,11 +169,19 @@ class TelemetryAlertInput:
         row: Mapping[str, Any],
         *,
         previous_regime: str | None = None,
+        freshness_tier: str = FRESHNESS_TIER_LIVE_PRO,
     ) -> "TelemetryAlertInput":
         """Convert a public.survey_snapshots row (sats/TH/day) into BTC/TH/day alert input."""
-        regime = str(row.get("regime_signal") or "NEUTRAL").strip().upper()
-        if regime not in VALID_REGIMES:
-            regime = "NEUTRAL"
+        eff_spread_raw = row.get("arb_spread_pct_eff_p50")
+        eff_spread = float(eff_spread_raw) if eff_spread_raw is not None and eff_spread_raw != "" else None
+
+        raw_spread_val = row.get("arb_spread_pct_p50")
+        raw_spread = float(raw_spread_val) if raw_spread_val is not None and raw_spread_val != "" else None
+
+        # Canonical regime from survey_snapshots.regime_signal (or derived strictly from effective spread)
+        regime = _normalize_regime(row.get("regime_signal"))
+        if regime is None and eff_spread is not None:
+            regime = _normalize_regime(classify_canonical_regime(eff_spread))
 
         def _sats_to_btc(key: str, default: float = 0.0) -> float:
             raw = row.get(key)
@@ -162,22 +190,31 @@ class TelemetryAlertInput:
             return float(raw) / SATS_PER_BTC
 
         p50_btc = _sats_to_btc("rent_p50_median")
+        primary_spread = eff_spread if eff_spread is not None else (raw_spread if raw_spread is not None else 0.0)
         return cls(
-            regime=regime,
-            previous_regime=previous_regime,
+            regime=regime or "",
+            previous_regime=_normalize_regime(previous_regime),
             hashprice_btc_th_day=_sats_to_btc("network_yield_native"),
             rental_p10=_sats_to_btc("rent_p10", default=p50_btc),
             rental_p50=p50_btc,
             rental_p90=_sats_to_btc("rent_p90", default=p50_btc),
-            spread_pct=float(row.get("arb_spread_pct_p50") or 0.0),
+            spread_pct=primary_spread,
             difficulty=row.get("xbt_difficulty") or 0,
             xbt_price_usd=float(row.get("xbt_usd") or 0.0),
             timestamp=_normalize_iso_timestamp(row.get("snapshot_ts")),
+            chain_id=str(row.get("chain_id") or PRIMARY_CHAIN_ID).strip() or PRIMARY_CHAIN_ID,
+            regime_basis=CANONICAL_REGIME_BASIS,
+            freshness_tier=freshness_tier,
+            raw_spread_pct=raw_spread,
         )
 
     @property
     def is_regime_shift(self) -> bool:
-        return bool(self.previous_regime and self.previous_regime != self.regime)
+        return bool(
+            self.previous_regime in VALID_REGIMES
+            and self.regime in VALID_REGIMES
+            and self.previous_regime != self.regime
+        )
 
 
 def load_last_regime_state(state_file: str | Path = DEFAULT_STATE_FILE) -> dict[str, Any]:
@@ -193,15 +230,39 @@ def load_last_regime_state(state_file: str | Path = DEFAULT_STATE_FILE) -> dict[
         return {}
 
 
+def extract_matching_prior_regime(
+    prior_state: Mapping[str, Any],
+    *,
+    chain_id: str,
+    regime_basis: str,
+) -> str | None:
+    """Return prior regime only if it matches the same `(chain_id, regime_basis)` tuple."""
+    if not prior_state:
+        return None
+    stored_chain = prior_state.get("chain_id")
+    if stored_chain and str(stored_chain).strip() != chain_id:
+        return None
+    stored_basis = prior_state.get("regime_basis")
+    if stored_basis and str(stored_basis).strip() != regime_basis:
+        return None
+    return _normalize_regime(prior_state.get("regime_signal") or prior_state.get("regime"))
+
+
 def save_last_regime_state(
     regime: str,
     timestamp: str,
     state_file: str | Path = DEFAULT_STATE_FILE,
+    *,
+    chain_id: str = PRIMARY_CHAIN_ID,
+    regime_basis: str = CANONICAL_REGIME_BASIS,
 ) -> None:
-    """Persist the last posted regime atomically so repeated runs never spam shift alerts."""
+    """Persist `(chain_id, regime_basis, regime_signal)` atomically to prevent duplicate shift alerts."""
     path = Path(state_file)
     path.parent.mkdir(parents=True, exist_ok=True)
     payload = {
+        "chain_id": chain_id,
+        "regime_basis": regime_basis,
+        "regime_signal": regime,
         "regime": regime,
         "timestamp": timestamp,
         "updated_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
@@ -217,6 +278,9 @@ def build_discord_alert_payload(
     role_id: str | None = None,
 ) -> dict[str, Any]:
     """Build the strict ArcXBT v2.0 Discord Webhook JSON payload."""
+    if alert.regime not in VALID_REGIMES:
+        raise ValueError(f"Cannot format Discord embed for missing/invalid regime {alert.regime!r}")
+
     shifted = alert.is_regime_shift
     title = (
         f"Regime Shift: {alert.previous_regime} → {alert.regime}"
@@ -226,6 +290,15 @@ def build_discord_alert_payload(
 
     clean_role = (role_id or "").strip()
     content = f"<@&{clean_role}>" if (shifted and clean_role) else ""
+
+    spread_value = f"**{_fmt_spread(alert.spread_pct)}** *(effective all-in)*"
+    if alert.raw_spread_pct is not None:
+        spread_value += f"\nRaw baseline: `{_fmt_spread(alert.raw_spread_pct)}`"
+
+    footer_text = (
+        f"Arc Hash Index · Basis: {alert.regime_basis} · Tier: {alert.freshness_tier} "
+        f"· {alert.chain_id} · Not financial advice"
+    )
 
     embed: dict[str, Any] = {
         "title": title,
@@ -248,7 +321,7 @@ def build_discord_alert_payload(
             },
             {
                 "name": "Arbitrage Spread",
-                "value": f"**{_fmt_spread(alert.spread_pct)}** *(raw paper baseline)*",
+                "value": spread_value,
                 "inline": True,
             },
             {
@@ -261,9 +334,14 @@ def build_discord_alert_payload(
                 "value": f"`{_fmt_difficulty(alert.difficulty)}`",
                 "inline": True,
             },
+            {
+                "name": "Signal Basis & Tier",
+                "value": f"`{alert.regime_basis}` · `{alert.freshness_tier}`",
+                "inline": False,
+            },
         ],
         "footer": {
-            "text": EMBED_FOOTER_TEXT,
+            "text": footer_text,
         },
         "timestamp": alert.timestamp,
     }
@@ -366,8 +444,9 @@ def fetch_latest_pair_from_supabase(
     resp = (
         client.table("survey_snapshots")
         .select(
-            "snapshot_ts,regime_signal,network_yield_native,rent_p10,rent_p50_median,rent_p90,"
-            "arb_spread_pct_p50,xbt_difficulty,xbt_usd"
+            "chain_id,snapshot_ts,regime_signal,network_yield_native,rent_p10,rent_p50_median,"
+            "rent_p90,arb_spread_pct_eff_p50,arb_spread_pct_p50,raw_premium_pct_p50,"
+            "xbt_difficulty,xbt_usd"
         )
         .eq("chain_id", chain_id)
         .order("snapshot_ts", desc=True)
@@ -398,13 +477,17 @@ def fetch_latest_from_supabase(
 def sample_test_input() -> dict[str, Any]:
     """Deterministic sample payload for `--test` / `DRY_RUN=true` verification."""
     return {
+        "chain_id": PRIMARY_CHAIN_ID,
+        "regime_basis": CANONICAL_REGIME_BASIS,
+        "freshness_tier": FRESHNESS_TIER_LIVE_PRO,
         "regime": "RENT_HASH",
         "previous_regime": "BUY_SPOT",
         "hashprice_btc_th_day": 0.00003992,
         "rental_p10": 0.00002510,
         "rental_p50": 0.00002641,
         "rental_p90": 0.00003580,
-        "spread_pct": 52.08,
+        "spread_pct": 18.45,
+        "raw_spread_pct": 52.08,
         "difficulty": 5588258188.78,
         "xbt_price_usd": 168.91,
         "timestamp": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
@@ -422,13 +505,43 @@ def notify_arc_hash_alert(
     client: httpx.Client | None = None,
 ) -> dict[str, Any]:
     """Evaluate anti-spam state, build embed, and dispatch (or print in dry-run)."""
-    prior_state = load_last_regime_state(state_file)
-    stored_regime = str(prior_state.get("regime") or "").strip().upper() or None
+    normalized_regime = _normalize_regime(alert.regime)
+    if normalized_regime is None:
+        logger.warning(
+            "Missing or invalid regime (%r) for %s [%s]; skipping Discord post (NO_CHANGE)",
+            alert.regime,
+            alert.chain_id,
+            alert.regime_basis,
+        )
+        return {
+            "ok": True,
+            "skipped": True,
+            "reason": "NO_CHANGE",
+            "detail": "missing_or_invalid_regime",
+            "chain_id": alert.chain_id,
+            "regime_basis": alert.regime_basis,
+            "regime": None,
+            "previous_regime": _normalize_regime(alert.previous_regime),
+        }
 
-    # Resolve previous_regime from persisted state when caller did not supply one explicitly
-    effective_prev = alert.previous_regime if alert.previous_regime is not None else stored_regime
+    prior_state = load_last_regime_state(state_file)
+    stored_regime = extract_matching_prior_regime(
+        prior_state,
+        chain_id=alert.chain_id,
+        regime_basis=alert.regime_basis,
+    )
+
+    # Resolve previous_regime from persisted state when caller did not supply a valid one
+    explicit_prev = _normalize_regime(alert.previous_regime)
+    effective_prev = explicit_prev if explicit_prev is not None else stored_regime
+
+    # Anti-spam: if persisted state for the same (chain_id, regime_basis) already recorded
+    # this exact regime, suppress shift re-alerting across periodic/heartbeat or delayed runs.
+    if stored_regime == normalized_regime and explicit_prev != normalized_regime:
+        effective_prev = stored_regime
+
     resolved = TelemetryAlertInput(
-        regime=alert.regime,
+        regime=normalized_regime,
         previous_regime=effective_prev,
         hashprice_btc_th_day=alert.hashprice_btc_th_day,
         rental_p10=alert.rental_p10,
@@ -438,32 +551,25 @@ def notify_arc_hash_alert(
         difficulty=alert.difficulty,
         xbt_price_usd=alert.xbt_price_usd,
         timestamp=alert.timestamp,
+        chain_id=alert.chain_id,
+        regime_basis=alert.regime_basis,
+        freshness_tier=alert.freshness_tier,
+        raw_spread_pct=alert.raw_spread_pct,
     )
-
-    # Anti-spam: if state already recorded this exact regime, suppress shift re-alerting
-    if stored_regime == resolved.regime and resolved.is_regime_shift:
-        resolved = TelemetryAlertInput(
-            regime=resolved.regime,
-            previous_regime=stored_regime,
-            hashprice_btc_th_day=resolved.hashprice_btc_th_day,
-            rental_p10=resolved.rental_p10,
-            rental_p50=resolved.rental_p50,
-            rental_p90=resolved.rental_p90,
-            spread_pct=resolved.spread_pct,
-            difficulty=resolved.difficulty,
-            xbt_price_usd=resolved.xbt_price_usd,
-            timestamp=resolved.timestamp,
-        )
 
     if on_shift_only and not resolved.is_regime_shift and resolved.previous_regime is not None:
         logger.info(
-            "Regime unchanged (%s); skipping Discord post (--on-shift-only)",
+            "NO_CHANGE (%s on %s / %s); skipping Discord post (--on-shift-only)",
             resolved.regime,
+            resolved.chain_id,
+            resolved.regime_basis,
         )
         return {
             "ok": True,
             "skipped": True,
-            "reason": "regime_unchanged",
+            "reason": "NO_CHANGE",
+            "chain_id": resolved.chain_id,
+            "regime_basis": resolved.regime_basis,
             "regime": resolved.regime,
             "previous_regime": resolved.previous_regime,
         }
@@ -475,6 +581,9 @@ def notify_arc_hash_alert(
             "ok": True,
             "dry_run": True,
             "is_regime_shift": resolved.is_regime_shift,
+            "chain_id": resolved.chain_id,
+            "regime_basis": resolved.regime_basis,
+            "freshness_tier": resolved.freshness_tier,
             "payload": payload,
         }
 
@@ -482,11 +591,20 @@ def notify_arc_hash_alert(
         raise ValueError("DISCORD_WEBHOOK_URL is not set")
 
     result = post_discord_webhook(webhook_url, payload, client=client)
-    save_last_regime_state(resolved.regime, resolved.timestamp, state_file=state_file)
+    save_last_regime_state(
+        resolved.regime,
+        resolved.timestamp,
+        state_file=state_file,
+        chain_id=resolved.chain_id,
+        regime_basis=resolved.regime_basis,
+    )
     return {
         **result,
         "dry_run": False,
         "is_regime_shift": resolved.is_regime_shift,
+        "chain_id": resolved.chain_id,
+        "regime_basis": resolved.regime_basis,
+        "freshness_tier": resolved.freshness_tier,
         "regime": resolved.regime,
         "previous_regime": resolved.previous_regime,
     }
@@ -560,11 +678,15 @@ def main(argv: list[str] | None = None) -> int:
             latest_row, prev_row = fetch_latest_pair_from_supabase(supabase_url, service_key)
             prev_regime: str | None = None
             if prev_row is not None:
-                raw_prev = str(prev_row.get("regime_signal") or "").strip().upper()
-                if raw_prev in VALID_REGIMES:
-                    prev_regime = raw_prev
+                prev_regime = _normalize_regime(prev_row.get("regime_signal"))
+                if prev_regime is None and prev_row.get("arb_spread_pct_eff_p50") is not None:
+                    prev_regime = _normalize_regime(
+                        classify_canonical_regime(float(prev_row["arb_spread_pct_eff_p50"]))
+                    )
             alert = TelemetryAlertInput.from_snapshot_row(
-                latest_row, previous_regime=prev_regime
+                latest_row,
+                previous_regime=prev_regime,
+                freshness_tier=FRESHNESS_TIER_LIVE_PRO,
             )
         else:
             raise RuntimeError(

@@ -215,10 +215,19 @@ def test_network_yield_spread_and_regime_signals() -> None:
     assert high_snap.arb_spread_pct_eff_p50 is not None and high_snap.arb_spread_pct_eff_p50 < -15.0
     assert high_snap.regime_signal == "BUY_SPOT"
 
-    # Direct fallback classification when spread is None
-    assert classify_regime(None, 18.0) == "RENT_HASH"
-    assert classify_regime(None, 25.0) == "BUY_SPOT"
+    # Canonical regime classifier strictly uses effective spread (never raw_premium_pct_p50)
+    from collector.analytics import CANONICAL_REGIME_BASIS, classify_canonical_regime
+
+    assert CANONICAL_REGIME_BASIS == "EFFECTIVE_85_EFF"
+    assert classify_canonical_regime(None) is None
+    assert classify_canonical_regime(18.0) == "RENT_HASH"
+    assert classify_canonical_regime(-18.0) == "BUY_SPOT"
+    assert classify_canonical_regime(5.0) == "NEUTRAL"
+    assert classify_regime(None, 18.0) is None
+    assert classify_regime(None, 25.0) is None
     assert classify_regime(None, None) is None
+    with pytest.raises(ValueError, match="xbt_blake2b"):
+        classify_canonical_regime(20.0, chain_id="btc_sha256")
 
 
 def test_daily_ticker_rollup_bands_and_deltas() -> None:

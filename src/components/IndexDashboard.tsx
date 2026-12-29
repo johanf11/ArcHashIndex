@@ -81,10 +81,14 @@ export function IndexDashboard({ initialData, siteUrl, googleSheetUrl }: IndexDa
               {regime && (
                 <span
                   id="current-regime-badge"
-                  className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 font-mono text-[11px] font-semibold tracking-[0.06em] uppercase ${regime.className}`}
+                  title={`Canonical regime from survey_snapshots (${latest.delay_minutes}m delayed public tier, Effective @ 85% Eff basis)`}
+                  className={`inline-flex flex-wrap items-center gap-1.5 rounded-lg border px-3 py-1.5 font-mono text-[11px] font-semibold tracking-[0.06em] uppercase ${regime.className}`}
                 >
                   <span className={`h-1.5 w-1.5 rounded-full ${regime.dotClass}`} aria-hidden="true" />
-                  Regime: {regime.label}
+                  <span>Regime: {regime.label}</span>
+                  <span className="text-[10px] font-normal opacity-80">
+                    · Effective @ 85% Eff · Delayed {latest.delay_minutes}m
+                  </span>
                 </span>
               )}
               <Link

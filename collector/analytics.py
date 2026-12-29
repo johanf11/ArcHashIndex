@@ -59,29 +59,59 @@ def compute_all_in_eff_p50(
     return (float(rent_p50) * (1.0 + float(fee_rate))) / eta
 
 
-def classify_regime(
-    arb_spread_pct_p50: float | None,
-    raw_premium_pct_p50: float | None,
+CANONICAL_REGIME_BASIS = "EFFECTIVE_85_EFF"
+CANONICAL_REGIME_BASIS_LABEL = "Effective @ 85% Eff"
+CANONICAL_INDIFFERENCE_BUFFER_PCT = 15.0
+_VALID_REGIMES = frozenset({"BUY_SPOT", "NEUTRAL", "RENT_HASH"})
+
+
+def classify_canonical_regime(
+    arb_spread_pct_eff_p50: float | None,
+    *,
+    indifference_buffer_pct: float = CANONICAL_INDIFFERENCE_BUFFER_PCT,
+    chain_id: str = "xbt_blake2b",
 ) -> str | None:
-    """Classify rental vs. spot regime per TRS §4D.
+    """Canonical regime classifier for Bitcoin XBT (`chain_id = 'xbt_blake2b'`).
 
-    - BUY_SPOT: arb_spread < -15% (or fallback raw_premium > +20%)
-    - RENT_HASH: arb_spread > +15% (or fallback raw_premium <= +20%)
-    - NEUTRAL: -15% <= arb_spread <= +15%
+    Strictly evaluates the **effective / all-in arbitrage spread** (after the 3.00%
+    marketplace fee and delivered efficiency haircut) against the configured
+    indifference buffer (±15.0% by default). Raw paper baseline metrics
+    (`raw_premium_pct_p50`, `arb_spread_pct_p50`) are NEVER used as a trigger.
     """
-    if arb_spread_pct_p50 is not None:
-        if arb_spread_pct_p50 < -15.0:
-            return "BUY_SPOT"
-        if arb_spread_pct_p50 > 15.0:
-            return "RENT_HASH"
-        return "NEUTRAL"
+    if chain_id != "xbt_blake2b":
+        raise ValueError(f"Canonical regime classification is strictly scoped to xbt_blake2b; got {chain_id!r}")
 
-    if raw_premium_pct_p50 is not None:
-        if raw_premium_pct_p50 <= 20.0:
-            return "RENT_HASH"
+    if arb_spread_pct_eff_p50 is None:
+        return None
+
+    spread = float(arb_spread_pct_eff_p50)
+    if np.isnan(spread) or np.isinf(spread):
+        return None
+
+    buffer = max(0.0, float(indifference_buffer_pct))
+    if spread < -buffer:
         return "BUY_SPOT"
+    if spread > buffer:
+        return "RENT_HASH"
+    return "NEUTRAL"
 
-    return None
+
+def classify_regime(
+    arb_spread_pct_eff_p50: float | None,
+    raw_premium_pct_p50: float | None = None,
+    *,
+    indifference_buffer_pct: float = CANONICAL_INDIFFERENCE_BUFFER_PCT,
+) -> str | None:
+    """Backwards-compatible alias for `classify_canonical_regime`.
+
+    `raw_premium_pct_p50` is accepted only as a secondary informational parameter
+    and is never used to trigger a regime signal.
+    """
+    _ = raw_premium_pct_p50
+    return classify_canonical_regime(
+        arb_spread_pct_eff_p50,
+        indifference_buffer_pct=indifference_buffer_pct,
+    )
 
 
 def compute_survey_snapshot(
@@ -351,7 +381,7 @@ def compute_survey_snapshot(
                     (xbt_btc_spot - breakeven_xbt_btc_p50) / breakeven_xbt_btc_p50
                 ) * 100.0
 
-            regime_signal = classify_regime(arb_spread_pct_eff_p50, raw_premium_pct_p50)
+            regime_signal = classify_canonical_regime(arb_spread_pct_eff_p50, chain_id=chain_id)
 
     # v2.0 Implied 24h rental run-rate volume & spot 24h volume comparison
     clearing_rate_sats = (

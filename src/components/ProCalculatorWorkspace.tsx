@@ -1215,7 +1215,8 @@ export function ProCalculatorWorkspace({
                   <div className="flex flex-col gap-3 border-b border-hairline pb-4 sm:flex-row sm:items-center sm:justify-between">
                     <div>
                       <span className="font-mono text-[11px] font-semibold tracking-[0.08em] text-muted uppercase">
-                        Execution Regime Signal
+                        Execution Regime Signal · Effective @ {outputs.clampedEfficiencyPct}% Eff ·{" "}
+                        {proLive ? "LIVE PRO" : `DELAYED PUBLIC ≥${initialDelayed.delay_minutes}m`}
                       </span>
                       <p className="mt-1 text-xs text-muted">{regimeMeta.headline}</p>
                     </div>
