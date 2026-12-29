@@ -112,7 +112,7 @@ export function TopNavHeader({
             {copy.navPoolDashboard}
           </a>
           <a
-            href="https://arcxbt.net"
+            href="https://arcxbt.ai.studio/docs"
             target="_blank"
             rel="noopener noreferrer"
             className="hidden text-sm font-medium text-muted transition-colors hover:text-ink sm:inline-block"
