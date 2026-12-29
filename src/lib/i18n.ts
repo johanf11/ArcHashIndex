@@ -11,9 +11,8 @@ export interface DashboardCopy {
   regimeNeutral: string;
   regimeBuySpot: string;
   kpiP50Label: string;
+  kpiHashpriceLabel: string;
   kpiNetworkYieldLabel: string;
-  kpiAllInLabel: string;
-  kpiAllInSub: string;
   kpiSpreadLabel: string;
   kpiUtilLabel: string;
   chartTitle: string;
@@ -45,11 +44,10 @@ export const DASHBOARD_COPY: Record<Locale, DashboardCopy> = {
     regimeNeutral: "Neutral Regime",
     regimeBuySpot: "Buy Spot Regime",
     kpiP50Label: "P50 Clearing Rate",
+    kpiHashpriceLabel: "Hashprice",
     kpiNetworkYieldLabel: "Network Yield",
-    kpiAllInLabel: "All-In Cost (85% Eff.)",
-    kpiAllInSub: "incl. 3% fee + haircut",
-    kpiSpreadLabel: "Rent Advantage",
-    kpiUtilLabel: "Utilization",
+    kpiSpreadLabel: "Spread vs. Yield",
+    kpiUtilLabel: "Utilization Rate",
     chartTitle: "Hashprice vs. P50 Clearing Rate",
     chartSubtitle: "Delayed 30 min · Independent XBT (Blake2b) order-book median benchmark",
     sheetTitle: "Free Google Sheets Live CSV Feed",
@@ -77,11 +75,10 @@ export const DASHBOARD_COPY: Record<Locale, DashboardCopy> = {
     regimeNeutral: "Régimen Neutral",
     regimeBuySpot: "Régimen Buy Spot",
     kpiP50Label: "Tarifa P50",
+    kpiHashpriceLabel: "Hashprice",
     kpiNetworkYieldLabel: "Rendimiento de Red",
-    kpiAllInLabel: "Costo Total (85% Ef.)",
-    kpiAllInSub: "incl. 3% tarifa + merma",
-    kpiSpreadLabel: "Ventaja de Alquiler",
-    kpiUtilLabel: "Utilización",
+    kpiSpreadLabel: "Spread vs. Rendimiento",
+    kpiUtilLabel: "Tasa de Utilización",
     chartTitle: "Hashprice vs. Tarifa P50",
     chartSubtitle: "Retraso de 30 min · Mediana del libro de órdenes XBT (Blake2b)",
     sheetTitle: "Feed CSV en Vivo para Google Sheets",
@@ -109,11 +106,10 @@ export const DASHBOARD_COPY: Record<Locale, DashboardCopy> = {
     regimeNeutral: "Régime Neutre",
     regimeBuySpot: "Régime Buy Spot",
     kpiP50Label: "Taux P50",
+    kpiHashpriceLabel: "Hashprice",
     kpiNetworkYieldLabel: "Rendement Réseau",
-    kpiAllInLabel: "Coût Tout-Compris (85%)",
-    kpiAllInSub: "frais 3% + décote inclus",
-    kpiSpreadLabel: "Avantage Location",
-    kpiUtilLabel: "Utilisation",
+    kpiSpreadLabel: "Spread vs. Rendement",
+    kpiUtilLabel: "Taux d'Utilisation",
     chartTitle: "Hashprice vs. Taux P50",
     chartSubtitle: "Délai de 30 min · Médiane du carnet d'ordres XBT (Blake2b)",
     sheetTitle: "Flux CSV en Direct Google Sheets",
