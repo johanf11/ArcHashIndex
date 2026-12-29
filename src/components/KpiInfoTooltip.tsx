@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { Info } from "lucide-react";
 
@@ -8,6 +9,8 @@ interface KpiInfoTooltipProps {
   title?: string;
   definition: string;
   formula: string;
+  actionHref?: string;
+  actionLabel?: string;
   /** Desktop horizontal alignment to prevent viewport edge clipping on outer cards. */
   desktopAlign?: "left" | "right" | "center";
 }
@@ -17,6 +20,8 @@ export function KpiInfoTooltip({
   title,
   definition,
   formula,
+  actionHref,
+  actionLabel,
   desktopAlign = "right",
 }: KpiInfoTooltipProps) {
   const [hoverOpen, setHoverOpen] = useState(false);
@@ -97,6 +102,14 @@ export function KpiInfoTooltip({
           <div className="mt-2.5 whitespace-normal break-words rounded-lg border border-hairline bg-surface px-2.5 py-1.5 font-mono text-[11px] leading-snug tracking-normal text-muted normal-case">
             {formula}
           </div>
+          {actionHref && actionLabel && (
+            <Link
+              href={actionHref}
+              className="mt-2.5 inline-flex items-center font-sans text-[11px] font-semibold text-baton transition-colors hover:text-baton-hover hover:underline"
+            >
+              {actionLabel}
+            </Link>
+          )}
         </div>
       )}
     </div>

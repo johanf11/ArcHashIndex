@@ -1,5 +1,11 @@
 import { KpiInfoTooltip } from "@/components/KpiInfoTooltip";
 import {
+  DEFAULT_INDIFFERENCE_BUFFER_PCT,
+  MARKETPLACE_FEE_RATE,
+  MAX_BID_CEILING_MULTIPLIER,
+  REFERENCE_EFFICIENCY,
+} from "@/lib/constants";
+import {
   formatHashrateTh,
   formatPct,
   formatSats,
@@ -116,8 +122,10 @@ export function KpiScorecard({ latest, locale = "en" }: KpiScorecardProps) {
             <span className="text-xs font-medium text-muted">{copy.kpiSpreadLabel}</span>
             <KpiInfoTooltip
               label="Spread vs. Yield"
-              definition={`All-In Cost (${formatSats(latest.rent_all_in_85_eff_p50, 0)}, incl. 3% fee & 15% delivered efficiency drag) vs. Network Yield. Regime guardrails use a ±15% buffer (> +15% Rent Hash, < -15% Buy Spot). Target Max Bid (+20%): ${formatSats(latest.max_bid_ceiling, 0)}.`}
-              formula="Spread = (Yield - All-In) / All-In | All-In = P50 × 1.03 / 0.85"
+              definition={`Compares effective rental cost (${Math.round(MARKETPLACE_FEE_RATE * 100)}% fee, ${Math.round(REFERENCE_EFFICIENCY * 100)}% est. efficiency) against Network Yield. + means renting is below yield; - means above yield. Regime uses a ±${DEFAULT_INDIFFERENCE_BUFFER_PCT}% buffer and ≤ +${Math.round((MAX_BID_CEILING_MULTIPLIER - 1) * 100)}% target ceiling.`}
+              formula={`Spread = (Yield - All-In) / All-In | All-In = P50 × ${(1 + MARKETPLACE_FEE_RATE).toFixed(2)} / ${REFERENCE_EFFICIENCY.toFixed(2)}`}
+              actionHref="/calculator"
+              actionLabel="Open /calculator for custom bid math →"
             />
           </div>
           <div
