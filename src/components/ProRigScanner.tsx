@@ -492,16 +492,16 @@ export function ProRigScanner({
     <section
       id="pro-rig-scanner"
       aria-label="Available Rigs and Order-Book Scanner"
-      className="panel mt-6 overflow-hidden"
+      className="mt-6 overflow-hidden rounded-2xl border border-hairline bg-surface-elevated shadow-subtle"
     >
       {/* Header Bar */}
-      <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+      <div className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-sm font-semibold tracking-[-0.015em] text-ink">
+            <h2 className="text-base font-semibold tracking-[-0.015em] text-ink">
               Available Rigs &amp; Order-Book Scanner
             </h2>
-            <span className="rounded-md border border-hairline bg-surface px-2 py-0.5 font-mono text-[10px] font-semibold tracking-[0.06em] text-muted uppercase">
+            <span className="rounded-full border border-hairline bg-surface px-2.5 py-0.5 text-[11px] font-medium text-muted">
               15m Snapshot
             </span>
             {data && (
@@ -515,7 +515,7 @@ export function ProRigScanner({
               Filter live BLAKE2b order-book listings by your target ask &amp; delivered efficiency
               with 1-click rig deep links.
             </span>
-            <span className="inline-flex items-center gap-2.5 font-mono text-[11px]">
+            <span className="inline-flex items-center gap-2.5 text-[11px]">
               <a
                 href={mrrMarketplaceUrl}
                 target="_blank"
@@ -547,13 +547,25 @@ export function ProRigScanner({
             type="button"
             disabled={!hasCredentials || loading}
             onClick={handlePrimaryToggle}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-baton px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-baton-hover focus:ring-2 focus:ring-baton/30 focus:outline-none disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-full bg-baton px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-baton-hover focus:ring-2 focus:ring-baton/30 focus:outline-none disabled:opacity-50"
           >
             <Search className="h-3.5 w-3.5" aria-hidden="true" />
-            <span className="tabular-nums">
-              {filterMode === "both"
-                ? `Find Rigs ≤ ${normalizedMaxAsk.toLocaleString("en-US")} sats · ≥ ${effLabel}% eff`
-                : `Find Rigs ≤ ${normalizedMaxAsk.toLocaleString("en-US")} sats`}
+            <span>
+              {filterMode === "both" ? (
+                <>
+                  Find Rigs{" "}
+                  <span className="font-mono tabular-nums">
+                    ≤ {normalizedMaxAsk.toLocaleString("en-US")} sats · ≥ {effLabel}% eff
+                  </span>
+                </>
+              ) : (
+                <>
+                  Find Rigs{" "}
+                  <span className="font-mono tabular-nums">
+                    ≤ {normalizedMaxAsk.toLocaleString("en-US")} sats
+                  </span>
+                </>
+              )}
             </span>
           </button>
 
@@ -562,7 +574,7 @@ export function ProRigScanner({
             type="button"
             aria-expanded={expanded}
             onClick={() => onExpandedChange(!expanded)}
-            className="inline-flex items-center gap-1 rounded-lg border border-hairline bg-surface-elevated px-2.5 py-2 font-mono text-xs font-medium text-muted transition-colors hover:border-hairline-strong hover:text-ink"
+            className="inline-flex items-center gap-1 rounded-full border border-hairline bg-surface-elevated px-3.5 py-2 text-xs font-medium text-muted transition-colors hover:border-hairline-strong hover:text-ink"
           >
             <span>{expanded ? "Hide" : "Expand"}</span>
             {expanded ? (
@@ -578,20 +590,25 @@ export function ProRigScanner({
       {expanded && (
         <div className="border-t border-hairline">
           {/* Sub-bar: Liquidity Coverage Pill + Combo Mode Toggle + Status Filter + Refresh */}
-          <div className="flex flex-col gap-3 bg-canvas/70 px-4 py-3 lg:flex-row lg:items-center lg:justify-between sm:px-5">
+          <div className="flex flex-col gap-3 bg-canvas/60 px-5 py-3 lg:flex-row lg:items-center lg:justify-between sm:px-6">
             <div className="min-w-0 flex-1 flex flex-wrap items-center gap-2">
               {data ? (
                 matchingRigs === 0 && filterMode === "both" ? (
                   <>
                     <span
                       id="liquidity-coverage-pill"
-                      className="inline-flex items-center gap-1.5 rounded-full border border-status-maturing/30 bg-status-maturing/10 px-3 py-1 font-mono text-[11px] font-semibold text-status-maturing tabular-nums"
+                      className="inline-flex items-center gap-1.5 rounded-full border border-status-maturing/30 bg-status-maturing/10 px-3 py-1 text-xs font-medium text-status-maturing"
                     >
                       <span
                         className="h-2 w-2 rounded-full bg-status-maturing"
                         aria-hidden="true"
                       />
-                      No rigs ≥ {effLabel}% eff at ≤ {normalizedMaxAsk.toLocaleString("en-US")} sats
+                      <span>
+                        No rigs{" "}
+                        <span className="font-mono tabular-nums">
+                          ≥ {effLabel}% eff at ≤ {normalizedMaxAsk.toLocaleString("en-US")} sats
+                        </span>
+                      </span>
                     </span>
 
                     {filtered.priceOnlyCount > 0 && (
@@ -599,9 +616,10 @@ export function ProRigScanner({
                         id="switch-price-only-btn"
                         type="button"
                         onClick={() => setFilterMode("price_only")}
-                        className="rounded-md border border-hairline bg-surface-elevated px-2.5 py-1 font-mono text-[11px] font-semibold text-ink transition-colors hover:border-baton hover:text-baton"
+                        className="rounded-full border border-hairline bg-surface-elevated px-3 py-1 text-xs font-medium text-ink transition-colors hover:border-baton hover:text-baton"
                       >
-                        Switch to Price Only ({filtered.priceOnlyCount})
+                        Switch to Price Only (
+                        <span className="font-mono tabular-nums">{filtered.priceOnlyCount}</span>)
                       </button>
                     )}
 
@@ -610,9 +628,12 @@ export function ProRigScanner({
                         id="lower-eff-btn"
                         type="button"
                         onClick={() => onLowerEfficiency(suggestedLowerEff)}
-                        className="rounded-md border border-baton/35 bg-baton/10 px-2.5 py-1 font-mono text-[11px] font-semibold text-baton transition-colors hover:bg-baton hover:text-white"
+                        className="rounded-full border border-baton/35 bg-baton/10 px-3 py-1 text-xs font-medium text-baton transition-colors hover:bg-baton hover:text-white"
                       >
-                        Lower Eff to {suggestedLowerEff.toFixed(1)}%
+                        Lower Eff to{" "}
+                        <span className="font-mono tabular-nums">
+                          {suggestedLowerEff.toFixed(1)}%
+                        </span>
                       </button>
                     )}
                   </>
@@ -620,7 +641,7 @@ export function ProRigScanner({
                   <>
                     <span
                       id="liquidity-coverage-pill"
-                      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-[11px] font-semibold tabular-nums ${
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium ${
                         sufficientLiquidity
                           ? "border-status-healthy/30 bg-status-healthy/10 text-status-healthy"
                           : "border-status-maturing/30 bg-status-maturing/10 text-status-maturing"
@@ -632,17 +653,24 @@ export function ProRigScanner({
                         }`}
                         aria-hidden="true"
                       />
-                      {sufficientLiquidity ? "Sufficient Liquidity" : "Partial Liquidity"} ·{" "}
-                      {formatHashrateTh(matchingAvailTh)} avail vs.{" "}
-                      {formatHashrateTh(requiredHashrateThs)} needed (
-                      {matchingRigs.toLocaleString("en-US")}{" "}
-                      {matchingRigs === 1 ? "rig" : "rigs"}
-                      {filterMode === "both" ? ` · ≥ ${effLabel}% eff` : ""})
+                      <span>
+                        {sufficientLiquidity ? "Sufficient Liquidity" : "Partial Liquidity"} ·{" "}
+                        <span className="font-mono tabular-nums">
+                          {formatHashrateTh(matchingAvailTh)} avail vs.{" "}
+                          {formatHashrateTh(requiredHashrateThs)} needed (
+                          {matchingRigs.toLocaleString("en-US")}{" "}
+                          {matchingRigs === 1 ? "rig" : "rigs"}
+                          {filterMode === "both" ? ` · ≥ ${effLabel}% eff` : ""})
+                        </span>
+                      </span>
                     </span>
 
                     {cheapestSats !== null && (
-                      <span className="font-mono text-xs text-muted tabular-nums">
-                        Floor {Math.round(cheapestSats).toLocaleString("en-US")} sats
+                      <span className="text-xs text-muted">
+                        Floor{" "}
+                        <span className="font-mono font-medium text-ink tabular-nums">
+                          {Math.round(cheapestSats).toLocaleString("en-US")} sats
+                        </span>
                       </span>
                     )}
 
@@ -652,7 +680,7 @@ export function ProRigScanner({
                         <button
                           type="button"
                           onClick={() => setFilterMode("price_only")}
-                          className="rounded-md border border-hairline bg-surface-elevated px-2 py-0.5 font-mono text-[11px] font-medium text-muted transition-colors hover:border-baton hover:text-baton"
+                          className="rounded-full border border-hairline bg-surface-elevated px-2.5 py-0.5 text-xs font-medium text-muted transition-colors hover:border-baton hover:text-baton"
                         >
                           Show Price Only ({filtered.priceOnlyCount})
                         </button>
@@ -660,10 +688,18 @@ export function ProRigScanner({
                   </>
                 )
               ) : (
-                <span className="font-mono text-xs text-muted">
-                  {loading
-                    ? `Scanning order book ≤ ${normalizedMaxAsk.toLocaleString("en-US")} sats/TH/d...`
-                    : "Ready to scan latest 15-minute order-book snapshot."}
+                <span className="text-xs text-muted">
+                  {loading ? (
+                    <>
+                      Scanning order book{" "}
+                      <span className="font-mono tabular-nums">
+                        ≤ {normalizedMaxAsk.toLocaleString("en-US")} sats/TH/d
+                      </span>
+                      ...
+                    </>
+                  ) : (
+                    "Ready to scan latest 15-minute order-book snapshot."
+                  )}
                 </span>
               )}
             </div>
@@ -672,13 +708,13 @@ export function ProRigScanner({
               <div
                 role="group"
                 aria-label="Filter mode toggle"
-                className="inline-flex rounded-lg border border-hairline bg-surface p-0.5"
+                className="inline-flex rounded-full border border-hairline bg-surface p-0.5"
               >
                 <button
                   id="scanner-mode-both"
                   type="button"
                   onClick={() => setFilterMode("both")}
-                  className={`rounded-md px-2.5 py-1 font-mono text-[11px] font-semibold transition-colors ${
+                  className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
                     filterMode === "both"
                       ? "bg-surface-elevated text-ink shadow-subtle"
                       : "text-muted hover:text-ink"
@@ -690,7 +726,7 @@ export function ProRigScanner({
                   id="scanner-mode-price-only"
                   type="button"
                   onClick={() => setFilterMode("price_only")}
-                  className={`rounded-md px-2.5 py-1 font-mono text-[11px] font-semibold transition-colors ${
+                  className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
                     filterMode === "price_only"
                       ? "bg-surface-elevated text-ink shadow-subtle"
                       : "text-muted hover:text-ink"
@@ -703,12 +739,12 @@ export function ProRigScanner({
               <div
                 role="group"
                 aria-label="Listing status filter"
-                className="inline-flex rounded-lg border border-hairline bg-surface p-0.5"
+                className="inline-flex rounded-full border border-hairline bg-surface p-0.5"
               >
                 <button
                   type="button"
                   onClick={() => setStatusFilter("available")}
-                  className={`rounded-md px-2.5 py-1 font-mono text-[11px] font-semibold transition-colors ${
+                  className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
                     statusFilter === "available"
                       ? "bg-surface-elevated text-ink shadow-subtle"
                       : "text-muted hover:text-ink"
@@ -719,7 +755,7 @@ export function ProRigScanner({
                 <button
                   type="button"
                   onClick={() => setStatusFilter("all")}
-                  className={`rounded-md px-2.5 py-1 font-mono text-[11px] font-semibold transition-colors ${
+                  className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
                     statusFilter === "all"
                       ? "bg-surface-elevated text-ink shadow-subtle"
                       : "text-muted hover:text-ink"
@@ -733,7 +769,7 @@ export function ProRigScanner({
                 type="button"
                 disabled={loading || !hasCredentials}
                 onClick={() => void fetchListings(normalizedMaxAsk, statusFilter)}
-                className="inline-flex items-center gap-1 rounded-lg border border-hairline bg-surface-elevated px-2.5 py-1.5 font-mono text-[11px] font-medium text-ink transition-colors hover:border-baton hover:text-baton disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-full border border-hairline bg-surface-elevated px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:border-baton hover:text-baton disabled:opacity-50"
               >
                 <RefreshCw
                   className={`h-3 w-3 ${loading ? "animate-spin" : ""}`}
@@ -809,22 +845,22 @@ export function ProRigScanner({
             <div className="overflow-x-auto">
               <table className="w-full min-w-[700px] border-collapse text-left">
                 <thead>
-                  <tr className="border-y border-hairline bg-surface font-sans text-[11px] font-semibold tracking-[0.05em] text-muted uppercase">
-                    <th className="px-4 py-2.5 sm:px-5">Rig</th>
-                    <th className="px-3 py-2.5 text-right">Ask (sats/TH/d)</th>
-                    <th className="px-3 py-2.5 text-right">Posted TH/s</th>
-                    <th className="px-3 py-2.5 text-right">Delivered Eff %</th>
-                    <th className="px-3 py-2.5 text-right">
+                  <tr className="border-y border-hairline bg-surface/50 font-sans text-xs font-medium text-muted">
+                    <th className="px-5 py-3 sm:px-6">Rig</th>
+                    <th className="px-3 py-3 text-right">Ask (sats/TH/d)</th>
+                    <th className="px-3 py-3 text-right">Posted TH/s</th>
+                    <th className="px-3 py-3 text-right">Delivered Eff %</th>
+                    <th className="px-3 py-3 text-right">
                       <span className="inline-flex items-center justify-end gap-1">
                         <span>RPI</span>
                         <RpiHeaderTooltip />
                       </span>
                     </th>
-                    <th className="px-3 py-2.5 text-right">Min–Max Hours</th>
-                    <th className="px-4 py-2.5 text-right sm:px-5">Action</th>
+                    <th className="px-3 py-3 text-right">Min–Max Hours</th>
+                    <th className="px-5 py-3 text-right sm:px-6">Action</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-hairline text-xs">
+                <tbody className="text-xs">
                   {displayedListings.map((listing) => {
                     const belowBreakeven =
                       breakevenRawAskSats > 0 && listing.ask_sats_th_day <= breakevenRawAskSats;
@@ -837,26 +873,26 @@ export function ProRigScanner({
                     return (
                       <tr
                         key={`${listing.source}:${listing.rig_id}`}
-                        className="odd:bg-surface-elevated even:bg-surface/45 transition-colors hover:bg-surface/80"
+                        className="border-b border-hairline/70 transition-colors last:border-b-0 hover:bg-surface/60"
                       >
-                        <td className="px-4 py-2.5 sm:px-5">
+                        <td className="px-5 py-3 sm:px-6">
                           <div className="flex items-center gap-2">
                             <span className="font-mono font-semibold text-ink">
                               {formatRigLabel(listing)}
                             </span>
                             {listing.region && (
-                              <span className="rounded border border-hairline bg-surface px-1.5 py-0.5 font-mono text-[10px] text-muted">
+                              <span className="rounded-full border border-hairline bg-surface px-2 py-0.5 text-[10px] font-medium text-muted">
                                 {listing.region}
                               </span>
                             )}
                             {listing.status !== "available" && (
-                              <span className="rounded border border-status-maturing/30 bg-status-maturing/10 px-1.5 py-0.5 font-mono text-[10px] font-medium text-status-maturing uppercase">
+                              <span className="rounded-full border border-status-maturing/30 bg-status-maturing/10 px-2 py-0.5 text-[10px] font-medium text-status-maturing uppercase">
                                 {listing.status}
                               </span>
                             )}
                           </div>
                         </td>
-                        <td className="px-3 py-2.5 text-right font-mono font-semibold text-ink tabular-nums">
+                        <td className="px-3 py-3 text-right font-mono font-semibold text-ink tabular-nums">
                           <span className="inline-flex items-center justify-end gap-1.5">
                             {belowBreakeven && (
                               <span
@@ -870,13 +906,13 @@ export function ProRigScanner({
                             </span>
                           </span>
                         </td>
-                        <td className="px-3 py-2.5 text-right font-mono text-ink tabular-nums">
+                        <td className="px-3 py-3 text-right font-mono text-ink tabular-nums">
                           {listing.posted_hash_th.toLocaleString("en-US", {
                             minimumFractionDigits: 2,
                             maximumFractionDigits: 2,
                           })}
                         </td>
-                        <td className="px-3 py-2.5 text-right font-mono tabular-nums">
+                        <td className="px-3 py-3 text-right font-mono tabular-nums">
                           {meetsEffTarget ? (
                             <span className="inline-flex items-center justify-end gap-1 font-semibold text-status-healthy">
                               <Check className="h-3 w-3" aria-hidden="true" />
@@ -890,20 +926,20 @@ export function ProRigScanner({
                             <span className="text-muted">—</span>
                           )}
                         </td>
-                        <td className="px-3 py-2.5 text-right font-mono text-ink tabular-nums">
+                        <td className="px-3 py-3 text-right font-mono text-ink tabular-nums">
                           {listing.rpi_score !== null ? listing.rpi_score.toFixed(1) : "—"}
                         </td>
-                        <td className="px-3 py-2.5 text-right font-mono text-muted tabular-nums">
+                        <td className="px-3 py-3 text-right font-mono text-muted tabular-nums">
                           {formatRigHours(listing.min_hours, listing.max_hours)}
                         </td>
-                        <td className="px-4 py-2.5 text-right sm:px-5">
+                        <td className="px-5 py-3 text-right sm:px-6">
                           <a
                             href={listing.deep_link}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 rounded-md bg-baton px-2.5 py-1 font-mono text-[11px] font-semibold text-white transition-colors hover:bg-baton-hover"
+                            className="inline-flex items-center gap-1 rounded-full bg-baton px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-baton-hover"
                           >
-                            <span>Rent ↗</span>
+                            <span>Rent →</span>
                           </a>
                         </td>
                       </tr>

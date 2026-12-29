@@ -9,6 +9,11 @@ import { DASHBOARD_COPY, type Locale } from "@/lib/i18n";
 interface TopNavHeaderProps {
   locale: Locale;
   onLocaleChange: (next: Locale) => void;
+  sectionLabel?: string;
+  showBackToIndex?: boolean;
+  showProButton?: boolean;
+  isProActive?: boolean;
+  onLockSession?: () => void;
 }
 
 const LOCALES: readonly { code: Locale; label: string }[] = [
@@ -17,7 +22,15 @@ const LOCALES: readonly { code: Locale; label: string }[] = [
   { code: "fr", label: "FR" },
 ];
 
-export function TopNavHeader({ locale, onLocaleChange }: TopNavHeaderProps) {
+export function TopNavHeader({
+  locale,
+  onLocaleChange,
+  sectionLabel,
+  showBackToIndex = false,
+  showProButton = true,
+  isProActive = false,
+  onLockSession,
+}: TopNavHeaderProps) {
   const [darkMode, setDarkMode] = useState(false);
   const [langOpen, setLangOpen] = useState(false);
   const langRef = useRef<HTMLDivElement>(null);
@@ -69,19 +82,27 @@ export function TopNavHeader({ locale, onLocaleChange }: TopNavHeaderProps) {
   return (
     <header className="border-b border-hairline bg-canvas/90 backdrop-blur-sm">
       <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-4 py-3.5 sm:px-6 lg:px-8">
-        {/* Left: ArcXBT Logo + Hash Index */}
+        {/* Left: ArcXBT Logo + Section Label + Optional Back Link */}
         <div className="flex items-center gap-3">
           <Link href="/" className="focus:outline-none">
             <ArcLogo variant="auto" />
           </Link>
           <span className="hidden h-4 w-px bg-hairline sm:inline-block" aria-hidden="true" />
           <span className="hidden text-sm font-medium text-muted sm:inline-block">
-            {copy.navHashIndex}
+            {sectionLabel ?? copy.navHashIndex}
           </span>
+          {showBackToIndex && (
+            <Link
+              href="/"
+              className="hidden items-center gap-1 rounded-full border border-hairline bg-surface-elevated px-2.5 py-1 text-xs font-medium text-muted transition-colors hover:border-hairline-strong hover:text-ink md:inline-flex"
+            >
+              <span>← {copy.navHashIndex}</span>
+            </Link>
+          )}
         </div>
 
-        {/* Right: Pool Dashboard, Docs, Pro Calculator pill, Theme toggle, Gear EN/ES/FR */}
-        <nav aria-label="Primary navigation" className="flex items-center gap-2 sm:gap-4">
+        {/* Right: Pool Dashboard, Docs, Pro Status/Button, Theme toggle, Gear EN/ES/FR */}
+        <nav aria-label="Primary navigation" className="flex items-center gap-2 sm:gap-3.5">
           <a
             href="https://pool.arcxbt.net"
             target="_blank"
@@ -99,12 +120,32 @@ export function TopNavHeader({ locale, onLocaleChange }: TopNavHeaderProps) {
             {copy.navDocs}
           </a>
 
-          <Link
-            href="/calculator"
-            className="inline-flex items-center rounded-full bg-baton px-4 py-1.5 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-baton-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-baton/40"
-          >
-            {copy.navProCalculator}
-          </Link>
+          {isProActive && (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-status-healthy/25 bg-status-healthy/10 px-3 py-1 text-xs font-medium text-status-healthy">
+              <span className="h-1.5 w-1.5 rounded-full bg-status-healthy" aria-hidden="true" />
+              <span>Pro Active</span>
+            </span>
+          )}
+
+          {onLockSession && (
+            <button
+              id="header-lock-session-btn"
+              type="button"
+              onClick={onLockSession}
+              className="inline-flex items-center rounded-full border border-hairline bg-surface-elevated px-3.5 py-1.5 text-xs font-medium text-ink transition-colors hover:border-hairline-strong hover:bg-surface focus:outline-none focus-visible:ring-2 focus-visible:ring-baton/30"
+            >
+              Lock Session
+            </button>
+          )}
+
+          {showProButton && (
+            <Link
+              href="/calculator"
+              className="inline-flex items-center rounded-full bg-baton px-4 py-1.5 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-baton-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-baton/40"
+            >
+              {copy.navProCalculator}
+            </Link>
+          )}
 
           <button
             id="theme-toggle-btn"

@@ -1,9 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
-  ArrowLeft,
   Check,
   CheckCircle2,
   Copy,
@@ -14,12 +13,13 @@ import {
   ShieldCheck,
   Unlock,
 } from "lucide-react";
-import { ArcLogo } from "@/components/ArcLogo";
+import { TopNavHeader } from "@/components/TopNavHeader";
 import {
   clampEfficiencyPct,
   computeHashArbitrage,
   type CalculatorRegimeSignal,
 } from "@/lib/arbitrage";
+import type { Locale } from "@/lib/i18n";
 import {
   DEFAULT_INDIFFERENCE_BUFFER_PCT,
   isPlaceholderPaymentValue,
@@ -92,6 +92,29 @@ export function ProCalculatorWorkspace({
   mrrMarketplaceUrl,
   hasMrrReferral,
 }: ProCalculatorWorkspaceProps) {
+  // Theme-aware header language state
+  const [locale, setLocale] = useState<Locale>("en");
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem("arcxbt-locale");
+      if (saved === "en" || saved === "es" || saved === "fr") {
+        setLocale(saved);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  function handleLocaleChange(next: Locale) {
+    setLocale(next);
+    try {
+      window.localStorage.setItem("arcxbt-locale", next);
+    } catch {
+      // ignore
+    }
+  }
+
   // Pro pass & early access unlock state (strictly verified server-side)
   const [walletInput, setWalletInput] = useState("");
   const [subscription, setSubscription] = useState<ProSubscriptionInfo | null>(null);
@@ -380,100 +403,72 @@ export function ProCalculatorWorkspace({
 
   return (
     <div className="min-h-screen bg-canvas text-ink">
-      {/* Charcoal Hero / Top Nav Contrast Strip with 3px Baton Orange bottom border */}
-      <header className="border-b-[3px] border-baton bg-charcoal text-white">
-        <div className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
-          <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
-            <div>
-              <div className="flex flex-wrap items-center gap-3">
-                <Link href="/" className="focus:outline-none">
-                  <ArcLogo variant="dark" />
-                </Link>
-                <span className="h-4 w-px bg-charcoal-border" aria-hidden="true" />
-                <Link
-                  href="/"
-                  className="inline-flex items-center gap-1.5 font-mono text-[11px] font-medium text-[#9BA1AA] transition-colors hover:text-white"
-                >
-                  <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Public Index</span>
-                </Link>
-                <span className="text-charcoal-border" aria-hidden="true">
-                  /
-                </span>
-                <span className="font-mono text-[11px] font-semibold tracking-[0.1em] text-baton uppercase">
-                  xbt_blake2b · Pro Arbitrage Terminal
-                </span>
-              </div>
+      <TopNavHeader
+        locale={locale}
+        onLocaleChange={handleLocaleChange}
+        sectionLabel="Pro Calculator"
+        showBackToIndex
+        showProButton={false}
+        isProActive={isProUnlocked}
+        onLockSession={isProUnlocked ? handleLockSession : undefined}
+      />
 
-              <h1 className="mt-4 text-2xl font-bold tracking-[-0.03em] text-white sm:text-[32px] sm:leading-[1.15]">
-                Pro Hash Arbitrage Calculator
-              </h1>
-              <p className="mt-1.5 text-sm text-[#D1D5DB]">
-                {isProUnlocked
-                  ? isAdminSession
-                    ? "Early Access Pro session active — real-time P10–P90 feed & Pro Google Sheet unlocked"
-                    : "Live real-time P10–P90 feed unlocked via verified XBT sat pass"
-                  : isFoundingPhase
-                    ? "Locked to active XBT sat pass holders — Founding Miner Intro rates active"
-                    : "Locked to active XBT sat pass holders (1, 3, or 6-month passes)"}
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-3">
-              {isProUnlocked ? (
-                <button
-                  id="open-importdata-modal-btn"
-                  type="button"
-                  onClick={() => setSheetModalOpen(true)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-charcoal-border bg-charcoal-surface px-3.5 py-2 font-mono text-xs font-medium text-white transition-colors hover:border-baton hover:text-baton"
-                >
-                  <FileSpreadsheet className="h-3.5 w-3.5 text-baton" aria-hidden="true" />
-                  <span>Pro Sheet =IMPORTDATA</span>
-                </button>
-              ) : (
-                <span className="inline-flex items-center gap-1.5 rounded-lg border border-baton/40 bg-baton/15 px-3 py-1.5 font-mono text-[11px] font-semibold tracking-[0.06em] text-baton uppercase">
-                  <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-                  Sat Pass Required
-                </span>
-              )}
-
-              <span className="font-mono text-xs text-[#9BA1AA] tabular-nums">
-                Feed: {formatUtcTimestamp(activeSnapshotTs)}
-              </span>
-            </div>
-          </div>
-        </div>
-      </header>
-
-      <div className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+      <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
         {!isProUnlocked ? (
           /* LOCKED PRO ACCESS GATE */
           <main className="mx-auto max-w-4xl space-y-6">
-            <section aria-label="Pro XBT Wallet Verification" className="panel p-6 sm:p-8">
-              <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-                <div className="flex items-start gap-3.5">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-baton/25 bg-baton/10 text-baton">
-                    <Lock className="h-5 w-5" aria-hidden="true" />
+            {/* Clean Hero (Flat on Canvas, No Black Banner) */}
+            <section aria-label="Pro Calculator Overview" className="pb-2">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-baton/25 bg-baton/10 px-3 py-1 text-xs font-medium text-baton">
+                  <span className="h-1.5 w-1.5 rounded-full bg-baton" aria-hidden="true" />
+                  <span>
+                    {isFoundingPhase ? "Founding Miner Rate" : "Standard Rate"} · Wallet-Gated
+                  </span>
+                </span>
+                <span className="text-xs text-muted">
+                  Feed:{" "}
+                  <span className="font-mono text-ink tabular-nums">
+                    {formatUtcTimestamp(activeSnapshotTs)}
+                  </span>
+                </span>
+              </div>
+
+              <h1 className="mt-4 text-3xl font-bold tracking-[-0.03em] text-ink sm:text-[38px] sm:leading-[1.12]">
+                Pro Hash Arbitrage Calculator
+              </h1>
+              <p className="mt-2 max-w-2xl text-sm text-muted sm:text-[15px]">
+                Enter your public XBT address to unlock live P10–P90 rates, break-even modeling,
+                and the Pro Google Sheet.
+              </p>
+            </section>
+
+            {/* Unlock Card */}
+            <section
+              aria-label="Pro XBT Wallet Verification"
+              className="rounded-2xl border border-hairline bg-surface-elevated p-6 shadow-subtle sm:p-8"
+            >
+              <div className="flex items-start gap-3.5">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-baton/25 bg-baton/10 text-baton">
+                  <Lock className="h-5 w-5" aria-hidden="true" />
+                </div>
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="text-base font-semibold tracking-[-0.015em] text-ink">
+                      Unlock with your XBT wallet
+                    </h2>
+                    <span className="rounded-full border border-hairline bg-surface px-2.5 py-0.5 text-[11px] font-medium text-muted">
+                      No passwords
+                    </span>
                   </div>
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="text-lg font-bold tracking-[-0.02em] text-ink">
-                        Unlock Pro Hash Arbitrage Calculator
-                      </h2>
-                      <span className="rounded-lg border border-hairline bg-surface px-2.5 py-0.5 font-mono text-[10px] font-semibold tracking-[0.06em] text-muted uppercase">
-                        PRO GATED
-                      </span>
-                    </div>
-                    <p className="mt-1.5 text-sm leading-relaxed text-muted">
-                      No passwords or custodial accounts. Enter your public XBT wallet address with
-                      an active sat pass to access live P10–P90 order-book rates, break-even
-                      modeling, and the Pro Google Sheet template.
-                    </p>
-                  </div>
+                  <p className="mt-1 text-sm leading-relaxed text-muted">
+                    Verify your public XBT address with an active sat pass for zero-delay order-book
+                    rates and live rig scanning.
+                  </p>
                 </div>
               </div>
 
-              <form onSubmit={handleVerifyWallet} className="mt-6 flex flex-col gap-2.5 sm:flex-row">
+              <form onSubmit={handleVerifyWallet} className="mt-6 flex flex-col gap-3 sm:flex-row">
                 <label htmlFor="xbt-wallet-input" className="sr-only">
                   Public XBT Wallet Address
                 </label>
@@ -490,14 +485,14 @@ export function ProCalculatorWorkspace({
                     placeholder="Enter public XBT address (e.g. bc1q...)"
                     autoComplete="off"
                     spellCheck={false}
-                    className="w-full rounded-lg border border-hairline bg-surface-elevated py-2.5 pr-3.5 pl-10 font-mono text-xs text-ink placeholder:text-muted focus:border-baton focus:ring-2 focus:ring-baton/20 focus:outline-none"
+                    className="w-full rounded-xl border border-hairline bg-canvas py-2.5 pr-4 pl-10 font-mono text-xs text-ink placeholder:text-muted focus:border-baton focus:bg-surface-elevated focus:ring-2 focus:ring-baton/20 focus:outline-none"
                   />
                 </div>
                 <button
                   id="verify-pro-wallet-btn"
                   type="submit"
                   disabled={verifying}
-                  className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg bg-baton px-5 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-baton-hover focus:ring-2 focus:ring-baton/30 focus:outline-none disabled:opacity-50"
+                  className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full bg-baton px-6 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-baton-hover focus:ring-2 focus:ring-baton/30 focus:outline-none disabled:opacity-50"
                 >
                   <Unlock className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>{verifying ? "Verifying..." : "Unlock Pro"}</span>
@@ -508,7 +503,7 @@ export function ProCalculatorWorkspace({
                 <p
                   id="pro-auth-error"
                   role="alert"
-                  className="mt-3 rounded-lg border border-status-critical/30 bg-status-critical/10 px-3.5 py-2.5 text-xs font-medium text-status-critical"
+                  className="mt-3 rounded-xl border border-status-critical/30 bg-status-critical/10 px-3.5 py-2.5 text-xs font-medium text-status-critical"
                 >
                   {authError}
                 </p>
@@ -518,7 +513,7 @@ export function ProCalculatorWorkspace({
                 <div
                   id="pro-locked-banner"
                   role="status"
-                  className="mt-4 rounded-lg border border-status-maturing/30 bg-status-maturing/10 px-4 py-3"
+                  className="mt-4 rounded-xl border border-status-maturing/30 bg-status-maturing/10 px-4 py-3"
                 >
                   <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
                     <p className="text-xs font-semibold text-status-maturing">
@@ -530,287 +525,291 @@ export function ProCalculatorWorkspace({
                   </div>
                 </div>
               )}
+            </section>
 
-              {/* Locked Monthly Sat Pass Tiers (Phase 1 Founding Miner / Phase 2 Standard) */}
-              <div className="mt-8 border-t border-hairline pt-6">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="text-sm font-semibold text-ink">
-                        Sat Pass Access Tiers
-                      </h3>
-                      {isFoundingPhase ? (
-                        <span
-                          id="founding-miner-rate-badge"
-                          className="rounded-md border border-baton/30 bg-baton/10 px-2.5 py-0.5 font-mono text-[10px] font-semibold tracking-[0.08em] text-baton uppercase"
-                        >
-                          FOUNDING MINER RATE
-                        </span>
-                      ) : (
-                        <span className="rounded-md border border-hairline bg-surface px-2.5 py-0.5 font-mono text-[10px] font-semibold tracking-[0.08em] text-muted uppercase">
-                          STANDARD RATE
-                        </span>
-                      )}
-                    </div>
-                    <p className="mt-1 text-xs text-muted">
-                      Pay in sats to activate instant wallet-bound access — zero recurring billing.
-                    </p>
-                  </div>
-                  <span className="font-mono text-[11px] font-medium text-muted uppercase tabular-nums">
-                    Locked {initialPricing.reset_cycle.locked_month} ·{" "}
-                    {isFoundingPhase ? "1-Month · 3-Month" : "1-Month · 3-Month · 6-Month"}
-                  </span>
-                </div>
-
-                <div
-                  className={`mt-4 grid grid-cols-1 gap-4 ${
-                    activePricingTiers.length === 2 ? "md:grid-cols-2" : "md:grid-cols-3"
-                  }`}
-                >
-                  {activePricingTiers.map((tier) => {
-                    const isBestValue = tier.badge === "Best Value";
-                    return (
-                      <div
-                        key={tier.id}
-                        className={`flex flex-col justify-between rounded-xl border p-4 transition-colors ${
-                          isBestValue
-                            ? "border-baton bg-canvas"
-                            : "border-hairline bg-surface-elevated"
-                        }`}
+            {/* Locked Monthly Sat Pass Tiers */}
+            <section aria-label="Sat Pass Access Tiers" className="pt-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="text-base font-semibold tracking-[-0.015em] text-ink">
+                      Sat Pass Access Tiers
+                    </h2>
+                    {isFoundingPhase ? (
+                      <span
+                        id="founding-miner-rate-badge"
+                        className="rounded-full border border-baton/30 bg-baton/10 px-2.5 py-0.5 text-[11px] font-semibold text-baton"
                       >
-                        <div>
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-xs font-bold text-ink">{tier.label}</span>
-                            {tier.badge && (
-                              <span
-                                className={`rounded-md px-2 py-0.5 font-mono text-[10px] font-semibold tracking-[0.04em] uppercase ${
-                                  isBestValue
-                                    ? "bg-baton text-white"
-                                    : "border border-hairline bg-surface text-ink"
-                                }`}
-                              >
-                                {tier.badge}
-                              </span>
-                            )}
-                          </div>
-                          <div className="mt-3 flex items-baseline gap-1.5">
-                            <span className="font-mono text-2xl font-semibold tracking-tight text-baton tabular-nums">
-                              {tier.price_sats.toLocaleString("en-US")}
-                            </span>
-                            <span className="font-mono text-xs font-medium text-muted">
-                              XBT sats
-                            </span>
-                          </div>
-                          <div className="mt-0.5 font-mono text-[11px] text-muted tabular-nums">
-                            {tier.months === 1 ? (
-                              <>
-                                ~${tier.usd_anchor}/mo
-                                {isFoundingPhase && " · Save vs. $50/mo standard"}
-                              </>
-                            ) : (
-                              <>
-                                ~${tier.usd_anchor} total · ~
-                                {tier.sats_per_month.toLocaleString("en-US")} XBT sats/mo
-                              </>
-                            )}
-                          </div>
-                          <div className="mt-0.5 font-mono text-[10px] text-muted tabular-nums">
-                            {(tier.price_xbt ?? tier.price_btc).toFixed(5)} XBT ·{" "}
-                            {tier.duration_days} days
-                          </div>
-                          <p className="mt-3 text-xs leading-relaxed text-muted">{tier.summary}</p>
-                        </div>
-
-                        <div className="mt-4 border-t border-hairline pt-3">
-                          <ul className="space-y-1.5 text-[11px] text-ink">
-                            <li className="flex items-center gap-1.5">
-                              <CheckCircle2
-                                className="h-3.5 w-3.5 shrink-0 text-status-healthy"
-                                aria-hidden="true"
-                              />
-                              <span>Live P10–P90 &amp; P25 bargain rates</span>
-                            </li>
-                            <li className="flex items-center gap-1.5">
-                              <CheckCircle2
-                                className="h-3.5 w-3.5 shrink-0 text-status-healthy"
-                                aria-hidden="true"
-                              />
-                              <span>Pro Rig Scanner &amp; 1-click MRR deep links</span>
-                            </li>
-                            <li className="flex items-center gap-1.5">
-                              <CheckCircle2
-                                className="h-3.5 w-3.5 shrink-0 text-status-healthy"
-                                aria-hidden="true"
-                              />
-                              <span>Pro Google Sheet &amp; API access</span>
-                            </li>
-                          </ul>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {/* Transparent Phase 2 & Monthly Reset Note */}
-                <p
-                  id="pricing-reset-note"
-                  className="mt-4 rounded-lg border border-hairline bg-surface/70 px-3.5 py-2.5 text-[11px] leading-relaxed text-muted"
-                >
-                  XBT sat prices are locked for the calendar month and reset on the 1st using the
-                  30-day trailing avg XBT/USD from Arc Hash Index (currently{" "}
-                  <span className="font-mono font-medium text-ink tabular-nums">
-                    ~${refXbtUsdFormatted}
-                  </span>
-                  ).{" "}
-                  {isFoundingPhase && p2OneMonth && p2ThreeMonths && p2SixMonths && (
-                    <>
-                      Founding Miner rates lock in early access ahead of standard pricing (
-                      <span className="font-mono font-medium text-ink tabular-nums">
-                        {p2OneMonth.price_sats.toLocaleString("en-US")} XBT sats/mo
-                      </span>{" "}
-                      ·{" "}
-                      <span className="font-mono font-medium text-ink tabular-nums">
-                        {p2ThreeMonths.price_sats.toLocaleString("en-US")} XBT sats/3 mo
-                      </span>{" "}
-                      ·{" "}
-                      <span className="font-mono font-medium text-ink tabular-nums">
-                        {p2SixMonths.price_sats.toLocaleString("en-US")} XBT sats/6 mo
+                        Founding Miner Rate
                       </span>
-                      ).
-                    </>
-                  )}
-                </p>
-              </div>
-
-              {/* Pay & Activate Pass Section (XBT On-Chain) */}
-              <div className="mt-8 border-t border-hairline pt-6">
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div>
-                    <h3 className="text-sm font-semibold text-ink">Pay &amp; Activate Pass</h3>
-                    <p className="mt-0.5 text-xs text-muted">
-                      Send the locked sat tier amount below (add a unique sat suffix, e.g. +1 to +99
-                      sats, if desired for unambiguous on-chain TXID matching), then paste your TXID
-                      for instant unlock.
-                    </p>
-                  </div>
-
-                  <span className="inline-flex shrink-0 items-center rounded-lg border border-hairline bg-surface px-3 py-1.5 font-mono text-[11px] font-semibold text-ink">
-                    XBT (Blake2b) On-Chain
-                  </span>
-                </div>
-
-                {/* Copyable Public Receiving Address Pill */}
-                <div className="mt-4 rounded-xl border border-hairline bg-surface p-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-mono text-[11px] font-semibold tracking-[0.06em] text-muted uppercase">
-                      Public XBT (Blake2b) Treasury Address
-                    </span>
-                    {activePayIsPlaceholder && (
-                      <span className="rounded-md border border-status-maturing/30 bg-status-maturing/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-status-maturing uppercase">
-                        Placeholder · Pending Live Address
+                    ) : (
+                      <span className="rounded-full border border-hairline bg-surface px-2.5 py-0.5 text-[11px] font-medium text-muted">
+                        Standard Rate
                       </span>
                     )}
                   </div>
+                  <p className="mt-0.5 text-xs text-muted">
+                    Pay in XBT sats to activate instant wallet-bound access — zero recurring billing.
+                  </p>
+                </div>
+                <span className="text-xs text-muted">
+                  Locked{" "}
+                  <span className="font-mono text-ink tabular-nums">
+                    {initialPricing.reset_cycle.locked_month}
+                  </span>{" "}
+                  · {isFoundingPhase ? "1-Month · 3-Month" : "1-Month · 3-Month · 6-Month"}
+                </span>
+              </div>
 
-                  <div className="mt-2.5 flex items-center gap-2 rounded-lg border border-hairline bg-surface-elevated px-3 py-2">
-                    <code
-                      id="pro-payment-address-text"
-                      className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap font-mono text-xs font-medium text-ink"
+              <div
+                className={`mt-4 grid grid-cols-1 gap-4 ${
+                  activePricingTiers.length === 2 ? "md:grid-cols-2" : "md:grid-cols-3"
+                }`}
+              >
+                {activePricingTiers.map((tier) => {
+                  const isBestValue = tier.badge === "Best Value";
+                  return (
+                    <div
+                      key={tier.id}
+                      className={`flex flex-col justify-between rounded-2xl border p-6 shadow-subtle transition-colors ${
+                        isBestValue
+                          ? "border-baton bg-surface-elevated"
+                          : "border-hairline bg-surface-elevated"
+                      }`}
                     >
-                      {activePayAddress}
-                    </code>
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-sm font-semibold text-ink">{tier.label}</span>
+                          {tier.badge && (
+                            <span
+                              className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                                isBestValue
+                                  ? "bg-baton text-white"
+                                  : "border border-hairline bg-surface text-ink"
+                              }`}
+                            >
+                              {tier.badge}
+                            </span>
+                          )}
+                        </div>
+                        <div className="mt-3 flex items-baseline gap-1.5">
+                          <span className="font-mono text-2xl font-semibold tracking-tight text-baton tabular-nums">
+                            {tier.price_sats.toLocaleString("en-US")}
+                          </span>
+                          <span className="text-xs font-medium text-muted">XBT sats</span>
+                        </div>
+                        <div className="mt-1 font-mono text-[11px] text-muted tabular-nums">
+                          {tier.months === 1 ? (
+                            <>
+                              ~${tier.usd_anchor}/mo
+                              {isFoundingPhase && " · Save vs. $50/mo standard"}
+                            </>
+                          ) : (
+                            <>
+                              ~${tier.usd_anchor} total · ~
+                              {tier.sats_per_month.toLocaleString("en-US")} XBT sats/mo
+                            </>
+                          )}
+                        </div>
+                        <div className="mt-0.5 font-mono text-[11px] text-muted tabular-nums">
+                          {(tier.price_xbt ?? tier.price_btc).toFixed(5)} XBT ·{" "}
+                          {tier.duration_days} days
+                        </div>
+                        <p className="mt-3 text-xs leading-relaxed text-muted">{tier.summary}</p>
+                      </div>
+
+                      <div className="mt-5 border-t border-hairline pt-4">
+                        <ul className="space-y-2 text-xs text-ink">
+                          <li className="flex items-center gap-2">
+                            <CheckCircle2
+                              className="h-3.5 w-3.5 shrink-0 text-status-healthy"
+                              aria-hidden="true"
+                            />
+                            <span>Live P10–P90 &amp; P25 bargain rates</span>
+                          </li>
+                          <li className="flex items-center gap-2">
+                            <CheckCircle2
+                              className="h-3.5 w-3.5 shrink-0 text-status-healthy"
+                              aria-hidden="true"
+                            />
+                            <span>Pro Rig Scanner &amp; 1-click MRR deep links</span>
+                          </li>
+                          <li className="flex items-center gap-2">
+                            <CheckCircle2
+                              className="h-3.5 w-3.5 shrink-0 text-status-healthy"
+                              aria-hidden="true"
+                            />
+                            <span>Pro Google Sheet &amp; API access</span>
+                          </li>
+                        </ul>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Quiet Centered Monthly Reset Caption */}
+              <p
+                id="pricing-reset-note"
+                className="mt-4 text-center text-xs leading-relaxed text-muted"
+              >
+                XBT sat prices are locked for the calendar month and reset on the 1st using the
+                30-day trailing avg XBT/USD from Arc Hash Index (currently{" "}
+                <span className="font-mono font-medium text-ink tabular-nums">
+                  ~${refXbtUsdFormatted}
+                </span>
+                ).{" "}
+                {isFoundingPhase && p2OneMonth && p2ThreeMonths && p2SixMonths && (
+                  <>
+                    Founding Miner rates lock in early access ahead of standard pricing (
+                    <span className="font-mono font-medium text-ink tabular-nums">
+                      {p2OneMonth.price_sats.toLocaleString("en-US")} XBT sats/mo
+                    </span>{" "}
+                    ·{" "}
+                    <span className="font-mono font-medium text-ink tabular-nums">
+                      {p2ThreeMonths.price_sats.toLocaleString("en-US")} XBT sats/3 mo
+                    </span>{" "}
+                    ·{" "}
+                    <span className="font-mono font-medium text-ink tabular-nums">
+                      {p2SixMonths.price_sats.toLocaleString("en-US")} XBT sats/6 mo
+                    </span>
+                    ).
+                  </>
+                )}
+              </p>
+            </section>
+
+            {/* Pay & Activate Pass Section (XBT On-Chain) */}
+            <section
+              aria-label="Pay and Activate Pass"
+              className="rounded-2xl border border-hairline bg-surface-elevated p-6 shadow-subtle sm:p-8"
+            >
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <h2 className="text-base font-semibold tracking-[-0.015em] text-ink">
+                    Pay &amp; Activate Pass
+                  </h2>
+                  <p className="mt-0.5 text-xs text-muted">
+                    Send the locked XBT sat tier amount below (add a unique sat suffix, e.g. +1 to
+                    +99 sats, if desired for unambiguous on-chain TXID matching), then paste your
+                    TXID for instant unlock.
+                  </p>
+                </div>
+
+                <span className="inline-flex shrink-0 items-center rounded-full border border-hairline bg-surface px-3 py-1 text-xs font-medium text-ink">
+                  XBT (Blake2b) On-Chain
+                </span>
+              </div>
+
+              {/* Copyable Public Receiving Address Pill */}
+              <div className="mt-4 rounded-xl border border-hairline bg-canvas p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-muted">
+                    Public XBT (Blake2b) Treasury Address
+                  </span>
+                  {activePayIsPlaceholder && (
+                    <span className="rounded-full border border-status-maturing/30 bg-status-maturing/10 px-2.5 py-0.5 text-[11px] font-medium text-status-maturing">
+                      Placeholder · Pending Live Address
+                    </span>
+                  )}
+                </div>
+
+                <div className="mt-2.5 flex items-center gap-2 rounded-xl border border-hairline bg-surface-elevated px-3.5 py-2.5">
+                  <code
+                    id="pro-payment-address-text"
+                    className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap font-mono text-xs font-medium text-ink"
+                  >
+                    {activePayAddress}
+                  </code>
+                  <button
+                    type="button"
+                    onClick={() => handleCopyPaymentAddress(activePayAddress)}
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-hairline bg-surface px-3 py-1 text-xs font-medium text-ink transition-colors hover:border-baton hover:text-baton"
+                  >
+                    {copiedPaymentAddr ? (
+                      <>
+                        <Check className="h-3.5 w-3.5 text-status-healthy" aria-hidden="true" />
+                        <span className="text-status-healthy">Copied</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Copy</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                <form onSubmit={handleClaimPayment} className="mt-4 border-t border-hairline pt-4">
+                  <div className="text-xs font-semibold text-ink">
+                    Already sent XBT? Verify TXID for instant unlock
+                  </div>
+                  <p className="mt-0.5 text-xs text-muted">
+                    Checks the XBT (Blake2b) chain immediately and whitelists your wallet based on
+                    the locked monthly sat tier sent.
+                  </p>
+                  <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <input
+                      id="claim-xbt-address"
+                      type="text"
+                      value={claimAddress}
+                      onChange={(e) => setClaimAddress(e.target.value)}
+                      placeholder="Your public XBT address to whitelist"
+                      autoComplete="off"
+                      spellCheck={false}
+                      className="w-full rounded-xl border border-hairline bg-surface-elevated px-3.5 py-2.5 font-mono text-xs text-ink placeholder:text-muted focus:border-baton focus:ring-2 focus:ring-baton/20 focus:outline-none"
+                    />
+                    <input
+                      id="claim-xbt-txid"
+                      type="text"
+                      value={claimTxid}
+                      onChange={(e) => setClaimTxid(e.target.value)}
+                      placeholder="64-character XBT transaction ID (TXID)"
+                      autoComplete="off"
+                      spellCheck={false}
+                      className="w-full rounded-xl border border-hairline bg-surface-elevated px-3.5 py-2.5 font-mono text-xs text-ink placeholder:text-muted focus:border-baton focus:ring-2 focus:ring-baton/20 focus:outline-none"
+                    />
+                  </div>
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-mono text-[11px] text-muted tabular-nums">
+                      {activePricingTiers
+                        .map(
+                          (t) =>
+                            `${t.price_sats.toLocaleString("en-US")} sats = ${t.duration_days}d`
+                        )
+                        .join(" · ")}
+                    </span>
                     <button
-                      type="button"
-                      onClick={() => handleCopyPaymentAddress(activePayAddress)}
-                      className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-hairline bg-surface px-2.5 py-1.5 font-mono text-[11px] font-medium text-ink transition-colors hover:border-baton hover:text-baton"
+                      id="verify-payment-claim-btn"
+                      type="submit"
+                      disabled={claiming}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-ink px-5 py-2 text-xs font-semibold text-canvas transition-colors hover:bg-baton hover:text-white disabled:opacity-50"
                     >
-                      {copiedPaymentAddr ? (
-                        <>
-                          <Check className="h-3.5 w-3.5 text-status-healthy" aria-hidden="true" />
-                          <span className="text-status-healthy">Copied</span>
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>Copy</span>
-                        </>
-                      )}
+                      <span>{claiming ? "Verifying On-Chain..." : "Verify Payment & Unlock"}</span>
                     </button>
                   </div>
-
-                  <form onSubmit={handleClaimPayment} className="mt-4 border-t border-hairline pt-4">
-                    <div className="text-xs font-semibold text-ink">
-                      Already sent XBT? Verify TXID for instant unlock
-                    </div>
-                    <p className="mt-0.5 text-[11px] text-muted">
-                      Checks the XBT (Blake2b) chain immediately and whitelists your wallet based
-                      on the locked monthly sat tier sent.
+                  {claimError && (
+                    <p
+                      id="pro-claim-error"
+                      role="alert"
+                      className="mt-3 rounded-xl border border-status-critical/30 bg-status-critical/10 px-3.5 py-2.5 text-xs font-medium text-status-critical"
+                    >
+                      {claimError}
                     </p>
-                    <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                      <input
-                        id="claim-xbt-address"
-                        type="text"
-                        value={claimAddress}
-                        onChange={(e) => setClaimAddress(e.target.value)}
-                        placeholder="Your public XBT address to whitelist"
-                        autoComplete="off"
-                        spellCheck={false}
-                        className="w-full rounded-lg border border-hairline bg-surface-elevated px-3 py-2 font-mono text-xs text-ink placeholder:text-muted focus:border-baton focus:ring-2 focus:ring-baton/20 focus:outline-none"
-                      />
-                      <input
-                        id="claim-xbt-txid"
-                        type="text"
-                        value={claimTxid}
-                        onChange={(e) => setClaimTxid(e.target.value)}
-                        placeholder="64-character XBT transaction ID (TXID)"
-                        autoComplete="off"
-                        spellCheck={false}
-                        className="w-full rounded-lg border border-hairline bg-surface-elevated px-3 py-2 font-mono text-xs text-ink placeholder:text-muted focus:border-baton focus:ring-2 focus:ring-baton/20 focus:outline-none"
-                      />
-                    </div>
-                    <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-mono text-[11px] text-muted tabular-nums">
-                        {activePricingTiers
-                          .map(
-                            (t) =>
-                              `${t.price_sats.toLocaleString("en-US")} sats = ${t.duration_days}d`
-                          )
-                          .join(" · ")}
-                      </span>
-                      <button
-                        id="verify-payment-claim-btn"
-                        type="submit"
-                        disabled={claiming}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-charcoal px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-baton disabled:opacity-50"
-                      >
-                        <span>{claiming ? "Verifying On-Chain..." : "Verify Payment & Unlock"}</span>
-                      </button>
-                    </div>
-                    {claimError && (
-                      <p
-                        id="pro-claim-error"
-                        role="alert"
-                        className="mt-3 rounded-lg border border-status-critical/30 bg-status-critical/10 px-3 py-2 text-xs font-medium text-status-critical"
-                      >
-                        {claimError}
-                      </p>
-                    )}
-                  </form>
-                </div>
-              </div>
-
-              <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-hairline pt-4 text-xs text-muted">
-                <span>
-                  Looking for delayed public clearing rates &amp; daily ticker?
-                </span>
-                <Link
-                  href="/"
-                  className="inline-flex items-center gap-1 font-mono font-semibold text-baton transition-colors hover:text-baton-hover hover:underline"
-                >
-                  <span>Return to Public Index →</span>
-                </Link>
+                  )}
+                </form>
               </div>
             </section>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2 text-xs text-muted">
+              <span>Looking for delayed public clearing rates?</span>
+              <Link
+                href="/"
+                className="inline-flex items-center gap-1 font-medium text-baton transition-colors hover:text-baton-hover hover:underline"
+              >
+                ← Return to Public Arc Hash Index
+              </Link>
+            </div>
           </main>
         ) : (
           /* UNLOCKED PRO WORKSPACE */
@@ -818,7 +817,7 @@ export function ProCalculatorWorkspace({
             {isPreview && !proLive && (
               <div
                 role="status"
-                className="mb-6 rounded-lg border border-status-maturing/30 bg-status-maturing/10 px-4 py-3 text-xs font-medium text-status-maturing"
+                className="mb-6 rounded-xl border border-status-maturing/30 bg-status-maturing/10 px-4 py-3 text-xs font-medium text-status-maturing"
               >
                 Unlocked in preview mode — displaying delayed P50 defaults until live Supabase Pro
                 credentials are configured.
@@ -826,7 +825,10 @@ export function ProCalculatorWorkspace({
             )}
 
             {/* Active Session Bar */}
-            <section aria-label="Active Pro Session" className="panel p-4 sm:p-5">
+            <section
+              aria-label="Active Pro Session"
+              className="rounded-2xl border border-hairline bg-surface-elevated p-5 shadow-subtle sm:px-6"
+            >
               <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                 <div className="flex items-start gap-3">
                   <ShieldCheck
@@ -835,28 +837,46 @@ export function ProCalculatorWorkspace({
                   />
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="text-sm font-semibold text-ink">
-                        {isAdminSession ? "Pro Early Access Unlocked" : "Pro Live Feed Unlocked"}
-                      </h2>
-                      <span className="rounded-lg border border-status-healthy/30 bg-status-healthy/10 px-2.5 py-0.5 font-mono text-[10px] font-semibold tracking-[0.06em] text-status-healthy uppercase">
-                        {isAdminSession ? "EARLY ACCESS · LIVE" : `${subscription.tier} · LIVE`}
+                      <h1 className="text-base font-semibold tracking-[-0.015em] text-ink">
+                        Pro Hash Arbitrage Calculator
+                      </h1>
+                      <span className="rounded-full border border-status-healthy/30 bg-status-healthy/10 px-2.5 py-0.5 text-[11px] font-medium text-status-healthy">
+                        {isAdminSession ? "Early Access · Live" : `${subscription.tier} · Live`}
                       </span>
                     </div>
-                    <p className="mt-1 text-xs text-muted">
+                    <p className="mt-0.5 text-xs text-muted">
                       {isAdminSession
                         ? "Early access verified · Full Pro Calculator & live P10–P90 telemetry enabled."
-                        : `Verified ${subscription.xbt_address} · Pass valid through ${formatUtcTimestamp(subscription.expires_at)}`}
+                        : (
+                          <>
+                            Verified{" "}
+                            <span className="font-mono text-ink">{subscription.xbt_address}</span> ·
+                            Pass valid through{" "}
+                            <span className="font-mono tabular-nums">
+                              {formatUtcTimestamp(subscription.expires_at)}
+                            </span>
+                          </>
+                        )}
                     </p>
                   </div>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
                   <button
+                    id="open-importdata-modal-btn"
+                    type="button"
+                    onClick={() => setSheetModalOpen(true)}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-hairline bg-surface-elevated px-3.5 py-1.5 text-xs font-medium text-ink transition-colors hover:border-baton hover:text-baton"
+                  >
+                    <FileSpreadsheet className="h-3.5 w-3.5 text-baton" aria-hidden="true" />
+                    <span>Pro Sheet</span>
+                  </button>
+                  <button
                     id="refresh-pro-live-btn"
                     type="button"
                     disabled={refreshing}
                     onClick={handleRefreshLive}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-hairline bg-surface-elevated px-3.5 py-2 font-mono text-xs font-medium text-ink transition-colors hover:border-baton hover:text-baton disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-hairline bg-surface-elevated px-3.5 py-1.5 text-xs font-medium text-ink transition-colors hover:border-baton hover:text-baton disabled:opacity-50"
                   >
                     <RefreshCw
                       className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`}
@@ -868,7 +888,7 @@ export function ProCalculatorWorkspace({
                     id="lock-pro-session-btn"
                     type="button"
                     onClick={handleLockSession}
-                    className="rounded-lg border border-hairline bg-surface px-3.5 py-2 font-mono text-xs font-medium text-muted transition-colors hover:border-hairline-strong hover:text-ink"
+                    className="rounded-full border border-hairline bg-surface px-3.5 py-1.5 text-xs font-medium text-muted transition-colors hover:border-hairline-strong hover:text-ink"
                   >
                     Lock Session
                   </button>
@@ -879,7 +899,7 @@ export function ProCalculatorWorkspace({
                 <p
                   id="pro-auth-error"
                   role="alert"
-                  className="mt-3 rounded-lg border border-status-critical/30 bg-status-critical/10 px-3 py-2 text-xs font-medium text-status-critical"
+                  className="mt-3 rounded-xl border border-status-critical/30 bg-status-critical/10 px-3.5 py-2.5 text-xs font-medium text-status-critical"
                 >
                   {authError}
                 </p>
@@ -890,14 +910,14 @@ export function ProCalculatorWorkspace({
             {proLive && (
               <section
                 aria-label="Live Pro Percentile Distribution"
-                className="panel mt-6 p-4 sm:p-5"
+                className="mt-6 rounded-2xl border border-hairline bg-surface-elevated p-5 shadow-subtle sm:p-6"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h2 className="text-sm font-semibold text-ink">
                       Live XBT (Blake2b) Order-Book Percentiles
                     </h2>
-                    <p className="text-xs text-muted">
+                    <p className="mt-0.5 text-xs text-muted">
                       Click any benchmark pill to load its live rate directly into the calculator
                       below
                     </p>
@@ -924,28 +944,34 @@ export function ProCalculatorWorkspace({
                     { id: "p75", label: "P75 Upper", val: proLive.rent_p75 },
                     { id: "p90", label: "P90 Burst", val: proLive.rent_p90 },
                     { id: "cap", label: "Cap-Weighted", val: proLive.rent_mean_cap_weighted },
-                  ].map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      disabled={item.val === null}
-                      onClick={() => {
-                        if (item.val !== null) {
-                          setRawAskSatsThDay(Math.round(item.val));
-                          setScannerExpanded(true);
-                          setScannerNonce((n) => n + 1);
-                        }
-                      }}
-                      className="panel-subtle flex flex-col items-start p-3 text-left transition-colors hover:border-baton hover:bg-surface-elevated disabled:opacity-40"
-                    >
-                      <span className="font-mono text-[10px] font-medium tracking-[0.06em] text-muted uppercase">
-                        {item.label}
-                      </span>
-                      <span className="mt-1 font-mono text-sm font-semibold text-ink tabular-nums">
-                        {formatSats(item.val, 0)}
-                      </span>
-                    </button>
-                  ))}
+                  ].map((item) => {
+                    const isSelected =
+                      item.val !== null && Math.round(item.val) === rawAskSatsThDay;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        disabled={item.val === null}
+                        onClick={() => {
+                          if (item.val !== null) {
+                            setRawAskSatsThDay(Math.round(item.val));
+                            setScannerExpanded(true);
+                            setScannerNonce((n) => n + 1);
+                          }
+                        }}
+                        className={`flex flex-col items-start rounded-xl border p-3.5 text-left transition-all disabled:opacity-40 ${
+                          isSelected
+                            ? "border-baton/50 bg-baton/5 ring-1 ring-baton/30"
+                            : "border-hairline bg-canvas/60 hover:border-baton/40 hover:bg-surface-elevated"
+                        }`}
+                      >
+                        <span className="text-xs font-medium text-muted">{item.label}</span>
+                        <span className="mt-1 font-mono text-sm font-semibold text-ink tabular-nums">
+                          {formatSats(item.val, 0)}
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
               </section>
             )}
@@ -955,7 +981,7 @@ export function ProCalculatorWorkspace({
               {/* Left: Configurable Inputs */}
               <section
                 aria-label="Calculator Parameters"
-                className="panel flex flex-col justify-between p-5 sm:p-6 lg:col-span-5"
+                className="flex flex-col justify-between rounded-2xl border border-hairline bg-surface-elevated p-6 shadow-subtle lg:col-span-5"
               >
                 <div>
                   <h2 className="text-base font-semibold tracking-[-0.015em] text-ink">
@@ -971,7 +997,7 @@ export function ProCalculatorWorkspace({
                       <div className="flex items-center justify-between">
                         <label
                           htmlFor="input-daily-target"
-                          className="text-xs font-semibold text-ink"
+                          className="text-xs font-medium text-ink"
                         >
                           Daily Target (XBT)
                         </label>
@@ -986,7 +1012,7 @@ export function ProCalculatorWorkspace({
                         step="0.1"
                         value={dailyTargetXbt}
                         onChange={(e) => setDailyTargetXbt(Math.max(0, Number(e.target.value) || 0))}
-                        className="mt-1.5 w-full rounded-lg border border-hairline bg-surface-elevated px-3 py-2 font-mono text-sm font-medium text-ink tabular-nums transition-colors focus:border-baton focus:ring-2 focus:ring-baton/20 focus:outline-none"
+                        className="mt-1.5 w-full rounded-xl border border-hairline bg-canvas/50 px-3.5 py-2.5 font-mono text-sm font-medium text-ink tabular-nums transition-colors focus:border-baton focus:bg-surface-elevated focus:ring-2 focus:ring-baton/20 focus:outline-none"
                       />
                     </div>
 
@@ -995,7 +1021,7 @@ export function ProCalculatorWorkspace({
                       <div className="flex items-center justify-between">
                         <label
                           htmlFor="input-raw-ask"
-                          className="text-xs font-semibold text-ink"
+                          className="text-xs font-medium text-ink"
                         >
                           Marketplace Ask (sats/TH/day)
                         </label>
@@ -1010,7 +1036,7 @@ export function ProCalculatorWorkspace({
                         step="10"
                         value={rawAskSatsThDay}
                         onChange={(e) => setRawAskSatsThDay(Math.max(0, Number(e.target.value) || 0))}
-                        className="mt-1.5 w-full rounded-lg border border-hairline bg-surface-elevated px-3 py-2 font-mono text-sm font-medium text-ink tabular-nums transition-colors focus:border-baton focus:ring-2 focus:ring-baton/20 focus:outline-none"
+                        className="mt-1.5 w-full rounded-xl border border-hairline bg-canvas/50 px-3.5 py-2.5 font-mono text-sm font-medium text-ink tabular-nums transition-colors focus:border-baton focus:bg-surface-elevated focus:ring-2 focus:ring-baton/20 focus:outline-none"
                       />
                     </div>
 
@@ -1019,7 +1045,7 @@ export function ProCalculatorWorkspace({
                       <div>
                         <label
                           htmlFor="input-marketplace-fee"
-                          className="text-xs font-semibold text-ink"
+                          className="text-xs font-medium text-ink"
                         >
                           Marketplace Fee (%)
                         </label>
@@ -1033,13 +1059,13 @@ export function ProCalculatorWorkspace({
                           onChange={(e) =>
                             setMarketplaceFeePct(Math.max(0, Number(e.target.value) || 0))
                           }
-                          className="mt-1.5 w-full rounded-lg border border-hairline bg-surface-elevated px-3 py-2 font-mono text-sm font-medium text-ink tabular-nums transition-colors focus:border-baton focus:ring-2 focus:ring-baton/20 focus:outline-none"
+                          className="mt-1.5 w-full rounded-xl border border-hairline bg-canvas/50 px-3.5 py-2.5 font-mono text-sm font-medium text-ink tabular-nums transition-colors focus:border-baton focus:bg-surface-elevated focus:ring-2 focus:ring-baton/20 focus:outline-none"
                         />
                       </div>
                       <div>
                         <label
                           htmlFor="input-indifference-buffer"
-                          className="text-xs font-semibold text-ink"
+                          className="text-xs font-medium text-ink"
                         >
                           Indifference Buffer (±%)
                         </label>
@@ -1053,17 +1079,17 @@ export function ProCalculatorWorkspace({
                           onChange={(e) =>
                             setIndifferenceBufferPct(Math.max(0, Number(e.target.value) || 0))
                           }
-                          className="mt-1.5 w-full rounded-lg border border-hairline bg-surface-elevated px-3 py-2 font-mono text-sm font-medium text-ink tabular-nums transition-colors focus:border-baton focus:ring-2 focus:ring-baton/20 focus:outline-none"
+                          className="mt-1.5 w-full rounded-xl border border-hairline bg-canvas/50 px-3.5 py-2.5 font-mono text-sm font-medium text-ink tabular-nums transition-colors focus:border-baton focus:bg-surface-elevated focus:ring-2 focus:ring-baton/20 focus:outline-none"
                         />
                       </div>
                     </div>
 
                     {/* Delivered Efficiency (75%–90%) */}
-                    <div className="rounded-lg border border-hairline bg-canvas p-3.5">
+                    <div className="rounded-xl border border-hairline bg-canvas/60 p-3.5">
                       <div className="flex items-center justify-between">
                         <label
                           htmlFor="input-delivery-eff"
-                          className="text-xs font-semibold text-ink"
+                          className="text-xs font-medium text-ink"
                         >
                           Delivered Efficiency ({MIN_EFFICIENCY_PCT}%–{MAX_EFFICIENCY_PCT}%)
                         </label>
@@ -1081,8 +1107,8 @@ export function ProCalculatorWorkspace({
                         onChange={(e) => setDeliveryEfficiencyPct(Number(e.target.value))}
                         className="mt-2.5 w-full cursor-pointer accent-[#FF5700]"
                       />
-                      <div className="mt-1.5 flex justify-between font-mono text-[10px] text-muted">
-                        <span>75% (Stressed Stratum)</span>
+                      <div className="mt-1.5 flex justify-between text-[11px] text-muted">
+                        <span>75% (Stressed)</span>
                         <span>85% (Baseline)</span>
                         <span>90% (Optimized)</span>
                       </div>
@@ -1091,32 +1117,40 @@ export function ProCalculatorWorkspace({
                 </div>
 
                 {/* Reference Network & Marketplace Telemetry Footer */}
-                <div className="mt-6 grid grid-cols-2 gap-x-3 gap-y-1.5 border-t border-hairline pt-4 font-mono text-[11px] text-muted tabular-nums">
-                  <div>
-                    BTC/USD: <span className="font-medium text-ink">{formatUsd(activeBtcUsd, 0)}</span>
+                <div className="mt-6 grid grid-cols-2 gap-x-4 gap-y-2 border-t border-hairline pt-4 text-xs text-muted">
+                  <div className="flex items-center justify-between">
+                    <span>BTC/USD</span>
+                    <span className="font-mono font-medium text-ink tabular-nums">
+                      {formatUsd(activeBtcUsd, 0)}
+                    </span>
                   </div>
-                  <div>
-                    XBT/USD: <span className="font-medium text-ink">{formatUsd(activeXbtUsd, 2)}</span>
+                  <div className="flex items-center justify-between">
+                    <span>XBT/USD</span>
+                    <span className="font-mono font-medium text-ink tabular-nums">
+                      {formatUsd(activeXbtUsd, 2)}
+                    </span>
                   </div>
-                  <div>
-                    Spot XBT/BTC:{" "}
-                    <span className="font-medium text-ink">{activeSpotRatio.toFixed(8)}</span>
+                  <div className="flex items-center justify-between">
+                    <span>Spot XBT/BTC</span>
+                    <span className="font-mono font-medium text-ink tabular-nums">
+                      {activeSpotRatio.toFixed(8)}
+                    </span>
                   </div>
-                  <div>
-                    Net Hash:{" "}
-                    <span className="font-medium text-ink">
+                  <div className="flex items-center justify-between">
+                    <span>Net Hash</span>
+                    <span className="font-mono font-medium text-ink tabular-nums">
                       {(activeNetHashThs / 1000).toFixed(2)} PH/s
                     </span>
                   </div>
-                  <div>
-                    Marketplaces:{" "}
-                    <span className="font-medium text-ink">
+                  <div className="flex items-center justify-between">
+                    <span>Marketplaces</span>
+                    <span className="font-mono font-medium text-ink tabular-nums">
                       {proLive ? proLive.provider_count : (initialDelayed.provider_count ?? "—")}
                     </span>
                   </div>
-                  <div>
-                    Rig Owners:{" "}
-                    <span className="font-medium text-ink">
+                  <div className="flex items-center justify-between">
+                    <span>Rig Owners</span>
+                    <span className="font-mono font-medium text-ink tabular-nums">
                       {(() => {
                         const owners = proLive
                           ? proLive.unique_owners_count
@@ -1125,25 +1159,25 @@ export function ProCalculatorWorkspace({
                       })()}
                     </span>
                   </div>
-                  <div>
-                    Listed:{" "}
-                    <span className="font-medium text-ink">
+                  <div className="flex items-center justify-between">
+                    <span>Listed</span>
+                    <span className="font-mono font-medium text-ink tabular-nums">
                       {formatHashrateTh(
                         proLive ? proLive.total_listed_th : initialDelayed.total_listed_th
                       )}
                     </span>
                   </div>
-                  <div>
-                    Available:{" "}
-                    <span className="font-medium text-ink">
+                  <div className="flex items-center justify-between">
+                    <span>Available</span>
+                    <span className="font-mono font-medium text-ink tabular-nums">
                       {formatHashrateTh(
                         proLive ? proLive.available_th : initialDelayed.available_th
                       )}
                     </span>
                   </div>
-                  <div>
-                    Active Rigs:{" "}
-                    <span className="font-medium text-ink">
+                  <div className="flex items-center justify-between">
+                    <span>Active Rigs</span>
+                    <span className="font-mono font-medium text-ink tabular-nums">
                       {proLive
                         ? proLive.active_rigs_count.toLocaleString("en-US")
                         : initialDelayed.active_rigs_count !== null
@@ -1157,13 +1191,13 @@ export function ProCalculatorWorkspace({
               {/* Right: Arbitrage Outputs & Regime Signal */}
               <section
                 aria-label="Arbitrage Execution Outputs"
-                className="panel flex flex-col justify-between p-5 sm:p-6 lg:col-span-7"
+                className="flex flex-col justify-between rounded-2xl border border-hairline bg-surface-elevated p-6 shadow-subtle lg:col-span-7"
               >
                 <div>
                   {/* Regime Signal Banner */}
                   <div className="flex flex-col gap-3 border-b border-hairline pb-4 sm:flex-row sm:items-center sm:justify-between">
                     <div>
-                      <span className="font-mono text-[11px] font-semibold tracking-[0.08em] text-muted uppercase">
+                      <span className="text-xs font-medium text-muted">
                         Execution Regime Signal · Effective @ {outputs.clampedEfficiencyPct}% Eff ·{" "}
                         {proLive ? "LIVE PRO" : `DELAYED PUBLIC ≥${initialDelayed.delay_minutes}m`}
                       </span>
@@ -1171,7 +1205,7 @@ export function ProCalculatorWorkspace({
                     </div>
                     <span
                       id="calculator-regime-badge"
-                      className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 font-mono text-xs font-semibold tracking-[0.06em] uppercase ${regimeMeta.className}`}
+                      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${regimeMeta.className}`}
                     >
                       <span
                         className={`h-2 w-2 rounded-full ${regimeMeta.dotClass}`}
@@ -1181,26 +1215,24 @@ export function ProCalculatorWorkspace({
                     </span>
                   </div>
 
-                  {/* Primary Output Metrics */}
-                  <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    <div className="rounded-xl border border-hairline bg-surface-elevated p-4 shadow-subtle">
-                      <div className="text-[11px] font-semibold tracking-[0.06em] text-muted uppercase">
-                        Effective Rate (All-In)
-                      </div>
-                      <div className="mt-2 font-mono text-xl font-semibold text-baton tabular-nums">
+                  {/* Primary Output Metrics (Flattened Tiles) */}
+                  <div className="mt-5 grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                    <div className="rounded-xl border border-hairline bg-canvas/60 p-4">
+                      <div className="text-xs font-medium text-muted">Effective Rate (All-In)</div>
+                      <div className="mt-1.5 font-mono text-xl font-semibold text-baton tabular-nums">
                         {formatSats(outputs.effectiveRateSatsThDay, 0)} / TH/d
                       </div>
                       <div className="mt-1 font-mono text-xs text-muted tabular-nums">
-                        {formatBtc(outputs.effectiveRateBtcThDay, 8)} / TH/d · (
-                        {formatUsd(outputs.effectiveRateBtcThDay * activeBtcUsd, 2)} / TH/d)
+                        {formatBtc(outputs.effectiveRateBtcThDay, 8)} / TH/d ·{" "}
+                        {formatUsd(outputs.effectiveRateBtcThDay * activeBtcUsd, 2)} / TH/d
                       </div>
                     </div>
 
-                    <div className="rounded-xl border border-hairline bg-surface-elevated p-4 shadow-subtle">
-                      <div className="text-[11px] font-semibold tracking-[0.06em] text-muted uppercase">
+                    <div className="rounded-xl border border-hairline bg-canvas/60 p-4">
+                      <div className="text-xs font-medium text-muted">
                         Required Hashrate (Posted)
                       </div>
-                      <div className="mt-2 font-mono text-xl font-semibold text-ink tabular-nums">
+                      <div className="mt-1.5 font-mono text-xl font-semibold text-ink tabular-nums">
                         {outputs.requiredHashrateThs.toLocaleString("en-US", {
                           minimumFractionDigits: 2,
                           maximumFractionDigits: 2,
@@ -1212,11 +1244,11 @@ export function ProCalculatorWorkspace({
                       </div>
                     </div>
 
-                    <div className="rounded-xl border border-hairline bg-surface-elevated p-4 shadow-subtle">
-                      <div className="text-[11px] font-semibold tracking-[0.06em] text-muted uppercase">
+                    <div className="rounded-xl border border-hairline bg-canvas/60 p-4">
+                      <div className="text-xs font-medium text-muted">
                         Break-Even XBT / BTC &amp; USD
                       </div>
-                      <div className="mt-2 font-mono text-xl font-semibold text-ink tabular-nums">
+                      <div className="mt-1.5 font-mono text-xl font-semibold text-ink tabular-nums">
                         {outputs.breakevenXbtBtc.toFixed(8)} BTC
                       </div>
                       <div className="mt-1 font-mono text-xs text-muted tabular-nums">
@@ -1225,12 +1257,10 @@ export function ProCalculatorWorkspace({
                       </div>
                     </div>
 
-                    <div className="rounded-xl border border-hairline bg-surface-elevated p-4 shadow-subtle">
-                      <div className="text-[11px] font-semibold tracking-[0.06em] text-muted uppercase">
-                        Arbitrage Spread %
-                      </div>
+                    <div className="rounded-xl border border-hairline bg-canvas/60 p-4">
+                      <div className="text-xs font-medium text-muted">Arbitrage Spread %</div>
                       <div
-                        className={`mt-2 font-mono text-xl font-semibold tabular-nums ${
+                        className={`mt-1.5 font-mono text-xl font-semibold tabular-nums ${
                           outputs.arbSpreadPct > indifferenceBufferPct
                             ? "text-status-healthy"
                             : outputs.arbSpreadPct < -indifferenceBufferPct
@@ -1247,10 +1277,10 @@ export function ProCalculatorWorkspace({
                   </div>
 
                   {/* Net Daily Profit Highlight */}
-                  <div className="mt-4 rounded-xl border border-hairline bg-surface p-4 sm:p-5">
+                  <div className="mt-4 rounded-xl border border-hairline bg-canvas p-4 sm:p-5">
                     <div className="flex flex-col gap-2 sm:flex-row sm:items-baseline sm:justify-between">
                       <div>
-                        <div className="text-[11px] font-semibold tracking-[0.06em] text-muted uppercase">
+                        <div className="text-xs font-medium text-muted">
                           Net Daily Profit vs. Buying Spot ({dailyTargetXbt} XBT/day)
                         </div>
                         <div
@@ -1274,16 +1304,16 @@ export function ProCalculatorWorkspace({
                         </div>
                       </div>
                     </div>
-                    <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 border-t border-hairline pt-3 font-mono text-[11px] text-muted tabular-nums">
+                    <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 border-t border-hairline pt-3 text-xs text-muted">
                       <span>
                         Daily Rental Spend:{" "}
-                        <span className="font-medium text-ink">
+                        <span className="font-mono font-medium text-ink tabular-nums">
                           {formatUsd(outputs.dailyRentalCostUsd, 2)}
                         </span>
                       </span>
                       <span>
                         Equivalent Spot Cost:{" "}
-                        <span className="font-medium text-ink">
+                        <span className="font-mono font-medium text-ink tabular-nums">
                           {formatUsd(outputs.dailySpotCostUsd, 2)}
                         </span>
                       </span>
@@ -1291,14 +1321,14 @@ export function ProCalculatorWorkspace({
                   </div>
                 </div>
 
-                <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-hairline pt-3.5 text-[11px] text-muted">
-                  <span className="font-mono">
+                <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-hairline pt-3.5 text-xs text-muted">
+                  <span className="font-mono text-[11px]">
                     Formula: Effective Rate = (Raw Ask × (1 + Fee)) / Efficiency
                   </span>
                   <button
                     type="button"
                     onClick={() => setSheetModalOpen(true)}
-                    className="font-mono font-semibold text-baton transition-colors hover:text-baton-hover hover:underline"
+                    className="font-medium text-baton transition-colors hover:text-baton-hover hover:underline"
                   >
                     Export to Pro Google Sheet →
                   </button>
