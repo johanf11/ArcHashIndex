@@ -25,11 +25,13 @@ import {
   formatUtcTime,
   formatUtcTimestamp,
 } from "@/lib/format";
+import { DASHBOARD_COPY, type Locale } from "@/lib/i18n";
 import type { HistoryPayload, HistoryRange } from "@/lib/types";
 
 interface HashrateTrendChartProps {
   initialHistory: HistoryPayload;
   isPreview: boolean;
+  locale?: Locale;
 }
 
 const CHART_RANGES: Array<{ id: HistoryRange; label: string }> = [
@@ -80,24 +82,24 @@ function SharedTerminalTooltip({ active, payload, unit }: SharedTooltipProps) {
       : null;
 
   return (
-    <div className="rounded-lg border border-hairline bg-surface-elevated px-3 py-2.5 font-mono text-xs text-ink shadow-md">
-      <div className="mb-1.5 text-[11px] font-medium text-muted">
+    <div className="rounded-xl border border-hairline bg-surface-elevated px-3.5 py-2.5 text-xs text-ink shadow-lg">
+      <div className="mb-1.5 font-sans text-[11px] font-medium text-muted">
         {formatUtcTimestamp(point.ts)}
       </div>
-      <div className="space-y-1 tabular-nums">
-        <div className="flex items-center justify-between gap-4">
-          <span className="inline-flex items-center gap-1.5 text-muted">
+      <div className="space-y-1.5">
+        <div className="flex items-center justify-between gap-5">
+          <span className="inline-flex items-center gap-1.5 font-sans text-muted">
             <span className="h-2 w-2 rounded-full bg-baton" aria-hidden="true" />
             <span>P50 Clearing Rate</span>
           </span>
-          <span className="font-semibold text-ink">{p50Formatted}</span>
+          <span className="font-mono font-semibold text-ink tabular-nums">{p50Formatted}</span>
         </div>
-        <div className="flex items-center justify-between gap-4">
-          <span className="inline-flex items-center gap-1.5 text-muted">
-            <span className="h-0 w-2 border-t-2 border-dashed border-charcoal" aria-hidden="true" />
+        <div className="flex items-center justify-between gap-5">
+          <span className="inline-flex items-center gap-1.5 font-sans text-muted">
+            <span className="h-0 w-2 border-t-2 border-dashed border-ink/70" aria-hidden="true" />
             <span>Hashprice (100% Base)</span>
           </span>
-          <span className="font-medium text-ink">
+          <span className="font-mono font-medium text-ink tabular-nums">
             {yieldFormatted}
             {hashpriceVsP50Pct !== null && (
               <span
@@ -110,15 +112,15 @@ function SharedTerminalTooltip({ active, payload, unit }: SharedTooltipProps) {
             )}
           </span>
         </div>
-        <div className="flex items-center justify-between gap-4 border-t border-hairline/70 pt-1">
-          <span className="inline-flex items-center gap-1.5 text-muted">
+        <div className="flex items-center justify-between gap-5 border-t border-hairline/70 pt-1.5">
+          <span className="inline-flex items-center gap-1.5 font-sans text-muted">
             <span
               className="h-2 w-2 rounded-[2px] border border-hairline bg-baton/30"
               aria-hidden="true"
             />
             <span>New Flow</span>
           </span>
-          <span className="font-medium text-ink">
+          <span className="font-mono font-medium text-ink tabular-nums">
             {point.newlyRentedTh !== null ? formatHashrateTh(point.newlyRentedTh) : "—"}
           </span>
         </div>
@@ -158,7 +160,12 @@ function computeTightPriceDomain(
   return unit === "sats" ? [Math.floor(low), Math.ceil(high)] : [low, high];
 }
 
-export function HashrateTrendChart({ initialHistory, isPreview }: HashrateTrendChartProps) {
+export function HashrateTrendChart({
+  initialHistory,
+  isPreview,
+  locale = "en",
+}: HashrateTrendChartProps) {
+  const copy = DASHBOARD_COPY[locale];
   const [range, setRange] = useState<HistoryRange>(initialHistory.range);
   const [unit, setUnit] = useState<UnitMode>("sats");
   const [showYield, setShowYield] = useState<boolean>(true);
@@ -239,28 +246,29 @@ export function HashrateTrendChart({ initialHistory, isPreview }: HashrateTrendC
   const latestVol24h = latestPoint?.implied_vol_usd_24h ?? null;
 
   return (
-    <section aria-label="Hashprice vs. P50 Clearing Rate Trend" className="panel p-5 sm:p-6">
+    <section
+      aria-label="Hashprice vs. P50 Clearing Rate Trend"
+      className="rounded-2xl border border-hairline bg-surface-elevated p-5 shadow-subtle sm:p-7"
+    >
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="text-base font-semibold tracking-[-0.015em] text-ink">
-            Hashprice vs. P50 Clearing Rate
+            {copy.chartTitle}
           </h2>
-          <p className="mt-0.5 text-xs text-muted">
-            Delayed 30 min · Independent XBT (Blake2b) order-book median benchmark
-          </p>
+          <p className="mt-0.5 text-xs text-muted">{copy.chartSubtitle}</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <div
             role="group"
             aria-label="Chart unit toggle"
-            className="inline-flex rounded-lg border border-hairline bg-surface p-0.5"
+            className="inline-flex rounded-full border border-hairline bg-surface p-0.5"
           >
             <button
               id="chart-unit-sats"
               type="button"
               onClick={() => setUnit("sats")}
-              className={`rounded-md px-2.5 py-1 font-mono text-[11px] font-medium transition-colors ${
+              className={`rounded-full px-3 py-1 font-mono text-[11px] font-medium transition-colors ${
                 unit === "sats"
                   ? "bg-surface-elevated text-ink shadow-subtle"
                   : "text-muted hover:text-ink"
@@ -272,7 +280,7 @@ export function HashrateTrendChart({ initialHistory, isPreview }: HashrateTrendC
               id="chart-unit-btc"
               type="button"
               onClick={() => setUnit("btc")}
-              className={`rounded-md px-2.5 py-1 font-mono text-[11px] font-medium transition-colors ${
+              className={`rounded-full px-3 py-1 font-mono text-[11px] font-medium transition-colors ${
                 unit === "btc"
                   ? "bg-surface-elevated text-ink shadow-subtle"
                   : "text-muted hover:text-ink"
@@ -285,7 +293,7 @@ export function HashrateTrendChart({ initialHistory, isPreview }: HashrateTrendC
           <div
             role="group"
             aria-label="Chart timeframe selector"
-            className="inline-flex rounded-lg border border-hairline bg-surface p-0.5"
+            className="inline-flex rounded-full border border-hairline bg-surface p-0.5"
           >
             {CHART_RANGES.map((item) => (
               <button
@@ -294,7 +302,7 @@ export function HashrateTrendChart({ initialHistory, isPreview }: HashrateTrendC
                 type="button"
                 disabled={loading}
                 onClick={() => handleRangeChange(item.id)}
-                className={`rounded-md px-2.5 py-1 font-mono text-[11px] font-semibold transition-colors ${
+                className={`rounded-full px-3 py-1 font-mono text-[11px] font-semibold transition-colors ${
                   range === item.id
                     ? "bg-baton text-white"
                     : "text-muted hover:text-ink"
@@ -313,15 +321,15 @@ export function HashrateTrendChart({ initialHistory, isPreview }: HashrateTrendC
         </p>
       )}
 
-      {/* 2-Pane Synchronized Trading-Terminal Chart */}
+      {/* 2-Pane Synchronized Chart */}
       <div className="mt-5 w-full">
         {chartData.length === 0 ? (
-          <div className="flex h-[320px] items-center justify-center rounded-lg border border-dashed border-hairline bg-canvas text-xs text-muted sm:h-[360px]">
+          <div className="flex h-[320px] items-center justify-center rounded-xl border border-dashed border-hairline bg-canvas text-xs text-muted sm:h-[360px]">
             No delayed snapshots available for this timeframe yet.
           </div>
         ) : (
           <div className="flex flex-col">
-            {/* Top Pane (~75% height): P50 Clearing Rate + Optional Intrinsic Yield */}
+            {/* Top Pane (~75% height): P50 Clearing Rate + Hashprice */}
             <div className={hasFlowBars ? "h-[245px] w-full sm:h-[275px]" : "h-[320px] w-full sm:h-[360px]"}>
               <ResponsiveContainer width="100%" height="100%">
                 <ComposedChart
@@ -335,7 +343,7 @@ export function HashrateTrendChart({ initialHistory, isPreview }: HashrateTrendC
                       <stop offset="95%" stopColor="#FF5700" stopOpacity={0.0} />
                     </linearGradient>
                   </defs>
-                  <CartesianGrid stroke="#E2DFD7" strokeDasharray="3 3" vertical={false} />
+                  <CartesianGrid stroke="var(--border-subtle)" strokeDasharray="3 3" vertical={false} />
                   <XAxis
                     dataKey="label"
                     hide={hasFlowBars}
@@ -344,7 +352,7 @@ export function HashrateTrendChart({ initialHistory, isPreview }: HashrateTrendC
                       fontSize: 11,
                       fontFamily: "var(--font-ibm-plex-mono), monospace",
                     }}
-                    axisLine={{ stroke: "#E2DFD7" }}
+                    axisLine={{ stroke: "var(--border-subtle)" }}
                     tickLine={false}
                     minTickGap={28}
                   />
@@ -364,7 +372,7 @@ export function HashrateTrendChart({ initialHistory, isPreview }: HashrateTrendC
                   />
                   <Tooltip
                     content={<SharedTerminalTooltip unit={unit} />}
-                    cursor={{ stroke: "#D0CCC2", strokeDasharray: "3 3" }}
+                    cursor={{ stroke: "var(--border-strong)", strokeDasharray: "3 3" }}
                   />
                   <Area
                     type="linear"
@@ -382,7 +390,8 @@ export function HashrateTrendChart({ initialHistory, isPreview }: HashrateTrendC
                       type="linear"
                       dataKey="yieldVal"
                       name="yieldVal"
-                      stroke="#0C0D0F"
+                      stroke="var(--text-primary)"
+                      strokeOpacity={0.75}
                       strokeWidth={1.75}
                       strokeDasharray="5 4"
                       dot={false}
@@ -398,7 +407,7 @@ export function HashrateTrendChart({ initialHistory, isPreview }: HashrateTrendC
             {hasFlowBars && (
               <div className="mt-1 border-t border-hairline/70 pt-1.5">
                 <div className="mb-0.5 flex items-center justify-between pl-1">
-                  <span className="font-mono text-[10px] font-semibold tracking-[0.06em] text-muted uppercase">
+                  <span className="text-[11px] font-medium text-muted">
                     New Flow (TH/s)
                   </span>
                 </div>
@@ -409,7 +418,7 @@ export function HashrateTrendChart({ initialHistory, isPreview }: HashrateTrendC
                       syncId="arcHashTrend"
                       margin={{ top: 4, right: 12, left: 4, bottom: 2 }}
                     >
-                      <CartesianGrid stroke="#E2DFD7" strokeDasharray="3 3" vertical={false} />
+                      <CartesianGrid stroke="var(--border-subtle)" strokeDasharray="3 3" vertical={false} />
                       <XAxis
                         dataKey="label"
                         tick={{
@@ -417,7 +426,7 @@ export function HashrateTrendChart({ initialHistory, isPreview }: HashrateTrendC
                           fontSize: 11,
                           fontFamily: "var(--font-ibm-plex-mono), monospace",
                         }}
-                        axisLine={{ stroke: "#E2DFD7" }}
+                        axisLine={{ stroke: "var(--border-subtle)" }}
                         tickLine={false}
                         minTickGap={28}
                       />

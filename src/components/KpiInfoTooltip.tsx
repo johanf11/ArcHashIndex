@@ -84,7 +84,7 @@ export function KpiInfoTooltip({
         <div
           id={tooltipId}
           role="tooltip"
-          className={`pointer-events-auto absolute top-full z-[9999] mt-2 w-[280px] max-w-[calc(100vw-2rem)] whitespace-normal break-words rounded-lg border border-[#E2DFD7] bg-white p-3 text-left shadow-lg ${positionClass}`}
+          className={`pointer-events-auto absolute top-full z-[9999] mt-2 w-[280px] max-w-[calc(100vw-2rem)] whitespace-normal break-words rounded-xl border border-hairline bg-surface-elevated p-3.5 text-left shadow-lg ${positionClass}`}
         >
           {title && (
             <p className="mb-1 whitespace-normal break-words font-sans text-[12px] font-semibold tracking-normal text-ink normal-case">
@@ -94,7 +94,7 @@ export function KpiInfoTooltip({
           <p className="whitespace-normal break-words font-sans text-[12px] leading-relaxed font-normal tracking-normal text-ink normal-case">
             {definition}
           </p>
-          <div className="mt-2.5 whitespace-normal break-words rounded-md border border-[#E2DFD7] bg-[#F1EFEA] px-2.5 py-1.5 font-mono text-[11px] leading-snug tracking-normal text-muted normal-case">
+          <div className="mt-2.5 whitespace-normal break-words rounded-lg border border-hairline bg-surface px-2.5 py-1.5 font-mono text-[11px] leading-snug tracking-normal text-muted normal-case">
             {formula}
           </div>
         </div>

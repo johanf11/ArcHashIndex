@@ -36,8 +36,14 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${plusJakartaSans.variable} ${ibmPlexMono.variable}`}>
-      <body className="min-h-screen bg-canvas font-sans text-ink antialiased">{children}</body>
+    <html
+      lang="en"
+      suppressHydrationWarning
+      className={`${plusJakartaSans.variable} ${ibmPlexMono.variable}`}
+    >
+      <body className="min-h-screen bg-canvas font-sans text-ink antialiased transition-colors duration-150">
+        {children}
+      </body>
     </html>
   );
 }

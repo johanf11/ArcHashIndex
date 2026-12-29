@@ -1,5 +1,5 @@
 interface ArcLogoProps {
-  variant?: "dark" | "light";
+  variant?: "auto" | "dark" | "light";
   className?: string;
 }
 
@@ -8,23 +8,32 @@ interface ArcLogoProps {
  * 180-degree half-arch stroke terminating in a Baton Orange (#FF5700) node dot,
  * thin vertical divider rule, and ArcXBT wordmark.
  */
-export function ArcLogo({ variant = "dark", className = "" }: ArcLogoProps) {
-  const strokeColor = variant === "dark" ? "#FFFFFF" : "#0C0D0F";
-  const arcTextClass = variant === "dark" ? "text-white" : "text-charcoal";
-  const dividerClass = variant === "dark" ? "bg-white/20" : "bg-cloud-border";
+export function ArcLogo({ variant = "auto", className = "" }: ArcLogoProps) {
+  const arcTextClass =
+    variant === "dark"
+      ? "text-white"
+      : variant === "light"
+        ? "text-charcoal"
+        : "text-ink";
+  const dividerClass =
+    variant === "dark"
+      ? "bg-white/20"
+      : variant === "light"
+        ? "bg-cloud-border"
+        : "bg-hairline";
 
   return (
     <span className={`inline-flex items-center gap-2.5 select-none ${className}`}>
       <svg
         viewBox="0 0 120 80"
-        className="h-5 w-7 shrink-0"
+        className={`h-5 w-7 shrink-0 ${arcTextClass}`}
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
         aria-hidden="true"
       >
         <path
           d="M16 62 A34 34 0 0 1 78 42"
-          stroke={strokeColor}
+          stroke="currentColor"
           strokeWidth="10"
           strokeLinecap="round"
         />

@@ -32,6 +32,19 @@
   --container-max: 1160px;
 }
 
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg-canvas: #0C0D0F;
+  --bg-surface: #14161A;
+  --bg-elevated: #181B20;
+  --border-subtle: #252932;
+  --border-strong: #343944;
+  --text-primary: #F3F4F6;
+  --text-secondary: #9CA3AF;
+  --shadow-subtle: 0 1px 4px rgba(0, 0, 0, 0.35);
+}
+
 @theme inline {
   /* Semantic Brand Palette */
   --color-baton: #FF5700;
