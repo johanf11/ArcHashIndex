@@ -371,6 +371,16 @@ export interface ProListingsSummary {
   cheapest_sats: number | null;
 }
 
+export interface TideHashLastClearedDto {
+  last_cleared_usd_th_day: number | null;
+  last_cleared_sats_th_day: number | null;
+  last_cleared_ts: string | null;
+  last_cleared_state: string | null;
+  available_ths: number | null;
+  capacity_ths: number | null;
+  deep_link: string;
+}
+
 export interface ProListingsPayload {
   chain_id: "xbt_blake2b";
   snapshot_ts: string;
@@ -378,5 +388,6 @@ export interface ProListingsPayload {
   status_filter: ProListingsStatusFilter;
   summary: ProListingsSummary;
   listings: ProListingDto[];
+  tidehash_ticker?: TideHashLastClearedDto | null;
 }
 

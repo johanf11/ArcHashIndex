@@ -597,6 +597,40 @@ export function ProRigScanner({
           {/* Sub-bar: Liquidity Coverage Pill + Combo Mode Toggle + Status Filter + Refresh */}
           <div className="flex flex-col gap-3 bg-canvas/60 px-5 py-3 lg:flex-row lg:items-center lg:justify-between sm:px-6">
             <div className="min-w-0 flex-1 flex flex-wrap items-center gap-2">
+              {data?.tidehash_ticker && data.tidehash_ticker.last_cleared_usd_th_day !== null && (
+                <a
+                  id="tidehash-last-cleared-pill"
+                  href={data.tidehash_ticker.deep_link}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title={
+                    data.tidehash_ticker.last_cleared_ts
+                      ? `TideHash order book updated ${data.tidehash_ticker.last_cleared_ts}`
+                      : `As of snapshot ${data.snapshot_ts} (no explicit trade timestamp reported)`
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-full border border-baton/30 bg-baton/5 px-3 py-1 text-xs font-medium text-ink transition-colors hover:border-baton hover:bg-baton/10"
+                >
+                  <span className="font-semibold text-baton">TideHash Last Cleared</span>
+                  <span className="font-mono font-semibold tabular-nums">
+                    ${data.tidehash_ticker.last_cleared_usd_th_day.toFixed(2)}/TH/d
+                  </span>
+                  {data.tidehash_ticker.last_cleared_sats_th_day !== null && (
+                    <span className="font-mono text-muted tabular-nums">
+                      ({Math.round(data.tidehash_ticker.last_cleared_sats_th_day).toLocaleString("en-US")} sats)
+                    </span>
+                  )}
+                  <span className="text-muted">
+                    ·{" "}
+                    {data.tidehash_ticker.last_cleared_state === "pinned"
+                      ? "sold out (pinned)"
+                      : data.tidehash_ticker.last_cleared_state ?? "running"}
+                    {data.tidehash_ticker.available_ths !== null
+                      ? ` · ${data.tidehash_ticker.available_ths.toFixed(0)} TH avail`
+                      : ""}
+                  </span>
+                  <ExternalLink className="h-3 w-3 text-baton" aria-hidden="true" />
+                </a>
+              )}
               {data ? (
                 matchingRigs === 0 && filterMode === "both" ? (
                   <>

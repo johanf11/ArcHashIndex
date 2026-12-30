@@ -254,3 +254,75 @@ def test_analytics_keeps_tidehash_out_of_rig_percentiles_and_synthetic_turnover(
     # Synthetic tidehash-base-avail excluded from turnover -> only MRR 102 (100 TH) counted
     assert snap.newly_rented_th == 100.0
     assert snap.released_th == 0.0
+
+
+def test_last_cleared_telemetry_running_pinned_empty_and_missing_ts() -> None:
+    # 1. Running bids present + available_ths > 0 + explicit updated_at
+    ob_running = {
+        "base_price_usd_th_day": 1.20,
+        "available_ths": 25.0,
+        "capacity_ths": 200.0,
+        "updated_at": "2026-12-30T01:35:00Z",
+        "bids": [
+            {"price_usd_th_day": 1.92, "speed_ths": 100.0, "state": "running", "alloc_row": 0},
+            {"price_usd_th_day": 1.44, "speed_ths": 75.0, "state": "running", "alloc_row": 1},
+        ],
+    }
+    rows_r, tel_r = normalize_tidehash_orderbook(
+        pricing_payload={"btc_usd": 48_000.0, "xbt_usd_rate": 148.0},
+        orderbook_payload=ob_running,
+        stats_payload=None,
+        silo=XBT_BLAKE2B_SILO,
+        snapshot_ts=_sample_ts(),
+        tenant_id=DEFAULT_TENANT_ID,
+    )
+    assert tel_r is not None
+    assert tel_r.last_cleared_usd_th_day == 1.92
+    assert tel_r.last_cleared_sats_th_day == 4000.0
+    assert tel_r.last_cleared_ts == "2026-12-30T01:35:00Z"
+    assert tel_r.last_cleared_state == "running"
+    assert rows_r[0].raw_payload["book_telemetry"]["last_cleared_state"] == "running"
+
+    # 2. Sold-out (available_ths == 0.0) with running bids + missing timestamp -> pinned, last_cleared_ts is None
+    ob_pinned = {
+        "base_price_usd_th_day": 1.20,
+        "available_ths": 0.0,
+        "capacity_ths": 200.0,
+        "bids": [
+            {"price_usd_th_day": 1.68, "speed_ths": 200.0, "state": "running", "alloc_row": 0},
+        ],
+    }
+    _, tel_p = normalize_tidehash_orderbook(
+        pricing_payload={"btc_usd": 48_000.0},
+        orderbook_payload=ob_pinned,
+        stats_payload=None,
+        silo=XBT_BLAKE2B_SILO,
+        snapshot_ts=_sample_ts(),
+        tenant_id=DEFAULT_TENANT_ID,
+    )
+    assert tel_p is not None
+    assert tel_p.last_cleared_usd_th_day == 1.68
+    assert tel_p.last_cleared_sats_th_day == 3500.0
+    assert tel_p.last_cleared_ts is None
+    assert tel_p.last_cleared_state == "pinned"
+
+    # 3. Empty running bids -> falls back to base_price_usd_th_day with state="empty"
+    ob_empty = {
+        "base_price_usd_th_day": 1.20,
+        "available_ths": 100.0,
+        "capacity_ths": 100.0,
+        "bids": [],
+    }
+    _, tel_e = normalize_tidehash_orderbook(
+        pricing_payload={"btc_usd": 48_000.0},
+        orderbook_payload=ob_empty,
+        stats_payload=None,
+        silo=XBT_BLAKE2B_SILO,
+        snapshot_ts=_sample_ts(),
+        tenant_id=DEFAULT_TENANT_ID,
+    )
+    assert tel_e is not None
+    assert tel_e.last_cleared_usd_th_day == 1.20
+    assert tel_e.last_cleared_sats_th_day == 2500.0
+    assert tel_e.last_cleared_ts is None
+    assert tel_e.last_cleared_state == "empty"

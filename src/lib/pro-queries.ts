@@ -467,6 +467,78 @@ export async function fetchProRawListings(
 
   const cheapestSats = mapped.length > 0 ? mapped[0].ask_sats_th_day : null;
 
+  const extractTideHashTicker = (sourceRows: ProRawListingRow[]) => {
+    const thRows = sourceRows.filter((r) => String(r.source ?? "").trim().toLowerCase() === "tidehash");
+    if (thRows.length === 0) return null;
+
+    for (const r of thRows) {
+      const payload = r.raw_payload;
+      if (payload && typeof payload === "object" && !Array.isArray(payload)) {
+        const meta = (payload as Record<string, unknown>).book_telemetry;
+        if (meta && typeof meta === "object" && !Array.isArray(meta)) {
+          const m = meta as Record<string, unknown>;
+          return {
+            last_cleared_usd_th_day: num(m.last_cleared_usd_th_day),
+            last_cleared_sats_th_day: num(m.last_cleared_sats_th_day),
+            last_cleared_ts:
+              typeof m.last_cleared_ts === "string" && m.last_cleared_ts.trim()
+                ? m.last_cleared_ts.trim()
+                : null,
+            last_cleared_state:
+              typeof m.last_cleared_state === "string" && m.last_cleared_state.trim()
+                ? m.last_cleared_state.trim()
+                : null,
+            available_ths: num(m.available_ths),
+            capacity_ths: num(m.capacity_ths),
+            deep_link: TIDEHASH_MARKETPLACE_URL,
+          };
+        }
+      }
+    }
+
+    // Fallback from raw TideHash rows if book_telemetry metadata wasn't attached yet
+    const running = thRows
+      .filter((r) => String(r.status ?? "").toLowerCase() === "rented")
+      .sort((a, b) => (num(b.ask_native_day) ?? 0) - (num(a.ask_native_day) ?? 0));
+    const top = running[0] ?? thRows[0];
+    const topPayload =
+      top.raw_payload && typeof top.raw_payload === "object" && !Array.isArray(top.raw_payload)
+        ? (top.raw_payload as Record<string, unknown>)
+        : {};
+    const availTh = thRows
+      .filter((r) => String(r.status ?? "").toLowerCase() === "available")
+      .reduce((acc, r) => acc + (num(r.posted_hash_th) ?? 0), 0);
+
+    return {
+      last_cleared_usd_th_day: num(topPayload.price_usd_th_day),
+      last_cleared_sats_th_day: num(top.ask_native_day),
+      last_cleared_ts: null,
+      last_cleared_state: running.length > 0 ? (availTh === 0 ? "pinned" : "running") : "empty",
+      available_ths: Number(availTh.toFixed(2)),
+      capacity_ths: null,
+      deep_link: TIDEHASH_MARKETPLACE_URL,
+    };
+  };
+
+  let tidehashTicker = extractTideHashTicker(rows);
+  if (!tidehashTicker && statusFilter === "available") {
+    try {
+      const { data: thData } = await client
+        .from("raw_listings")
+        .select(RAW_LISTING_COLUMNS)
+        .eq("chain_id", CHAIN_ID)
+        .eq("source", "tidehash")
+        .eq("is_outlier_filtered", false)
+        .eq("snapshot_ts", latestSnapshotTs)
+        .limit(50);
+      if (Array.isArray(thData) && thData.length > 0) {
+        tidehashTicker = extractTideHashTicker(thData as unknown as ProRawListingRow[]);
+      }
+    } catch {
+      // Non-blocking: ignore if secondary TideHash ticker lookup fails
+    }
+  }
+
   return {
     chain_id: CHAIN_ID,
     snapshot_ts: new Date(latestSnapshotTs).toISOString(),
@@ -478,6 +550,7 @@ export async function fetchProRawListings(
       cheapest_sats: cheapestSats,
     },
     listings: mapped.slice(0, limit),
+    tidehash_ticker: tidehashTicker,
   };
 }
 

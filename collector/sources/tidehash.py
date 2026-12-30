@@ -88,6 +88,10 @@ class TideHashBookTelemetry:
     queued_bids_excluded: int
     btc_usd_ref: float | None
     xbt_usd_ref: float | None
+    last_cleared_usd_th_day: float | None = None
+    last_cleared_sats_th_day: float | None = None
+    last_cleared_ts: str | None = None
+    last_cleared_state: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -105,6 +109,10 @@ class TideHashBookTelemetry:
             "queued_bids_excluded": self.queued_bids_excluded,
             "btc_usd_ref": self.btc_usd_ref,
             "xbt_usd_ref": self.xbt_usd_ref,
+            "last_cleared_usd_th_day": self.last_cleared_usd_th_day,
+            "last_cleared_sats_th_day": self.last_cleared_sats_th_day,
+            "last_cleared_ts": self.last_cleared_ts,
+            "last_cleared_state": self.last_cleared_state,
         }
 
 
@@ -342,6 +350,53 @@ def normalize_tidehash_orderbook(
             )
         )
 
+    top_running_bid = running_bids[0] if running_bids else None
+    top_running_price_usd = (
+        _safe_float(top_running_bid.get("price_usd_th_day") or top_running_bid.get("price_usd"))
+        if top_running_bid is not None
+        else None
+    )
+    last_cleared_usd_th_day: float | None = (
+        top_running_price_usd
+        if top_running_price_usd is not None and top_running_price_usd > 0
+        else (base_price_usd if base_price_usd is not None and base_price_usd > 0 else None)
+    )
+    last_cleared_sats_th_day: float | None = (
+        round((last_cleared_usd_th_day / btc_usd_ref) * silo.btc_to_native_multiplier, 4)
+        if last_cleared_usd_th_day is not None and btc_usd_ref > 0
+        else None
+    )
+    raw_cleared_ts = (
+        (
+            top_running_bid.get("updated_at")
+            or top_running_bid.get("started_at")
+            or top_running_bid.get("created_at")
+            if top_running_bid is not None
+            else None
+        )
+        or orderbook_payload.get("updated_at")
+        or stats.get("updated_at")
+    )
+    last_cleared_ts: str | None = (
+        str(raw_cleared_ts).strip() if isinstance(raw_cleared_ts, str) and raw_cleared_ts.strip() else None
+    )
+    if running_bids:
+        last_cleared_state: str | None = "pinned" if available_ths == 0.0 else "running"
+    else:
+        last_cleared_state = "empty"
+
+    book_meta = {
+        "last_cleared_usd_th_day": last_cleared_usd_th_day,
+        "last_cleared_sats_th_day": last_cleared_sats_th_day,
+        "last_cleared_ts": last_cleared_ts,
+        "last_cleared_state": last_cleared_state,
+        "available_ths": round(available_ths, 4),
+        "capacity_ths": round(capacity_ths, 4),
+        "base_price_usd_th_day": base_price_usd,
+    }
+    for rec in records:
+        rec.raw_payload["book_telemetry"] = book_meta
+
     book_telemetry = TideHashBookTelemetry(
         source="tidehash",
         capacity_ths=capacity_ths,
@@ -357,6 +412,10 @@ def normalize_tidehash_orderbook(
         queued_bids_excluded=queued_excluded,
         btc_usd_ref=btc_usd_ref,
         xbt_usd_ref=xbt_usd_ref,
+        last_cleared_usd_th_day=last_cleared_usd_th_day,
+        last_cleared_sats_th_day=last_cleared_sats_th_day,
+        last_cleared_ts=last_cleared_ts,
+        last_cleared_state=last_cleared_state,
     )
 
     return records, book_telemetry
