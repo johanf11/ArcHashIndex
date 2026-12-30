@@ -168,7 +168,8 @@ describe("Hashprice vs. Network Yield decoupling", () => {
     expect(chartSource).toContain("pt.hashprice_sats_th_day");
     expect(chartSource).toContain("pt.hashprice_btc_th_day");
     expect(chartSource).toContain("UTC");
-    expect(chartSource).toContain("As of ${formatUtcTimestamp(latestPoint.snapshot_ts)}");
+    expect(chartSource).not.toContain("As of ${formatUtcTimestamp(latestPoint.snapshot_ts)}");
+    expect(chartSource).toContain("overflow-x-auto");
     expect(chartSource).toContain("relative z-10");
   });
 
@@ -203,8 +204,9 @@ describe("Hashprice vs. Network Yield decoupling", () => {
       "utf8"
     );
     expect(kpiSource).toContain("relative z-30");
-    expect(kpiSource).toContain("all-in");
-    expect(kpiSource).toContain("Delayed · ${formatAgeLabel(hashprice.age_seconds)}");
+    expect(kpiSource).toContain("sats (85% eff.)");
+    expect(kpiSource).toContain("modeled All-In Cost");
+    expect(kpiSource).toContain("hashpriceFreshnessLabel");
 
     const tooltipSource = fs.readFileSync(
       path.resolve(__dirname, "../../components/KpiInfoTooltip.tsx"),

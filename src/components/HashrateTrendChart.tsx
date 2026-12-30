@@ -297,10 +297,7 @@ export function HashrateTrendChart({
           <h2 className="text-base font-semibold tracking-[-0.015em] text-ink">
             {copy.chartTitle}
           </h2>
-          <p className="mt-0.5 text-xs text-muted">
-            {copy.chartSubtitle}
-            {latestPoint ? ` · As of ${formatUtcTimestamp(latestPoint.snapshot_ts)}` : ""}
-          </p>
+          <p className="mt-0.5 text-xs text-muted">{copy.chartSubtitle}</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -567,7 +564,7 @@ export function HashrateTrendChart({
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono tabular-nums">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 overflow-x-auto font-mono tabular-nums sm:flex-nowrap sm:whitespace-nowrap">
           <span>
             Turnover:{" "}
             <span className="font-medium text-ink">

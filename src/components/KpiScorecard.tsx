@@ -123,11 +123,6 @@ export function KpiScorecard({ latest, locale = "en" }: KpiScorecardProps) {
               hashpriceFreshnessLabel
             )}
           </div>
-          <div className="mt-0.5 text-[11px] text-muted">
-            {isFallbackOrStale
-              ? `Fallback · ${formatAgeLabel(hashprice.age_seconds)}`
-              : `Delayed · ${formatAgeLabel(hashprice.age_seconds)}`}
-          </div>
         </article>
 
         {/* 3. Network Yield */}
@@ -175,8 +170,7 @@ export function KpiScorecard({ latest, locale = "en" }: KpiScorecardProps) {
             {spreadVsYieldSats !== null ? (
               <span className="font-mono tabular-nums">
                 {spreadVsYieldSats >= 0 ? "+" : "-"}
-                {Math.abs(Math.round(spreadVsYieldSats)).toLocaleString("en-US")} sats vs.{" "}
-                {formatSats(latest.rent_all_in_85_eff_p50, 0)} all-in
+                {Math.abs(Math.round(spreadVsYieldSats)).toLocaleString("en-US")} sats (85% eff.)
               </span>
             ) : (
               "All-In vs. Network Yield"
