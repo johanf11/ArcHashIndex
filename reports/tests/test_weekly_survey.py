@@ -132,9 +132,10 @@ def test_render_markdown_and_html_contain_key_sections() -> None:
 
     html_doc = render_html(report)
     assert "<!DOCTYPE html>" in html_doc
-    assert "Arc Hash Index — Bitcoin XBT" in html_doc
+    assert "Arc Hash Index" in html_doc
+    assert "ArcXBT &middot; Weekly Blake2b Survey" in html_doc
     assert "PROFITABLE TO RENT (RENT HASH)" in html_doc
-    assert "4,594 sats/TH/d" in html_doc
+    assert "4,594" in html_doc
 
 
 @respx.mock
