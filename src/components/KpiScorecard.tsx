@@ -232,10 +232,9 @@ export function KpiScorecard({ latest, locale = "en" }: KpiScorecardProps) {
           </div>
         </article>
       </div>
-      <div className="mt-5 border-t border-[#E2DFD7] pt-3 dark:border-hairline">
-        <p className="font-mono text-[11px] text-[#6B7280] tabular-nums">
-          BTC sats (10⁸/BTC) · Rental spend quoted in BTC to acquire XBT · Public tier delayed{" "}
-          {latest.delay_minutes}m
+      <div className="mt-4 border-t border-[#E2DFD7] pt-2.5 dark:border-hairline">
+        <p className="truncate font-mono text-[11px] text-[#6B7280] tabular-nums">
+          BTC sats (10^8/BTC) · Paying in BTC for XBT · {latest.delay_minutes}m delay
         </p>
       </div>
     </section>

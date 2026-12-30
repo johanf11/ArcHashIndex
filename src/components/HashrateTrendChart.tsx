@@ -564,7 +564,7 @@ export function HashrateTrendChart({
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 overflow-x-auto font-mono tabular-nums sm:flex-nowrap sm:whitespace-nowrap">
+        <div className="flex items-center gap-x-2.5 overflow-x-auto whitespace-nowrap font-mono tabular-nums">
           <span>
             Turnover:{" "}
             <span className="font-medium text-ink">

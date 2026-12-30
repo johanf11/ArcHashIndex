@@ -207,7 +207,7 @@ describe("Hashprice vs. Network Yield decoupling", () => {
     expect(kpiSource).toContain("sats (85% eff.)");
     expect(kpiSource).toContain("modeled All-In Cost");
     expect(kpiSource).toContain("hashpriceFreshnessLabel");
-    expect(kpiSource).toContain("BTC sats (10⁸/BTC) · Rental spend quoted in BTC to acquire XBT");
+    expect(kpiSource).toContain("BTC sats (10^8/BTC) · Paying in BTC for XBT");
 
     const tooltipSource = fs.readFileSync(
       path.resolve(__dirname, "../../components/KpiInfoTooltip.tsx"),
@@ -217,7 +217,7 @@ describe("Hashprice vs. Network Yield decoupling", () => {
     expect(tooltipSource).toContain("max-w-[calc(100vw-2rem)]");
     expect(tooltipSource).toContain("whitespace-normal break-words");
     expect(tooltipSource).toContain("bg-[#FFFFFF]");
-    expect(tooltipSource).toContain("text-[#14171A]");
+    expect(tooltipSource).toContain("text-[#0C0D0F]");
     expect(tooltipSource).toContain("border-[#E2DFD7]");
     expect(tooltipSource).not.toContain("dark:bg-[#181B20]");
     expect(tooltipSource).toContain("z-[9999]");
