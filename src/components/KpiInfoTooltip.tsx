@@ -89,23 +89,23 @@ export function KpiInfoTooltip({
         <div
           id={tooltipId}
           role="tooltip"
-          className={`pointer-events-auto absolute top-full z-[9999] mt-2 w-[280px] max-w-[calc(100vw-2rem)] whitespace-normal break-words rounded-lg border border-[#E2DFD7] bg-white p-3.5 text-left shadow-lg dark:border-hairline dark:bg-[#181B20] ${positionClass}`}
+          className={`pointer-events-auto absolute top-full z-[9999] mt-2 w-[280px] max-w-[calc(100vw-2rem)] whitespace-normal break-words rounded-lg border border-[#E2DFD7] bg-[#FFFFFF] p-3.5 text-left text-[#14171A] shadow-lg [[data-theme=dark]_&]:border-[#252932] [[data-theme=dark]_&]:bg-[#181B20] [[data-theme=dark]_&]:text-[#F3F4F6] ${positionClass}`}
         >
           {title && (
-            <p className="mb-1 whitespace-normal break-words font-sans text-[12px] font-semibold tracking-normal text-ink normal-case">
+            <p className="mb-1 whitespace-normal break-words font-sans text-[12px] font-semibold tracking-normal text-[#14171A] normal-case [[data-theme=dark]_&]:text-[#F3F4F6]">
               {title}
             </p>
           )}
-          <p className="whitespace-normal break-words font-sans text-[12px] leading-relaxed font-normal tracking-normal text-ink normal-case">
+          <p className="whitespace-normal break-words font-sans text-[12px] leading-relaxed font-normal tracking-normal text-[#14171A] normal-case [[data-theme=dark]_&]:text-[#F3F4F6]">
             {definition}
           </p>
-          <div className="mt-2.5 whitespace-normal break-words rounded-lg border border-hairline bg-surface px-2.5 py-1.5 font-mono text-[11px] leading-snug tracking-normal text-muted normal-case">
+          <div className="mt-2.5 whitespace-normal break-words rounded-lg border border-[#E2DFD7] bg-[#F1EFEA] px-2.5 py-1.5 font-mono text-[11px] leading-snug tracking-normal text-[#4B5563] normal-case [[data-theme=dark]_&]:border-[#252932] [[data-theme=dark]_&]:bg-[#14161A] [[data-theme=dark]_&]:text-[#9CA3AF]">
             {formula}
           </div>
           {actionHref && actionLabel && (
             <Link
               href={actionHref}
-              className="mt-2.5 inline-flex items-center font-sans text-[11px] font-semibold text-baton transition-colors hover:text-baton-hover hover:underline"
+              className="mt-2.5 inline-flex items-center font-sans text-[11px] font-semibold text-[#FF5700] transition-colors hover:text-[#E04D00] hover:underline"
             >
               {actionLabel}
             </Link>

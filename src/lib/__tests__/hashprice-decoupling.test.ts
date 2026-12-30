@@ -213,7 +213,10 @@ describe("Hashprice vs. Network Yield decoupling", () => {
     expect(tooltipSource).toContain("w-[280px]");
     expect(tooltipSource).toContain("max-w-[calc(100vw-2rem)]");
     expect(tooltipSource).toContain("whitespace-normal break-words");
-    expect(tooltipSource).toContain("bg-white");
+    expect(tooltipSource).toContain("bg-[#FFFFFF]");
+    expect(tooltipSource).toContain("text-[#14171A]");
+    expect(tooltipSource).toContain("border-[#E2DFD7]");
+    expect(tooltipSource).not.toContain("dark:bg-[#181B20]");
     expect(tooltipSource).toContain("z-[9999]");
     expect(tooltipSource).toContain("rounded-lg");
   });
