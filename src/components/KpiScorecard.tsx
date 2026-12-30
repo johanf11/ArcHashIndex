@@ -11,6 +11,7 @@ import {
   formatSats,
   formatSignedPct,
   formatUsd,
+  formatUtcTimestamp,
 } from "@/lib/format";
 import { DASHBOARD_COPY, type Locale } from "@/lib/i18n";
 import type { LatestIndexPayload } from "@/lib/types";
@@ -57,11 +58,14 @@ export function KpiScorecard({ latest, locale = "en" }: KpiScorecardProps) {
   const hashpriceFreshnessLabel = isFallbackOrStale
     ? `Fallback (${hashprice.source}, stale)`
     : `${hashprice.status} · ${formatAgeLabel(hashprice.age_seconds)}`;
+  const hashpriceObservedUtc = hashprice.observed_at
+    ? formatUtcTimestamp(hashprice.observed_at)
+    : null;
 
   return (
     <section
       aria-label="Arc Hash Index KPI Scorecard"
-      className="relative z-10 border-y border-hairline py-6"
+      className="relative z-30 border-y border-hairline py-6"
     >
       <div className="grid grid-cols-2 gap-x-6 gap-y-6 sm:grid-cols-3 lg:grid-cols-5 lg:gap-0 lg:divide-x lg:divide-hairline">
         {/* 1. P50 Clearing Rate */}
@@ -103,7 +107,7 @@ export function KpiScorecard({ latest, locale = "en" }: KpiScorecardProps) {
             )}
             <KpiInfoTooltip
               label="Hashprice"
-              definition={`Market/realized daily revenue per 1 TH/s of BLAKE2b hashrate. Source: ${hashprice.source} (${hashpriceFreshnessLabel}).`}
+              definition={`Realized daily revenue per 1 TH/s of BLAKE2b hashrate (includes 24h observed block cadence & tx fees, so it can exceed 144-block / 0%-fee Network Yield). Source: ${hashprice.source} (${hashpriceFreshnessLabel}${hashpriceObservedUtc ? `, observed ${hashpriceObservedUtc}` : ""}).`}
               formula={`Methodology: ${hashprice.methodology_tag}`}
             />
           </div>
@@ -118,6 +122,11 @@ export function KpiScorecard({ latest, locale = "en" }: KpiScorecardProps) {
             ) : (
               hashpriceFreshnessLabel
             )}
+          </div>
+          <div className="mt-0.5 text-[11px] text-muted">
+            {isFallbackOrStale
+              ? `Fallback · ${formatAgeLabel(hashprice.age_seconds)}`
+              : `Delayed · ${formatAgeLabel(hashprice.age_seconds)}`}
           </div>
         </article>
 
@@ -143,7 +152,7 @@ export function KpiScorecard({ latest, locale = "en" }: KpiScorecardProps) {
             <span className="text-xs font-medium text-muted">{copy.kpiSpreadLabel}</span>
             <KpiInfoTooltip
               label="Spread vs. Yield"
-              definition={`Compares effective rental cost (${Math.round(MARKETPLACE_FEE_RATE * 100)}% fee, ${Math.round(REFERENCE_EFFICIENCY * 100)}% est. efficiency) against Network Yield. + means renting is below yield; - means above yield. Regime uses a ±${DEFAULT_INDIFFERENCE_BUFFER_PCT}% buffer and ≤ +${Math.round((MAX_BID_CEILING_MULTIPLIER - 1) * 100)}% target ceiling.`}
+              definition={`Compares Network Yield (${formatSats(networkYieldSats, 0)}) against modeled All-In Cost (${formatSats(latest.rent_all_in_85_eff_p50, 0)} at ${Math.round(MARKETPLACE_FEE_RATE * 100)}% fee, ${Math.round(REFERENCE_EFFICIENCY * 100)}% est. efficiency). + means renting is below yield; - means above yield. Regime uses a ±${DEFAULT_INDIFFERENCE_BUFFER_PCT}% buffer and ≤ +${Math.round((MAX_BID_CEILING_MULTIPLIER - 1) * 100)}% target ceiling.`}
               formula={`Spread = (Yield - All-In) / All-In | All-In = P50 × ${(1 + MARKETPLACE_FEE_RATE).toFixed(2)} / ${REFERENCE_EFFICIENCY.toFixed(2)}`}
               actionHref="/calculator"
               actionLabel="Open /calculator for custom bid math →"
@@ -166,7 +175,8 @@ export function KpiScorecard({ latest, locale = "en" }: KpiScorecardProps) {
             {spreadVsYieldSats !== null ? (
               <span className="font-mono tabular-nums">
                 {spreadVsYieldSats >= 0 ? "+" : "-"}
-                {Math.abs(Math.round(spreadVsYieldSats)).toLocaleString("en-US")} sats (85% eff.)
+                {Math.abs(Math.round(spreadVsYieldSats)).toLocaleString("en-US")} sats vs.{" "}
+                {formatSats(latest.rent_all_in_85_eff_p50, 0)} all-in
               </span>
             ) : (
               "All-In vs. Network Yield"

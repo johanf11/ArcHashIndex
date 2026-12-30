@@ -62,13 +62,13 @@ export function KpiInfoTooltip({
     desktopAlign === "center"
       ? "left-1/2 -translate-x-1/2"
       : desktopAlign === "left"
-        ? "right-0 lg:left-0 lg:right-auto"
+        ? "left-0"
         : "right-0";
 
   return (
     <div
       ref={containerRef}
-      className="relative inline-flex shrink-0 items-center"
+      className={`relative inline-flex shrink-0 items-center ${isOpen ? "z-50" : "z-10"}`}
       onMouseEnter={() => setHoverOpen(true)}
       onMouseLeave={() => setHoverOpen(false)}
     >
@@ -89,7 +89,7 @@ export function KpiInfoTooltip({
         <div
           id={tooltipId}
           role="tooltip"
-          className={`pointer-events-auto absolute top-full z-[9999] mt-2 w-[280px] max-w-[calc(100vw-2rem)] whitespace-normal break-words rounded-xl border border-hairline bg-surface-elevated p-3.5 text-left shadow-lg ${positionClass}`}
+          className={`pointer-events-auto absolute top-full z-[9999] mt-2 w-[280px] max-w-[calc(100vw-2rem)] whitespace-normal break-words rounded-lg border border-[#E2DFD7] bg-white p-3.5 text-left shadow-lg dark:border-hairline dark:bg-[#181B20] ${positionClass}`}
         >
           {title && (
             <p className="mb-1 whitespace-normal break-words font-sans text-[12px] font-semibold tracking-normal text-ink normal-case">

@@ -219,8 +219,8 @@ export async function fetchLatestDelayedIndex(
       : "fallback_derived";
   const rawStatus = row.hashprice_status;
   const hpStatus =
-    rawStatus === "live" || rawStatus === "delayed" || rawStatus === "fallback"
-      ? rawStatus
+    rawStatus === "fallback"
+      ? "fallback"
       : hasDedicatedHashprice
         ? "delayed"
         : "fallback";
@@ -527,8 +527,15 @@ export async function fetchDashboardData(): Promise<IndexDashboardData> {
       );
     }
 
-    const history =
+    const rawHistory =
       initialHistory.points.length > 0 ? initialHistory : await fetchIndexHistory("30d");
+    const latestMs = new Date(latest.snapshot_ts).getTime();
+    const history = {
+      ...rawHistory,
+      points: Number.isFinite(latestMs)
+        ? rawHistory.points.filter((pt) => new Date(pt.snapshot_ts).getTime() <= latestMs)
+        : rawHistory.points,
+    };
 
     const fallback = buildPreviewDashboardData("");
     return {

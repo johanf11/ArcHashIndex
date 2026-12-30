@@ -259,7 +259,7 @@ export function HashrateTrendChart({
 
     return {
       ts: pt.snapshot_ts,
-      label: useIntradayTicks ? formatUtcTime(pt.snapshot_ts) : formatUtcShort(pt.snapshot_ts),
+      label: useIntradayTicks ? `${formatUtcTime(pt.snapshot_ts)} UTC` : formatUtcShort(pt.snapshot_ts),
       p50: unit === "sats" ? pt.rent_p50_median : pt.rent_btc_th_day_p50,
       hashpriceVal: unit === "sats" ? hpSats : hpBtc,
       p50Sats: pt.rent_p50_median,
@@ -290,14 +290,17 @@ export function HashrateTrendChart({
   return (
     <section
       aria-label="Hashprice vs. P50 Clearing Rate Trend"
-      className="rounded-2xl border border-hairline bg-surface-elevated p-5 shadow-subtle sm:p-7"
+      className="relative z-10 rounded-2xl border border-hairline bg-surface-elevated p-5 shadow-subtle sm:p-7"
     >
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="text-base font-semibold tracking-[-0.015em] text-ink">
             {copy.chartTitle}
           </h2>
-          <p className="mt-0.5 text-xs text-muted">{copy.chartSubtitle}</p>
+          <p className="mt-0.5 text-xs text-muted">
+            {copy.chartSubtitle}
+            {latestPoint ? ` · As of ${formatUtcTimestamp(latestPoint.snapshot_ts)}` : ""}
+          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
