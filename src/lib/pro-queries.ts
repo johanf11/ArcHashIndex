@@ -307,6 +307,8 @@ export function getConfiguredMrrReferral(): string | null {
   );
 }
 
+const TIDEHASH_MARKETPLACE_URL = "https://tidehash.com/#place";
+
 export function buildListingDeepLink(
   source: string,
   rigId: string,
@@ -318,6 +320,9 @@ export function buildListingDeepLink(
   }
   if (normalized === "nicehash") {
     return NICEHASH_MARKETPLACE_URL;
+  }
+  if (normalized === "tidehash") {
+    return TIDEHASH_MARKETPLACE_URL;
   }
   return buildMrrMarketplaceUrl(referralCode);
 }

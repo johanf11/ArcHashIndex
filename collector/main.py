@@ -24,6 +24,7 @@ from collector.sources.hashprice import fetch_hashprice_observation
 from collector.sources.mrr import fetch_mrr_listings
 from collector.sources.nicehash import fetch_nicehash_buy_info, fetch_nicehash_listings
 from collector.sources.pyblock import fetch_pyblock_spot
+from collector.sources.tidehash import fetch_tidehash_listings
 from collector.sources.xbt_live import fetch_xbt_live_telemetry
 
 logger = logging.getLogger("collector")
@@ -78,6 +79,7 @@ def run_collection(
         "mrr": {"ok": False},
         "nicehash": {"ok": False},
         "nicehash_buy_info": {"ok": False},
+        "tidehash": {"ok": False},
         "pyblock": {"ok": False},
         "xbt_live": {"ok": False, "active_source": None},
     }
@@ -164,6 +166,31 @@ def run_collection(
             )
             sources_status["nicehash"] = {"ok": False, "error": str(exc)}
 
+        if settings.enable_tidehash:
+            try:
+                th_rows, th_telemetry, th_status = fetch_tidehash_listings(
+                    client,
+                    silo,
+                    snapshot_ts,
+                    tenant_id=settings.tenant_id,
+                    verified_btc_usd=spot_data.btc_usd if spot_data else None,
+                    verified_xbt_usd=spot_data.xbt_usd if spot_data else None,
+                    max_retries=settings.http_max_retries,
+                )
+                raw_listings.extend(th_rows)
+                sources_status["tidehash"] = {
+                    "ok": bool(th_status.get("ok")),
+                    "count": len(th_rows),
+                    "telemetry": th_telemetry.to_dict() if th_telemetry else None,
+                }
+            except Exception as exc:
+                logger.warning(
+                    "TideHash [xbt_blake2b] failed (%s): %s; skipping source",
+                    type(exc).__name__,
+                    exc,
+                )
+                sources_status["tidehash"] = {"ok": False, "error": str(exc)}
+
         # 5. Outlier filtering & Section 4 + v2.0 metric aggregation
         filtered_listings = apply_outlier_filters(raw_listings, silo)
         valid_count = sum(1 for r in filtered_listings if not r.is_outlier_filtered)
@@ -189,6 +216,7 @@ def run_collection(
             telemetry=xbt_telemetry,
             spot_data=spot_data,
             previous_listings=previous_listings,
+            include_tidehash_in_cap_weighted=settings.include_tidehash_in_cap_weighted,
         )
 
         if snapshot is None:

@@ -347,6 +347,11 @@ function formatRigLabel(listing: ProListingDto): string {
   if (src === "nicehash") {
     return `NiceHash #${listing.rig_id.split(":").pop() ?? listing.rig_id}`;
   }
+  if (src === "tidehash") {
+    return listing.rig_id === "tidehash-base-avail"
+      ? "TideHash Base"
+      : `TideHash #${listing.rig_id.replace(/^order-/, "")}`;
+  }
   return `${listing.source.toUpperCase()} #${listing.rig_id}`;
 }
 
@@ -880,6 +885,11 @@ export function ProRigScanner({
                             <span className="font-mono font-semibold text-ink">
                               {formatRigLabel(listing)}
                             </span>
+                            {listing.source.toLowerCase() === "tidehash" && (
+                              <span className="rounded-full border border-baton/30 bg-baton/10 px-2 py-0.5 text-[10px] font-semibold text-baton">
+                                TideHash
+                              </span>
+                            )}
                             {listing.region && (
                               <span className="rounded-full border border-hairline bg-surface px-2 py-0.5 text-[10px] font-medium text-muted">
                                 {listing.region}

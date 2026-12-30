@@ -126,6 +126,7 @@ def compute_survey_snapshot(
     interval_granularity: str = "15m",
     previous_listings: Sequence[Mapping[str, Any]] | None = None,
     hashprice_obs: HashpriceObservation | None = None,
+    include_tidehash_in_cap_weighted: bool = False,
 ) -> SurveySnapshotRecord | None:
     """Aggregate valid (non-outlier) listings into a SurveySnapshotRecord.
 
@@ -139,6 +140,8 @@ def compute_survey_snapshot(
     df = pd.DataFrame(
         [
             {
+                "source": str(rec.source).strip().lower(),
+                "is_synthetic": bool(rec.raw_payload.get("is_synthetic")),
                 "ask_native_day": float(rec.ask_native_day),
                 "posted_hash_th": float(rec.posted_hash_th),
                 "delivered_hash_th": (
@@ -158,29 +161,39 @@ def compute_survey_snapshot(
         ]
     )
 
-    asks = df["ask_native_day"].to_numpy(dtype=float)
-    weights = df["posted_hash_th"].to_numpy(dtype=float)
+    # Keep TideHash order-book bids & synthetic available rows out of rig percentiles (P10-P90, P50).
+    rig_df = df[df["source"] != "tidehash"]
+    if rig_df.empty:
+        rig_df = df
 
-    # Section 4A: Price & Distribution Benchmarks
+    asks = rig_df["ask_native_day"].to_numpy(dtype=float)
+
+    # Section 4A: Price & Distribution Benchmarks (strictly rig-marketplace listings)
     p10, p25, p50, p75, p90 = np.percentile(asks, [10, 25, 50, 75, 90])
     rent_p10 = float(p10)
     rent_p25 = float(p25)
     rent_p50_median = float(p50)
     rent_p75 = float(p75)
     rent_p90 = float(p90)
-    rent_mean_unweighted = float(df["ask_native_day"].mean())
-    total_weight = float(weights.sum())
+    rent_mean_unweighted = float(rig_df["ask_native_day"].mean())
+
+    cap_df = df if include_tidehash_in_cap_weighted else rig_df
+    cap_asks = cap_df["ask_native_day"].to_numpy(dtype=float)
+    cap_weights = cap_df["posted_hash_th"].to_numpy(dtype=float)
+    total_weight = float(cap_weights.sum())
     rent_mean_cap_weighted = (
-        float(np.dot(asks, weights) / total_weight) if total_weight > 0 else rent_mean_unweighted
+        float(np.dot(cap_asks, cap_weights) / total_weight)
+        if total_weight > 0
+        else rent_mean_unweighted
     )
 
     # v2.0 True bid-ask / clearing split (available asks vs. actually rented rigs)
-    avail_asks = df.loc[df["status"] == "available", "ask_native_day"].to_numpy(dtype=float)
-    rented_asks = df.loc[df["status"] == "rented", "ask_native_day"].to_numpy(dtype=float)
+    avail_asks = rig_df.loc[rig_df["status"] == "available", "ask_native_day"].to_numpy(dtype=float)
+    rented_asks = rig_df.loc[rig_df["status"] == "rented", "ask_native_day"].to_numpy(dtype=float)
     rent_p50_available = float(np.percentile(avail_asks, 50)) if len(avail_asks) > 0 else None
     rent_p50_rented = float(np.percentile(rented_asks, 50)) if len(rented_asks) > 0 else None
 
-    # Section 4B: Market Capacity, Supply & Utilization
+    # Section 4B: Market Capacity, Supply & Utilization (includes all active sources)
     available_th = float(df.loc[df["status"] == "available", "posted_hash_th"].sum())
     rented_th = float(df.loc[df["status"] == "rented", "posted_hash_th"].sum())
     sum_posted_th = float(df["posted_hash_th"].sum())
@@ -209,7 +222,7 @@ def compute_survey_snapshot(
         else None
     )
 
-    # v2.0 Volume & marketplace velocity (diffing raw_listings t vs t-1)
+    # v2.0 Volume & marketplace velocity (diffing raw_listings t vs t-1; exclude synthetic TideHash rows)
     newly_rented_th: float | None = None
     newly_rented_rigs_count: int | None = None
     released_th: float | None = None
@@ -219,7 +232,7 @@ def compute_survey_snapshot(
         for prev in previous_listings:
             p_src = str(prev.get("source") or "").strip().lower()
             p_rig = str(prev.get("rig_id") or "").strip()
-            if not p_src or not p_rig:
+            if not p_src or not p_rig or p_rig == "tidehash-base-avail":
                 continue
             p_status = str(prev.get("status") or "").strip().lower()
             try:
@@ -233,6 +246,8 @@ def compute_survey_snapshot(
             new_cnt = 0
             rel_th = 0.0
             for rec in valid:
+                if bool(rec.raw_payload.get("is_synthetic")) or str(rec.rig_id).strip() == "tidehash-base-avail":
+                    continue
                 key = (str(rec.source).strip().lower(), str(rec.rig_id).strip())
                 prev_entry = prev_map.get(key)
                 if prev_entry is None:

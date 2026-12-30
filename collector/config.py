@@ -34,6 +34,8 @@ NICEHASH_API_BASE = "https://api2.nicehash.com/main/api/v2"
 PYBLOCK_CANDLES_URL = "https://exchange.pyblock.xyz/api/exchange_bot.php?a=candles&tf=5m"
 XBT_LIVE_WIDGET_URL = "https://xbt.live/api/widget"
 KILOMBINO_WIDGET_URL = "https://mempool.kilombino.com/api/v1/blake2b/widget"
+TIDEHASH_API_BASE = "https://tidehash.com/api"
+TIDEHASH_ORDER_URL = "https://tidehash.com/#place"
 
 USER_AGENT = "ArcHashIndex-Collector/1.0"
 
@@ -92,6 +94,8 @@ class Settings:
     revenue_sqlite_path: str = os.path.join(
         os.path.dirname(__file__), "data", "revenue_observations.db"
     )
+    enable_tidehash: bool = True
+    include_tidehash_in_cap_weighted: bool = False
 
 
 def _parse_bool(raw: str | None, default: bool = True) -> bool:
@@ -132,5 +136,9 @@ def load_settings() -> Settings:
         revenue_sqlite_path=(
             os.getenv("REVENUE_SQLITE_PATH")
             or os.path.join(os.path.dirname(__file__), "data", "revenue_observations.db")
+        ),
+        enable_tidehash=_parse_bool(os.getenv("ENABLE_TIDEHASH"), default=True),
+        include_tidehash_in_cap_weighted=_parse_bool(
+            os.getenv("INCLUDE_TIDEHASH_IN_CAP_WEIGHTED"), default=False
         ),
     )

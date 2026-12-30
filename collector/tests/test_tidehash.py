@@ -1,0 +1,256 @@
+"""Fixture-backed unit tests for TideHash order-book collector & analytics guardrails."""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+
+import httpx
+
+from collector.analytics import compute_survey_snapshot
+from collector.config import DEFAULT_TENANT_ID, XBT_BLAKE2B_SILO
+from collector.models import RawListingRecord
+from collector.sources.tidehash import (
+    fetch_tidehash_listings,
+    normalize_tidehash_orderbook,
+    parse_tidehash_tertiary_network,
+    parse_tidehash_tertiary_spot,
+)
+
+
+def _sample_ts() -> datetime:
+    return datetime(2026, 12, 30, 1, 0, tzinfo=timezone.utc)
+
+
+def test_tiingo_normalization_and_queued_exclusion() -> None:
+    pricing = {"btc_usd": 48_000.0, "xbt_usd_rate": 148.0, "min_bid_usd_th_day": 1.23}
+    orderbook = {
+        "base_price_usd_th_day": 1.23,
+        "available_ths": 0.0,
+        "capacity_ths": 200.0,
+        "bids": [
+            {
+                "price_usd_th_day": 1.92,
+                "speed_ths": 120.0,
+                "measured_ths": 118.5,
+                "state": "running",
+                "alloc_row": 0,
+            },
+            {
+                "price_usd_th_day": 1.44,
+                "speed_ths": 80.0,
+                "measured_ths": 79.0,
+                "state": "running",
+                "alloc_row": 1,
+            },
+            {
+                "price_usd_th_day": 1.25,
+                "speed_ths": 50.0,
+                "state": "queued",
+                "alloc_row": 2,
+            },
+        ],
+    }
+    stats = {
+        "capacity_ths": 200.0,
+        "allocated_ths": 200.0,
+        "available_ths": 0.0,
+        "accepted": 9900,
+        "rejected": 100,
+        "connected_miners": 42,
+    }
+
+    rows, telemetry = normalize_tidehash_orderbook(
+        pricing_payload=pricing,
+        orderbook_payload=orderbook,
+        stats_payload=stats,
+        silo=XBT_BLAKE2B_SILO,
+        snapshot_ts=_sample_ts(),
+        tenant_id=DEFAULT_TENANT_ID,
+        verified_btc_usd=48_000.0,
+        verified_xbt_usd=148.0,
+    )
+
+    # available_ths == 0.0 -> no synthetic available row; queued bid excluded -> 2 rows
+    assert len(rows) == 2
+    assert all(r.status == "rented" for r in rows)
+    assert all(r.source == "tidehash" for r in rows)
+    assert all(r.stale_reject_pct is None for r in rows)
+
+    first = rows[0]
+    # (1.92 / 48000) * 1e8 = 4000.0 sats/TH/day
+    assert first.ask_native_day == 4000.0
+    assert first.raw_payload["price_usd_th_day"] == 1.92
+    assert first.raw_payload["btc_usd_ref"] == 48_000.0
+    assert first.raw_payload["fee_pct"] == 0.0
+    assert abs(first.raw_payload["price_xbt_th_day"] - (1.92 / 148.0)) < 1e-6
+    assert first.raw_payload["is_synthetic"] is False
+
+    assert telemetry is not None
+    assert telemetry.running_bids_count == 2
+    assert telemetry.queued_bids_excluded == 1
+    assert telemetry.stale_reject_pct == 1.0  # 100 / 10000 * 100
+    assert telemetry.fleet_utilization_pct == 100.0
+
+
+def test_available_ths_positive_emits_single_synthetic_row() -> None:
+    orderbook = {
+        "base_price_usd_th_day": 1.20,
+        "available_ths": 50.0,
+        "capacity_ths": 200.0,
+        "bids": [
+            {"price_usd_th_day": 1.44, "speed": 150.0, "state": "running", "alloc_row": 0}
+        ],
+    }
+    rows, telemetry = normalize_tidehash_orderbook(
+        pricing_payload={"min_bid_usd_th_day": 1.20, "btc_usd": 48_000.0, "xbt_usd": 148.0},
+        orderbook_payload=orderbook,
+        stats_payload=None,
+        silo=XBT_BLAKE2B_SILO,
+        snapshot_ts=_sample_ts(),
+        tenant_id=DEFAULT_TENANT_ID,
+    )
+    assert len(rows) == 2
+    avail = [r for r in rows if r.status == "available"]
+    assert len(avail) == 1
+    assert avail[0].rig_id == "tidehash-base-avail"
+    assert avail[0].posted_hash_th == 50.0
+    assert avail[0].ask_native_day == 2500.0  # (1.20 / 48000) * 1e8
+    assert avail[0].raw_payload["is_synthetic"] is True
+    assert telemetry is not None and telemetry.available_ths == 50.0
+
+
+def test_tertiary_spot_rejects_inverted_btc_usd() -> None:
+    # Inverted XBT price (148) passed as btc_usd must be rejected by Tiingo sanity check
+    assert parse_tidehash_tertiary_spot({"btc_usd": 148.0, "xbt_usd_rate": 48_000.0}) is None
+    spot = parse_tidehash_tertiary_spot({"btc_usd": 48_000.0, "xbt_usd_rate": 148.0})
+    assert spot is not None
+    assert spot.source == "tidehash_tertiary_fallback"
+    assert spot.btc_usd == 48_000.0
+    assert spot.xbt_usd == 148.0
+
+    net = parse_tidehash_tertiary_network(
+        {"block_height": 988173, "difficulty": 5.588e9, "network_hashrate_ths": 40520.47},
+        chain_id="xbt_blake2b",
+    )
+    assert net is not None
+    assert net.source == "tidehash_tertiary_fallback"
+
+
+def test_fetch_handles_403_and_timeouts_gracefully() -> None:
+    def handler_403(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(403, text="Forbidden")
+
+    with httpx.Client(transport=httpx.MockTransport(handler_403)) as client:
+        rows, telemetry, status = fetch_tidehash_listings(
+            client,
+            XBT_BLAKE2B_SILO,
+            _sample_ts(),
+            tenant_id=DEFAULT_TENANT_ID,
+            max_retries=1,
+        )
+        assert rows == []
+        assert telemetry is None
+        assert status["ok"] is False
+
+    def handler_timeout(request: httpx.Request) -> httpx.Response:
+        raise httpx.ReadTimeout("timed out", request=request)
+
+    with httpx.Client(transport=httpx.MockTransport(handler_timeout)) as client:
+        rows, telemetry, status = fetch_tidehash_listings(
+            client,
+            XBT_BLAKE2B_SILO,
+            _sample_ts(),
+            tenant_id=DEFAULT_TENANT_ID,
+            max_retries=1,
+        )
+        assert rows == []
+        assert telemetry is None
+        assert status["ok"] is False
+
+
+def test_analytics_keeps_tidehash_out_of_rig_percentiles_and_synthetic_turnover() -> None:
+    ts = _sample_ts()
+    mrr_rows = [
+        RawListingRecord(
+            chain_id="xbt_blake2b",
+            snapshot_ts=ts,
+            source="mrr",
+            rig_id="101",
+            posted_hash_th=100.0,
+            delivered_hash_th=None,
+            ask_native_day=2000.0,
+            native_unit="sats/TH/day",
+            status="available",
+            is_online=True,
+            rpi_score=95.0,
+            tenant_id=DEFAULT_TENANT_ID,
+        ),
+        RawListingRecord(
+            chain_id="xbt_blake2b",
+            snapshot_ts=ts,
+            source="mrr",
+            rig_id="102",
+            posted_hash_th=100.0,
+            delivered_hash_th=None,
+            ask_native_day=2400.0,
+            native_unit="sats/TH/day",
+            status="rented",
+            is_online=True,
+            rpi_score=98.0,
+            tenant_id=DEFAULT_TENANT_ID,
+        ),
+    ]
+    th_rows = [
+        RawListingRecord(
+            chain_id="xbt_blake2b",
+            snapshot_ts=ts,
+            source="tidehash",
+            rig_id="order-0",
+            posted_hash_th=500.0,
+            delivered_hash_th=495.0,
+            ask_native_day=3900.0,
+            native_unit="sats/TH/day",
+            status="rented",
+            is_online=True,
+            rpi_score=None,
+            tenant_id=DEFAULT_TENANT_ID,
+            raw_payload={"is_synthetic": False},
+        ),
+        RawListingRecord(
+            chain_id="xbt_blake2b",
+            snapshot_ts=ts,
+            source="tidehash",
+            rig_id="tidehash-base-avail",
+            posted_hash_th=100.0,
+            delivered_hash_th=None,
+            ask_native_day=3000.0,
+            native_unit="sats/TH/day",
+            status="available",
+            is_online=True,
+            rpi_score=None,
+            tenant_id=DEFAULT_TENANT_ID,
+            raw_payload={"is_synthetic": True},
+        ),
+    ]
+
+    prev = [
+        {"source": "tidehash", "rig_id": "tidehash-base-avail", "status": "rented", "posted_hash_th": 100.0},
+        {"source": "mrr", "rig_id": "102", "status": "available", "posted_hash_th": 100.0},
+    ]
+
+    snap = compute_survey_snapshot(
+        chain_id="xbt_blake2b",
+        snapshot_ts=ts,
+        listings=mrr_rows + th_rows,
+        silo=XBT_BLAKE2B_SILO,
+        previous_listings=prev,
+        include_tidehash_in_cap_weighted=False,
+    )
+    assert snap is not None
+    assert snap.provider_count == 2
+    # Rig percentiles strictly from MRR (2000 & 2400 -> P50 = 2200), unaffected by TideHash 3900/3000
+    assert snap.rent_p50_median == 2200.0
+    assert snap.rent_mean_cap_weighted == 2200.0
+    # Synthetic tidehash-base-avail excluded from turnover -> only MRR 102 (100 TH) counted
+    assert snap.newly_rented_th == 100.0
+    assert snap.released_th == 0.0
