@@ -23,11 +23,14 @@ export function buildPreviewDashboardData(reason: string): IndexDashboardData {
   const anchorMs = Date.UTC(2026, 11, 27, 16, 30, 0);
   const points: HistoryPoint[] = [];
 
+  const btcUsd = 49904;
+
   for (let day = 29; day >= 0; day -= 1) {
     const ts = new Date(anchorMs - day * 86_400_000).toISOString();
     const wave = Math.sin((29 - day) / 4.2) * 210 + Math.cos((29 - day) / 2.7) * 85;
     const p50 = Math.round(2980 + wave - (29 - day) * 2.1);
     const yieldNative = Math.round(3960 + Math.sin((29 - day) / 6.0) * 180);
+    const hpSats = Math.round(yieldNative * 0.985);
     const utilization = Number((44 + Math.sin((29 - day) / 3.5) * 9.5).toFixed(2));
     points.push({
       snapshot_ts: ts,
@@ -45,6 +48,17 @@ export function buildPreviewDashboardData(reason: string): IndexDashboardData {
       newly_rented_th: Number((180 + Math.abs(Math.sin((29 - day) / 2.3)) * 420).toFixed(1)),
       implied_vol_usd_24h: Math.round(18_500 + Math.abs(Math.cos((29 - day) / 3.1)) * 12_000),
       turnover_rate_pct: Number((2.4 + Math.abs(Math.sin((29 - day) / 2.8)) * 3.1).toFixed(1)),
+      btc_usd: btcUsd,
+      hashprice_sats_th_day: hpSats,
+      hashprice_btc_th_day: Number((hpSats / SATS_PER_BTC).toFixed(8)),
+      hashprice_usd_th_day: Number(((hpSats / SATS_PER_BTC) * btcUsd).toFixed(4)),
+      hashprice_source: "realized_xbt.live",
+      hashprice_source_type: "realized_market",
+      hashprice_status: "delayed",
+      hashprice_is_stale: false,
+      hashprice_observed_at: ts,
+      hashprice_fetched_at: ts,
+      hashprice_age_seconds: 1800,
     });
   }
 
@@ -52,7 +66,6 @@ export function buildPreviewDashboardData(reason: string): IndexDashboardData {
   const networkYield = latestPoint.network_yield_native ?? 4031;
   const p50 = latestPoint.rent_p50_median;
   const allIn85 = Number(((p50 * (1 + MARKETPLACE_FEE_RATE)) / REFERENCE_EFFICIENCY).toFixed(2));
-  const btcUsd = 49904;
   const xbtUsd = 173.73;
 
   const latest: LatestIndexPayload = {

@@ -101,4 +101,71 @@ describe("Hashprice vs. Network Yield decoupling", () => {
     expect(kpiSource).toContain("isFallbackOrStale");
     expect(kpiSource).toContain("networkYieldSats - latest.rent_all_in_85_eff_p50");
   });
+
+  it("ensures chart history Hashprice matches latest KPI Hashprice and diverges from Network Yield", async () => {
+    const { fetchIndexHistory } = await import("../queries");
+    const row = {
+      tenant_id: "00000000-0000-0000-0000-000000000001",
+      chain_id: "xbt_blake2b",
+      snapshot_ts: "2026-12-30T00:00:00Z",
+      interval_granularity: "15m",
+      native_unit: "sats/TH/day",
+      rent_p50_median: 2360,
+      utilization_pct: 35.0,
+      network_yield_native: 4104,
+      regime_signal: "RENT_HASH",
+      btc_usd: 48000,
+      hashprice_sats_th_day: 4380.47,
+      hashprice_usd_th_day: 2.1026,
+      hashprice_source: "realized_xbt_live",
+      hashprice_source_type: "realized_market",
+      hashprice_methodology_tag: "realized_24h_blocks_plus_fees",
+      hashprice_status: "live",
+      hashprice_is_stale: false,
+      hashprice_observed_at: "2026-12-30T00:00:00Z",
+    };
+
+    const makeTableClient = (tableRows: Record<string, unknown>[]) => {
+      const makeChain = (rows: Record<string, unknown>[]) => {
+        const chain: Record<string, unknown> = {
+          select: () => chain,
+          eq: () => chain,
+          gte: () => chain,
+          order: () => chain,
+          limit: () => chain,
+          then: (resolve: (val: { data: Record<string, unknown>[]; error: null }) => void) =>
+            resolve({ data: rows, error: null }),
+        };
+        return chain;
+      };
+      return {
+        from: (table: string) =>
+          table === "monthly_rollups" ? makeChain([]) : makeChain(tableRows),
+      } as unknown as SupabaseClient;
+    };
+
+    const client = makeTableClient([row]);
+    const [latest, history] = await Promise.all([
+      fetchLatestDelayedIndex(client),
+      fetchIndexHistory("1d", client),
+    ]);
+
+    expect(latest).not.toBeNull();
+    expect(history.points.length).toBe(1);
+    const chartLatest = history.points[history.points.length - 1];
+
+    expect(chartLatest.hashprice_sats_th_day).toBe(latest!.hashprice.sats_per_th_day);
+    expect(chartLatest.hashprice_usd_th_day).toBe(latest!.hashprice.usd_per_th_day);
+    expect(chartLatest.hashprice_btc_th_day).toBeCloseTo(4380.47 / 100_000_000, 10);
+    expect(chartLatest.hashprice_sats_th_day).not.toBe(chartLatest.network_yield_native);
+
+    const chartSource = fs.readFileSync(
+      path.resolve(__dirname, "../../components/HashrateTrendChart.tsx"),
+      "utf8"
+    );
+    expect(chartSource).not.toContain("Hashprice (100% Base)");
+    expect(chartSource).toContain("dataKey=\"hashpriceVal\"");
+    expect(chartSource).toContain("pt.hashprice_sats_th_day");
+    expect(chartSource).toContain("pt.hashprice_btc_th_day");
+  });
 });

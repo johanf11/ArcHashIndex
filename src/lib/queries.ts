@@ -414,11 +414,43 @@ export async function fetchIndexHistory(
       turnover_rate_pct?: number | null;
     }
   >;
+  const nowMs = Date.now();
   const points: HistoryPoint[] = rows.map((row) => {
     const p50 = num(row.rent_p50_median) ?? 0;
     const yieldNative = num(row.network_yield_native);
+    const btcUsd = num(row.btc_usd);
     const isoTs = new Date(row.snapshot_ts).toISOString();
     const flow = flowByTs.get(isoTs);
+
+    const hpSatsRaw = num(row.hashprice_sats_th_day);
+    const hasDedicatedHashprice = hpSatsRaw !== null && Boolean(row.hashprice_source);
+    const hpSats = hasDedicatedHashprice ? hpSatsRaw : yieldNative;
+    const hpUsd = hasDedicatedHashprice
+      ? (num(row.hashprice_usd_th_day) ??
+          (hpSats !== null && btcUsd !== null && btcUsd > 0 ? (hpSats / SATS_PER_BTC) * btcUsd : null))
+      : (hpSats !== null && btcUsd !== null && btcUsd > 0 ? (hpSats / SATS_PER_BTC) * btcUsd : null);
+    const hpObservedIso = row.hashprice_observed_at
+      ? new Date(row.hashprice_observed_at).toISOString()
+      : null;
+    const hpAgeSeconds = hpObservedIso
+      ? Math.max(0, Math.round((nowMs - new Date(hpObservedIso).getTime()) / 1000))
+      : null;
+    const rawSourceType = row.hashprice_source_type;
+    const hpSourceType =
+      rawSourceType === "external_feed" ||
+      rawSourceType === "realized_market" ||
+      rawSourceType === "fallback_derived"
+        ? rawSourceType
+        : "fallback_derived";
+    const rawStatus = row.hashprice_status;
+    const hpStatus =
+      rawStatus === "live" || rawStatus === "delayed" || rawStatus === "fallback"
+        ? rawStatus
+        : hasDedicatedHashprice
+          ? "delayed"
+          : "fallback";
+    const hpIsStale = hasDedicatedHashprice ? Boolean(row.hashprice_is_stale) : true;
+
     return {
       snapshot_ts: isoTs,
       rent_p50_median: p50,
@@ -437,6 +469,17 @@ export async function fetchIndexHistory(
       newly_rented_th: flow?.newly_rented_th ?? num(row.newly_rented_th),
       implied_vol_usd_24h: flow?.implied_vol_usd_24h ?? num(row.implied_vol_usd_24h),
       turnover_rate_pct: flow?.turnover_rate_pct ?? num(row.turnover_rate_pct),
+      btc_usd: btcUsd,
+      hashprice_sats_th_day: hpSats,
+      hashprice_btc_th_day: hpSats !== null ? hpSats / SATS_PER_BTC : null,
+      hashprice_usd_th_day: hpUsd,
+      hashprice_source: hasDedicatedHashprice ? String(row.hashprice_source) : "fallback_derived",
+      hashprice_source_type: hasDedicatedHashprice ? hpSourceType : "fallback_derived",
+      hashprice_status: hpStatus,
+      hashprice_is_stale: hpIsStale,
+      hashprice_observed_at: hpObservedIso,
+      hashprice_fetched_at: isoTs,
+      hashprice_age_seconds: hpAgeSeconds,
     };
   });
 

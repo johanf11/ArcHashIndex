@@ -26,7 +26,7 @@ import {
   formatUtcTimestamp,
 } from "@/lib/format";
 import { DASHBOARD_COPY, type Locale } from "@/lib/i18n";
-import type { HistoryPayload, HistoryRange } from "@/lib/types";
+import type { HashpriceStatus, HistoryPayload, HistoryRange } from "@/lib/types";
 
 interface HashrateTrendChartProps {
   initialHistory: HistoryPayload;
@@ -48,9 +48,13 @@ interface ChartDatum {
   ts: string;
   label: string;
   p50: number;
-  yieldVal: number | null;
+  hashpriceVal: number | null;
   p50Sats: number;
-  yieldSats: number | null;
+  hashpriceSats: number | null;
+  hashpriceUsd: number | null;
+  hashpriceStatus: HashpriceStatus;
+  hashpriceSource: string;
+  hashpriceIsStale: boolean;
   utilization: number | null;
   newlyRentedTh: number | null;
 }
@@ -70,16 +74,22 @@ function SharedTerminalTooltip({ active, payload, unit }: SharedTooltipProps) {
 
   const p50Formatted =
     unit === "sats" ? formatSats(point.p50, 0) : formatBtc(point.p50, 8);
-  const yieldFormatted =
-    point.yieldVal !== null
+  const hashpriceFormatted =
+    point.hashpriceVal !== null
       ? unit === "sats"
-        ? formatSats(point.yieldVal, 0)
-        : formatBtc(point.yieldVal, 8)
+        ? formatSats(point.hashpriceVal, 0)
+        : formatBtc(point.hashpriceVal, 8)
       : "—";
   const hashpriceVsP50Pct =
-    point.yieldSats !== null && point.yieldSats > 0 && point.p50Sats > 0
-      ? ((point.yieldSats - point.p50Sats) / point.p50Sats) * 100
+    point.hashpriceSats !== null && point.hashpriceSats > 0 && point.p50Sats > 0
+      ? ((point.hashpriceSats - point.p50Sats) / point.p50Sats) * 100
       : null;
+  const statusTag =
+    point.hashpriceStatus === "fallback" || point.hashpriceIsStale
+      ? "fallback"
+      : point.hashpriceStatus === "delayed"
+        ? "delayed"
+        : null;
 
   return (
     <div className="rounded-xl border border-hairline bg-surface-elevated px-3.5 py-2.5 text-xs text-ink shadow-lg">
@@ -97,10 +107,20 @@ function SharedTerminalTooltip({ active, payload, unit }: SharedTooltipProps) {
         <div className="flex items-center justify-between gap-5">
           <span className="inline-flex items-center gap-1.5 font-sans text-muted">
             <span className="h-0 w-2 border-t-2 border-dashed border-ink/70" aria-hidden="true" />
-            <span>Hashprice (100% Base)</span>
+            <span>Hashprice</span>
+            {statusTag && (
+              <span className="rounded-full border border-hairline bg-surface px-1.5 py-0 text-[10px] font-medium text-muted">
+                {statusTag}
+              </span>
+            )}
           </span>
           <span className="font-mono font-medium text-ink tabular-nums">
-            {yieldFormatted}
+            {hashpriceFormatted}
+            {point.hashpriceUsd !== null && (
+              <span className="ml-1.5 text-[11px] text-muted">
+                ({formatUsd(point.hashpriceUsd, 3)})
+              </span>
+            )}
             {hashpriceVsP50Pct !== null && (
               <span
                 className={`ml-1.5 text-[11px] font-semibold ${
@@ -131,14 +151,14 @@ function SharedTerminalTooltip({ active, payload, unit }: SharedTooltipProps) {
 
 function computeTightPriceDomain(
   data: ChartDatum[],
-  showYield: boolean,
+  showHashprice: boolean,
   unit: UnitMode
 ): [number, number] | ["auto", "auto"] {
   const values: number[] = [];
   for (const d of data) {
     if (Number.isFinite(d.p50)) values.push(d.p50);
-    if (showYield && d.yieldVal !== null && Number.isFinite(d.yieldVal)) {
-      values.push(d.yieldVal);
+    if (showHashprice && d.hashpriceVal !== null && Number.isFinite(d.hashpriceVal)) {
+      values.push(d.hashpriceVal);
     }
   }
   if (values.length === 0) return ["auto", "auto"];
@@ -218,16 +238,40 @@ export function HashrateTrendChart({
       : 0;
   const useIntradayTicks = range === "1d" || visibleSpanHours <= 48;
 
-  const chartData: ChartDatum[] = history.points.map((pt) => ({
-    ts: pt.snapshot_ts,
-    label: useIntradayTicks ? formatUtcTime(pt.snapshot_ts) : formatUtcShort(pt.snapshot_ts),
-    p50: unit === "sats" ? pt.rent_p50_median : pt.rent_btc_th_day_p50,
-    yieldVal: unit === "sats" ? pt.network_yield_native : pt.network_yield_btc_th_day,
-    p50Sats: pt.rent_p50_median,
-    yieldSats: pt.network_yield_native,
-    utilization: pt.utilization_pct,
-    newlyRentedTh: pt.newly_rented_th ?? null,
-  }));
+  const chartData: ChartDatum[] = history.points.map((pt) => {
+    const hpSats = pt.hashprice_sats_th_day ?? pt.network_yield_native ?? null;
+    const hpBtc =
+      pt.hashprice_btc_th_day ?? (hpSats !== null ? hpSats / 100_000_000 : null);
+    const hpUsd =
+      pt.hashprice_usd_th_day ??
+      (hpSats !== null && pt.btc_usd && pt.btc_usd > 0
+        ? (hpSats / 100_000_000) * pt.btc_usd
+        : null);
+    const hpStatus: HashpriceStatus =
+      pt.hashprice_status ??
+      (pt.hashprice_sats_th_day !== undefined &&
+      pt.hashprice_sats_th_day !== null &&
+      !pt.hashprice_is_stale
+        ? "delayed"
+        : "fallback");
+    const hpIsStale = Boolean(pt.hashprice_is_stale ?? pt.hashprice_sats_th_day === undefined);
+    const hpSource = pt.hashprice_source ?? "fallback_derived";
+
+    return {
+      ts: pt.snapshot_ts,
+      label: useIntradayTicks ? formatUtcTime(pt.snapshot_ts) : formatUtcShort(pt.snapshot_ts),
+      p50: unit === "sats" ? pt.rent_p50_median : pt.rent_btc_th_day_p50,
+      hashpriceVal: unit === "sats" ? hpSats : hpBtc,
+      p50Sats: pt.rent_p50_median,
+      hashpriceSats: hpSats,
+      hashpriceUsd: hpUsd,
+      hashpriceStatus: hpStatus,
+      hashpriceSource: hpSource,
+      hashpriceIsStale: hpIsStale,
+      utilization: pt.utilization_pct,
+      newlyRentedTh: pt.newly_rented_th ?? null,
+    };
+  });
 
   const priceDomain = computeTightPriceDomain(chartData, showYield, unit);
   const yAxisWidth = unit === "sats" ? 58 : 78;
@@ -235,12 +279,10 @@ export function HashrateTrendChart({
   const hasFlowBars = chartData.some((d) => d.newlyRentedTh !== null && d.newlyRentedTh > 0);
 
   const latestPoint = history.points.length > 0 ? history.points[history.points.length - 1] : null;
-  const latestYieldDisplay =
-    latestPoint && latestPoint.network_yield_native !== null
-      ? unit === "sats"
-        ? formatSats(latestPoint.network_yield_native, 0)
-        : formatBtc(latestPoint.network_yield_btc_th_day, 8)
-      : null;
+  const latestDatum = chartData.length > 0 ? chartData[chartData.length - 1] : null;
+  const latestHashpriceIsFallback =
+    latestDatum !== null &&
+    (latestDatum.hashpriceStatus === "fallback" || latestDatum.hashpriceIsStale);
   const latestTurnover = latestPoint?.turnover_rate_pct ?? null;
   const latestNewFlow = latestPoint?.newly_rented_th ?? null;
   const latestVol24h = latestPoint?.implied_vol_usd_24h ?? null;
@@ -388,8 +430,8 @@ export function HashrateTrendChart({
                   {showYield && (
                     <Line
                       type="linear"
-                      dataKey="yieldVal"
-                      name="yieldVal"
+                      dataKey="hashpriceVal"
+                      name="hashpriceVal"
                       stroke="var(--text-primary)"
                       strokeOpacity={0.75}
                       strokeWidth={1.75}
@@ -500,6 +542,11 @@ export function HashrateTrendChart({
               aria-hidden="true"
             />
             <span className="font-medium">Hashprice</span>
+            {latestHashpriceIsFallback && (
+              <span className="rounded-full border border-status-maturing/30 bg-status-maturing/10 px-1.5 py-0 text-[10px] font-medium text-status-maturing">
+                fallback
+              </span>
+            )}
           </button>
 
           <span className="inline-flex items-center gap-1.5">

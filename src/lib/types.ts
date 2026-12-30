@@ -193,6 +193,17 @@ export interface HistoryPoint {
   newly_rented_th?: number | null;
   implied_vol_usd_24h?: number | null;
   turnover_rate_pct?: number | null;
+  btc_usd?: number | null;
+  hashprice_sats_th_day?: number | null;
+  hashprice_btc_th_day?: number | null;
+  hashprice_usd_th_day?: number | null;
+  hashprice_source?: string | null;
+  hashprice_source_type?: HashpriceSourceType | null;
+  hashprice_status?: HashpriceStatus | null;
+  hashprice_is_stale?: boolean | null;
+  hashprice_observed_at?: string | null;
+  hashprice_fetched_at?: string | null;
+  hashprice_age_seconds?: number | null;
 }
 
 export interface HistoryPayload {
