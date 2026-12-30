@@ -161,6 +161,38 @@ class NetworkTelemetry:
         )
 
 
+@dataclass(frozen=True)
+class HashpriceObservation:
+    """Dedicated external/realized Hashprice observation with source provenance."""
+
+    sats_per_th_day: float | None
+    usd_per_th_day: float | None
+    source: str
+    source_type: str  # "external_feed" | "realized_market" | "fallback_derived"
+    methodology_tag: str
+    status: str  # "live" | "delayed" | "fallback"
+    is_stale: bool
+    observed_at: datetime
+    fetched_at: datetime
+    age_seconds: int
+
+    def to_dict(self) -> dict[str, Any]:
+        return _sanitize_dict(
+            {
+                "sats_per_th_day": self.sats_per_th_day,
+                "usd_per_th_day": self.usd_per_th_day,
+                "source": self.source,
+                "source_type": self.source_type,
+                "methodology_tag": self.methodology_tag,
+                "status": self.status,
+                "is_stale": self.is_stale,
+                "observed_at": self.observed_at,
+                "fetched_at": self.fetched_at,
+                "age_seconds": self.age_seconds,
+            }
+        )
+
+
 @dataclass
 class SurveySnapshotRecord:
     """Aggregated 15-minute survey row matching public.survey_snapshots."""
@@ -231,6 +263,15 @@ class SurveySnapshotRecord:
     spot_vol_btc_24h: float | None = None
     spot_vol_usd_24h: float | None = None
     schema_version: str = "v2.0"
+    # Hashprice external/realized revenue provenance (migration 009)
+    hashprice_sats_th_day: float | None = None
+    hashprice_usd_th_day: float | None = None
+    hashprice_source: str | None = None
+    hashprice_source_type: str | None = None
+    hashprice_methodology_tag: str | None = None
+    hashprice_status: str | None = None
+    hashprice_is_stale: bool = False
+    hashprice_observed_at: datetime | None = None
 
     def to_db_dict(self) -> dict[str, Any]:
         """Serialize strictly to public.survey_snapshots columns."""
@@ -297,6 +338,14 @@ class SurveySnapshotRecord:
                 "spot_vol_btc_24h": self.spot_vol_btc_24h,
                 "spot_vol_usd_24h": self.spot_vol_usd_24h,
                 "schema_version": self.schema_version,
+                "hashprice_sats_th_day": self.hashprice_sats_th_day,
+                "hashprice_usd_th_day": self.hashprice_usd_th_day,
+                "hashprice_source": self.hashprice_source,
+                "hashprice_source_type": self.hashprice_source_type,
+                "hashprice_methodology_tag": self.hashprice_methodology_tag,
+                "hashprice_status": self.hashprice_status,
+                "hashprice_is_stale": bool(self.hashprice_is_stale),
+                "hashprice_observed_at": self.hashprice_observed_at,
             }
         )
 

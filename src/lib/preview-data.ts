@@ -82,6 +82,27 @@ export function buildPreviewDashboardData(reason: string): IndexDashboardData {
     xbt_difficulty: 2.591703081967648e19,
     xbt_block_reward: 3.125,
     regime_signal: latestPoint.regime_signal,
+    network_yield: {
+      sats_per_th_day: networkYield,
+      usd_per_th_day: Number(((networkYield / SATS_PER_BTC) * btcUsd).toFixed(4)),
+      methodology_tag: "100pct_uptime_0pct_pool_fee",
+    },
+    hashprice: {
+      sats_per_th_day: Math.round(networkYield * 0.985),
+      usd_per_th_day: Number((((networkYield * 0.985) / SATS_PER_BTC) * btcUsd).toFixed(4)),
+      source: "realized_xbt.live",
+      source_type: "realized_market",
+      age_seconds: 1800,
+      methodology_tag: "realized_24h_blocks_plus_fees",
+      status: "delayed",
+      is_stale: false,
+      observed_at: latestPoint.snapshot_ts,
+    },
+    p50_clearing_rate: {
+      sats_per_th_day: p50,
+      btc_per_th_day: latestPoint.rent_btc_th_day_p50,
+      usd_per_th_day: Number(((p50 / SATS_PER_BTC) * btcUsd).toFixed(4)),
+    },
   };
 
   const ticker: DailyTickerPayload = {

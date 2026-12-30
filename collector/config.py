@@ -86,6 +86,12 @@ class Settings:
     log_level: str
     pro_payment_xbt_address: str | None = None
     xbt_explorer_api_base: str = "https://mempool.kilombino.com/api"
+    hashprice_feed_url: str | None = None
+    hashprice_api_key: str | None = None
+    hashprice_max_stale_seconds: int = 3600
+    revenue_sqlite_path: str = os.path.join(
+        os.path.dirname(__file__), "data", "revenue_observations.db"
+    )
 
 
 def _parse_bool(raw: str | None, default: bool = True) -> bool:
@@ -119,5 +125,12 @@ def load_settings() -> Settings:
         xbt_explorer_api_base=(
             os.getenv("XBT_EXPLORER_API_BASE", "https://mempool.kilombino.com/api").strip()
             or "https://mempool.kilombino.com/api"
+        ),
+        hashprice_feed_url=os.getenv("HASHPRICE_FEED_URL") or None,
+        hashprice_api_key=os.getenv("HASHPRICE_API_KEY") or None,
+        hashprice_max_stale_seconds=int(os.getenv("HASHPRICE_MAX_STALE_SECONDS", "3600")),
+        revenue_sqlite_path=(
+            os.getenv("REVENUE_SQLITE_PATH")
+            or os.path.join(os.path.dirname(__file__), "data", "revenue_observations.db")
         ),
     )

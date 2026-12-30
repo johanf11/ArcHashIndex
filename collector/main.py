@@ -19,6 +19,8 @@ from collector.http_client import create_http_client
 from collector.models import RawListingRecord, clean_scalar
 from collector.normalize import apply_outlier_filters
 from collector.payments import sync_treasury_payments
+from collector.revenue_store import RevenueObservationStore
+from collector.sources.hashprice import fetch_hashprice_observation
 from collector.sources.mrr import fetch_mrr_listings
 from collector.sources.nicehash import fetch_nicehash_buy_info, fetch_nicehash_listings
 from collector.sources.pyblock import fetch_pyblock_spot
@@ -208,7 +210,62 @@ def run_collection(
             }
             return clean_scalar(result)
 
+        # 6. Dedicated Hashprice pooling layer (prioritized provider chain + explicit fallback)
+        hashprice_obs = fetch_hashprice_observation(
+            feed_url=settings.hashprice_feed_url,
+            api_key=settings.hashprice_api_key,
+            btc_usd=snapshot.btc_usd,
+            network_yield_native=snapshot.network_yield_native,
+            telemetry=xbt_telemetry,
+            rent_p50_rented=snapshot.rent_p50_rented,
+            max_stale_seconds=settings.hashprice_max_stale_seconds,
+            timeout_seconds=settings.http_timeout_seconds,
+            max_retries=settings.http_max_retries,
+        )
+        snapshot.hashprice_sats_th_day = hashprice_obs.sats_per_th_day
+        snapshot.hashprice_usd_th_day = hashprice_obs.usd_per_th_day
+        snapshot.hashprice_source = hashprice_obs.source
+        snapshot.hashprice_source_type = hashprice_obs.source_type
+        snapshot.hashprice_methodology_tag = hashprice_obs.methodology_tag
+        snapshot.hashprice_status = hashprice_obs.status
+        snapshot.hashprice_is_stale = hashprice_obs.is_stale
+        snapshot.hashprice_observed_at = hashprice_obs.observed_at
+        sources_status["hashprice"] = {
+            "ok": not hashprice_obs.is_stale,
+            "source": hashprice_obs.source,
+            "source_type": hashprice_obs.source_type,
+            "status": hashprice_obs.status,
+            "is_stale": hashprice_obs.is_stale,
+            "data": hashprice_obs.to_dict(),
+        }
+
         daily_rollups: list[dict[str, Any]] = []
+        if not dry_run:
+            try:
+                rev_store = RevenueObservationStore(settings.revenue_sqlite_path)
+                rev_store.record_hashprice(hashprice_obs, chain_id=PRIMARY_CHAIN_ID)
+                if snapshot.network_yield_native is not None:
+                    yield_usd = (
+                        (snapshot.network_yield_native / silo.btc_to_native_multiplier) * snapshot.btc_usd
+                        if snapshot.btc_usd is not None and snapshot.btc_usd > 0
+                        else None
+                    )
+                    rev_store.record_observation(
+                        chain_id=PRIMARY_CHAIN_ID,
+                        source=xbt_telemetry.source if xbt_telemetry else "network_telemetry",
+                        metric_type="network_yield_gross",
+                        value_sats_per_th_day=snapshot.network_yield_native,
+                        value_usd_per_th_day=yield_usd,
+                        fetched_at=hashprice_obs.fetched_at,
+                        observed_at=snapshot_ts,
+                        status="live" if xbt_telemetry is not None else "fallback",
+                        source_type="theoretical_baseline",
+                        methodology_tag="100pct_uptime_0pct_fee",
+                        is_stale=xbt_telemetry is None,
+                    )
+            except Exception as exc:
+                logger.warning("SQLite WAL revenue store write failed (%s): %s", type(exc).__name__, exc)
+
         if not dry_run and repo is not None:
             repo.upsert_raw_listings(filtered_listings)
             repo.upsert_survey_snapshot(snapshot)

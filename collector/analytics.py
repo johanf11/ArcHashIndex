@@ -24,6 +24,7 @@ from collector.config import (
 from collector.models import (
     DailyTickerRecord,
     ExchangeSpotData,
+    HashpriceObservation,
     NetworkTelemetry,
     RawListingRecord,
     SurveySnapshotRecord,
@@ -124,6 +125,7 @@ def compute_survey_snapshot(
     spot_data: ExchangeSpotData | None = None,
     interval_granularity: str = "15m",
     previous_listings: Sequence[Mapping[str, Any]] | None = None,
+    hashprice_obs: HashpriceObservation | None = None,
 ) -> SurveySnapshotRecord | None:
     """Aggregate valid (non-outlier) listings into a SurveySnapshotRecord.
 
@@ -464,6 +466,34 @@ def compute_survey_snapshot(
         spot_vol_btc_24h=_finite_or_none(spot_vol_btc_24h),
         spot_vol_usd_24h=_finite_or_none(spot_vol_usd_24h),
         schema_version=SCHEMA_VERSION,
+        hashprice_sats_th_day=(
+            _finite_or_none(hashprice_obs.sats_per_th_day)
+            if hashprice_obs is not None
+            else _finite_or_none(network_yield_native)
+        ),
+        hashprice_usd_th_day=(
+            _finite_or_none(hashprice_obs.usd_per_th_day)
+            if hashprice_obs is not None
+            else (
+                _finite_or_none((network_yield_native / silo.btc_to_native_multiplier) * btc_usd)
+                if network_yield_native is not None and btc_usd is not None and btc_usd > 0
+                else None
+            )
+        ),
+        hashprice_source=hashprice_obs.source if hashprice_obs is not None else "fallback_derived",
+        hashprice_source_type=(
+            hashprice_obs.source_type if hashprice_obs is not None else "fallback_derived"
+        ),
+        hashprice_methodology_tag=(
+            hashprice_obs.methodology_tag
+            if hashprice_obs is not None
+            else "theoretical_network_yield_fallback"
+        ),
+        hashprice_status=hashprice_obs.status if hashprice_obs is not None else "fallback",
+        hashprice_is_stale=bool(hashprice_obs.is_stale) if hashprice_obs is not None else True,
+        hashprice_observed_at=(
+            hashprice_obs.observed_at if hashprice_obs is not None else snapshot_ts
+        ),
     )
 
 

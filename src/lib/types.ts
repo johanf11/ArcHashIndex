@@ -4,6 +4,33 @@ export type RegimeSignal = "BUY_SPOT" | "NEUTRAL" | "RENT_HASH";
 export type RefBandLabel = "LOW" | "FAIR" | "HIGH";
 export type HistoryRange = (typeof VALID_HISTORY_RANGES)[number];
 
+export type HashpriceSourceType = "external_feed" | "realized_market" | "fallback_derived";
+export type HashpriceStatus = "live" | "delayed" | "fallback";
+
+export interface HashpriceSeriesPayload {
+  sats_per_th_day: number | null;
+  usd_per_th_day: number | null;
+  source: string;
+  source_type: HashpriceSourceType;
+  age_seconds: number | null;
+  methodology_tag: string;
+  status: HashpriceStatus;
+  is_stale: boolean;
+  observed_at: string | null;
+}
+
+export interface NetworkYieldPayload {
+  sats_per_th_day: number | null;
+  usd_per_th_day: number | null;
+  methodology_tag: string;
+}
+
+export interface ClearingRatePayload {
+  sats_per_th_day: number;
+  btc_per_th_day: number;
+  usd_per_th_day: number | null;
+}
+
 /** Row shape returned by public.v_public_index_delayed (post migration 002). */
 export interface PublicIndexDelayedRow {
   tenant_id: string;
@@ -52,6 +79,15 @@ export interface PublicIndexDelayedRow {
   unique_owners_count: number | null;
   // Appended in migration 005
   arb_spread_pct_eff_p50: number | null;
+  // Appended in migration 009
+  hashprice_sats_th_day?: number | null;
+  hashprice_usd_th_day?: number | null;
+  hashprice_source?: string | null;
+  hashprice_source_type?: string | null;
+  hashprice_methodology_tag?: string | null;
+  hashprice_status?: string | null;
+  hashprice_is_stale?: boolean | null;
+  hashprice_observed_at?: string | null;
 }
 
 /** Row shape returned by public.daily_tickers. */
@@ -118,6 +154,9 @@ export interface LatestIndexPayload {
   xbt_difficulty: number | null;
   xbt_block_reward: number | null;
   regime_signal: RegimeSignal | null;
+  network_yield: NetworkYieldPayload;
+  hashprice: HashpriceSeriesPayload;
+  p50_clearing_rate: ClearingRatePayload;
 }
 
 export interface DailyTickerPayload {

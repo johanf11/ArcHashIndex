@@ -64,6 +64,14 @@ const DELAYED_VIEW_COLUMNS = [
   "available_th",
   "unique_owners_count",
   "arb_spread_pct_eff_p50",
+  "hashprice_sats_th_day",
+  "hashprice_usd_th_day",
+  "hashprice_source",
+  "hashprice_source_type",
+  "hashprice_methodology_tag",
+  "hashprice_status",
+  "hashprice_is_stale",
+  "hashprice_observed_at",
 ].join(",");
 
 const DAILY_TICKER_COLUMNS = [
@@ -185,6 +193,39 @@ export async function fetchLatestDelayedIndex(
     num(row.rent_usd_th_day_p50) ??
     (btcUsd !== null && btcUsd > 0 ? (p50 / SATS_PER_BTC) * btcUsd : null);
 
+  const networkYieldUsd =
+    yieldNative !== null && btcUsd !== null && btcUsd > 0
+      ? (yieldNative / SATS_PER_BTC) * btcUsd
+      : null;
+
+  const hpSats = num(row.hashprice_sats_th_day);
+  const hpUsd =
+    num(row.hashprice_usd_th_day) ??
+    (hpSats !== null && btcUsd !== null && btcUsd > 0 ? (hpSats / SATS_PER_BTC) * btcUsd : null);
+  const hpObservedIso = row.hashprice_observed_at
+    ? new Date(row.hashprice_observed_at).toISOString()
+    : null;
+  const hpAgeSeconds = hpObservedIso
+    ? Math.max(0, Math.round((Date.now() - new Date(hpObservedIso).getTime()) / 1000))
+    : null;
+
+  const hasDedicatedHashprice = hpSats !== null && Boolean(row.hashprice_source);
+  const rawSourceType = row.hashprice_source_type;
+  const hpSourceType =
+    rawSourceType === "external_feed" ||
+    rawSourceType === "realized_market" ||
+    rawSourceType === "fallback_derived"
+      ? rawSourceType
+      : "fallback_derived";
+  const rawStatus = row.hashprice_status;
+  const hpStatus =
+    rawStatus === "live" || rawStatus === "delayed" || rawStatus === "fallback"
+      ? rawStatus
+      : hasDedicatedHashprice
+        ? "delayed"
+        : "fallback";
+  const hpIsStale = hasDedicatedHashprice ? Boolean(row.hashprice_is_stale) : true;
+
   return {
     chain_id: CHAIN_ID,
     snapshot_ts: new Date(row.snapshot_ts).toISOString(),
@@ -212,6 +253,39 @@ export async function fetchLatestDelayedIndex(
     xbt_difficulty: num(row.xbt_difficulty),
     xbt_block_reward: num(row.xbt_block_reward),
     regime_signal: row.regime_signal ?? null,
+    network_yield: {
+      sats_per_th_day: yieldNative,
+      usd_per_th_day: networkYieldUsd,
+      methodology_tag: "100pct_uptime_0pct_pool_fee",
+    },
+    hashprice: hasDedicatedHashprice
+      ? {
+          sats_per_th_day: hpSats,
+          usd_per_th_day: hpUsd,
+          source: String(row.hashprice_source),
+          source_type: hpSourceType,
+          age_seconds: hpAgeSeconds,
+          methodology_tag: String(row.hashprice_methodology_tag ?? "external_index_feed"),
+          status: hpStatus,
+          is_stale: hpIsStale,
+          observed_at: hpObservedIso,
+        }
+      : {
+          sats_per_th_day: yieldNative,
+          usd_per_th_day: networkYieldUsd,
+          source: "fallback_derived",
+          source_type: "fallback_derived",
+          age_seconds: hpAgeSeconds,
+          methodology_tag: "theoretical_network_yield_fallback",
+          status: "fallback",
+          is_stale: true,
+          observed_at: hpObservedIso,
+        },
+    p50_clearing_rate: {
+      sats_per_th_day: p50,
+      btc_per_th_day: p50 / SATS_PER_BTC,
+      usd_per_th_day: rentUsdP50,
+    },
   };
 }
 
