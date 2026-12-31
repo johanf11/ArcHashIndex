@@ -69,7 +69,7 @@ export interface OneClickTideHashBarProps {
   onConfirmCancelOrder?: (orderId: string) => Promise<boolean>;
 }
 
-type LimitPresetId = "calc" | "p50" | "minus5" | "p25";
+type LimitPresetId = "calc" | "p50" | "minus5" | "p25" | "custom";
 
 const CURRENCY_OPTIONS: WalletDepositAsset[] = ["USDC", "BTC", "XBT"];
 
@@ -178,6 +178,9 @@ export function OneClickTideHashBar({
   const [modalOpen, setModalOpen] = useState(false);
   const [forcedAboveMedian, setForcedAboveMedian] = useState(false);
   const [limitPreset, setLimitPreset] = useState<LimitPresetId>("calc");
+  const [customBidInput, setCustomBidInput] = useState("");
+  const [customSpeedInput, setCustomSpeedInput] = useState("");
+  const [customDurationInput, setCustomDurationInput] = useState("24");
   const [currency, setCurrency] = useState<WalletDepositAsset>("USDC");
   const [selectedPaymentMode, setSelectedPaymentMode] = useState<ProPaymentMode>("prepaid_balance");
 
@@ -241,14 +244,38 @@ export function OneClickTideHashBar({
   // - Otherwise: calculator's active bid rate (which defaults to MRR median) or MRR P50
   const defaultNonMarketBid = calcBid ?? mrrP50 ?? assessment.tidehashFillUsdThDay;
 
+  const customBidParsed = (() => {
+    const n = Number(customBidInput);
+    return Number.isFinite(n) && n > 0 ? n : null;
+  })();
+  const customSpeedParsed = (() => {
+    const n = Math.floor(Number(customSpeedInput));
+    return Number.isFinite(n) && n >= 1 ? n : null;
+  })();
+  const customDurationParsed = (() => {
+    const n = Math.floor(Number(customDurationInput));
+    return Number.isFinite(n) && n >= 1 && n <= 720 ? n : null;
+  })();
+
+  const effectiveSpeedThs =
+    limitPreset === "custom" && customSpeedParsed !== null
+      ? customSpeedParsed
+      : assessment.speedThs;
+  const effectiveDurationHours =
+    limitPreset === "custom" && customDurationParsed !== null
+      ? customDurationParsed
+      : assessment.durationHours;
+
   const activePresetBid =
-    limitPreset === "calc" && calcBid !== null
-      ? calcBid
-      : limitPreset === "p25" && p25Bid !== null
-        ? p25Bid
-        : limitPreset === "minus5" && minus5Bid !== null
-          ? minus5Bid
-          : mrrP50 ?? defaultNonMarketBid;
+    limitPreset === "custom"
+      ? customBidParsed
+      : limitPreset === "calc" && calcBid !== null
+        ? calcBid
+        : limitPreset === "p25" && p25Bid !== null
+          ? p25Bid
+          : limitPreset === "minus5" && minus5Bid !== null
+            ? minus5Bid
+            : mrrP50 ?? defaultNonMarketBid;
 
   const targetBid = forcedAboveMedian
     ? assessment.tidehashFillUsdThDay
@@ -263,21 +290,21 @@ export function OneClickTideHashBar({
 
   const rawTargetCost =
     targetBid !== null
-      ? computeOrderEstimatedCostUsd(targetBid, assessment.speedThs, assessment.durationHours)
+      ? computeOrderEstimatedCostUsd(targetBid, effectiveSpeedThs, effectiveDurationHours)
       : null;
 
   const targetExceedsCap = rawTargetCost !== null && rawTargetCost > assessment.maxOrderUsd;
   const targetCappedSpeed =
     targetExceedsCap && targetBid !== null && assessment.maxOrderUsd > 0
-      ? computeMaxSpeedForBudget(targetBid, assessment.durationHours, assessment.maxOrderUsd)
+      ? computeMaxSpeedForBudget(targetBid, effectiveDurationHours, assessment.maxOrderUsd)
       : null;
   const targetCappedCost =
     targetCappedSpeed !== null && targetBid !== null
-      ? computeOrderEstimatedCostUsd(targetBid, targetCappedSpeed, assessment.durationHours)
+      ? computeOrderEstimatedCostUsd(targetBid, targetCappedSpeed, effectiveDurationHours)
       : null;
 
   const confirmSpeed =
-    targetExceedsCap && targetCappedSpeed !== null ? targetCappedSpeed : assessment.speedThs;
+    targetExceedsCap && targetCappedSpeed !== null ? targetCappedSpeed : effectiveSpeedThs;
   const confirmCost =
     targetExceedsCap && targetCappedCost !== null ? targetCappedCost : rawTargetCost;
 
@@ -355,7 +382,7 @@ export function OneClickTideHashBar({
     const ok = await onExecuteOrder({
       priceUsdThDay: targetBid,
       speedThs: confirmSpeed,
-      durationHours: assessment.durationHours,
+      durationHours: effectiveDurationHours,
       poolUrl,
       worker,
       paymentMode: effectivePaymentMode,
@@ -819,6 +846,87 @@ export function OneClickTideHashBar({
                               MRR P25 (${p25Bid.toFixed(2)})
                             </button>
                           )}
+                          <button
+                            id="limit-preset-custom"
+                            type="button"
+                            onClick={() => {
+                              if (!customBidInput) {
+                                const seed = calcBid ?? mrrP50 ?? assessment.tidehashFillUsdThDay;
+                                if (seed !== null) setCustomBidInput(seed.toFixed(2));
+                              }
+                              if (!customSpeedInput) {
+                                setCustomSpeedInput(String(assessment.speedThs));
+                              }
+                              if (!customDurationInput) {
+                                setCustomDurationInput(String(assessment.durationHours));
+                              }
+                              setLimitPreset("custom");
+                            }}
+                            className={`whitespace-nowrap rounded-md px-2 py-1 font-mono text-[11px] font-medium transition-colors ${
+                              limitPreset === "custom"
+                                ? "bg-surface-elevated text-ink shadow-subtle"
+                                : "text-muted hover:text-ink"
+                            }`}
+                          >
+                            Custom
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {!forcedAboveMedian && limitPreset === "custom" && (
+                      <div className="grid grid-cols-3 gap-2 rounded-xl border border-hairline bg-surface/60 p-2.5">
+                        <div className="flex flex-col gap-1">
+                          <label
+                            htmlFor="limit-custom-bid"
+                            className="text-[11px] font-medium text-muted"
+                          >
+                            Bid ($/TH/d)
+                          </label>
+                          <input
+                            id="limit-custom-bid"
+                            type="number"
+                            step="0.01"
+                            min="0.01"
+                            value={customBidInput}
+                            onChange={(e) => setCustomBidInput(e.target.value)}
+                            className="h-8 w-full rounded-lg border border-hairline bg-surface-elevated px-2.5 font-mono text-xs text-ink tabular-nums focus:border-baton focus:outline-none"
+                          />
+                        </div>
+                        <div className="flex flex-col gap-1">
+                          <label
+                            htmlFor="limit-custom-speed"
+                            className="text-[11px] font-medium text-muted"
+                          >
+                            Speed (TH/s)
+                          </label>
+                          <input
+                            id="limit-custom-speed"
+                            type="number"
+                            step="1"
+                            min="1"
+                            value={customSpeedInput}
+                            onChange={(e) => setCustomSpeedInput(e.target.value)}
+                            className="h-8 w-full rounded-lg border border-hairline bg-surface-elevated px-2.5 font-mono text-xs text-ink tabular-nums focus:border-baton focus:outline-none"
+                          />
+                        </div>
+                        <div className="flex flex-col gap-1">
+                          <label
+                            htmlFor="limit-custom-duration"
+                            className="text-[11px] font-medium text-muted"
+                          >
+                            Duration (h)
+                          </label>
+                          <input
+                            id="limit-custom-duration"
+                            type="number"
+                            step="1"
+                            min="1"
+                            max="720"
+                            value={customDurationInput}
+                            onChange={(e) => setCustomDurationInput(e.target.value)}
+                            className="h-8 w-full rounded-lg border border-hairline bg-surface-elevated px-2.5 font-mono text-xs text-ink tabular-nums focus:border-baton focus:outline-none"
+                          />
                         </div>
                       </div>
                     )}
@@ -887,7 +995,7 @@ export function OneClickTideHashBar({
                   <span className="text-muted">Hashrate &amp; Duration</span>
                   <div className="text-right font-mono tabular-nums">
                     <span className="font-semibold text-ink">
-                      {confirmSpeed} TH/s × {assessment.durationHours}h
+                      {confirmSpeed} TH/s × {effectiveDurationHours}h
                     </span>
                     {targetExceedsCap && targetCappedSpeed !== null && (
                       <span className="ml-1.5 text-[11px] font-medium text-status-maturing">
