@@ -35,7 +35,8 @@ PYBLOCK_CANDLES_URL = "https://exchange.pyblock.xyz/api/exchange_bot.php?a=candl
 XBT_LIVE_WIDGET_URL = "https://xbt.live/api/widget"
 KILOMBINO_WIDGET_URL = "https://mempool.kilombino.com/api/v1/blake2b/widget"
 TIDEHASH_API_BASE = "https://tidehash.com/api"
-TIDEHASH_ORDER_URL = "https://tidehash.com/#place"
+TIDEHASH_PARTNER_API_BASE = "https://tidehash.com/api/v1"
+TIDEHASH_ORDER_URL = "https://tidehash.com/?ref=arcxbt#place"
 
 USER_AGENT = "ArcHashIndex-Collector/1.0"
 
@@ -96,6 +97,7 @@ class Settings:
     )
     enable_tidehash: bool = True
     include_tidehash_in_cap_weighted: bool = False
+    tidehash_partner_api_key: str | None = None
 
 
 def _parse_bool(raw: str | None, default: bool = True) -> bool:
@@ -141,4 +143,5 @@ def load_settings() -> Settings:
         include_tidehash_in_cap_weighted=_parse_bool(
             os.getenv("INCLUDE_TIDEHASH_IN_CAP_WEIGHTED"), default=False
         ),
+        tidehash_partner_api_key=os.getenv("TIDEHASH_PARTNER_API_KEY") or None,
     )

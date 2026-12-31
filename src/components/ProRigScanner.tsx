@@ -14,7 +14,11 @@ import {
 } from "lucide-react";
 import { MIN_EFFICIENCY_PCT } from "@/lib/constants";
 import { formatHashrateTh, formatPct, formatUtcTimestamp } from "@/lib/format";
-import { MRR_MARKETPLACE_URL, NICEHASH_MARKETPLACE_URL } from "@/lib/mrr-links";
+import {
+  MRR_MARKETPLACE_URL,
+  NICEHASH_MARKETPLACE_URL,
+  TIDEHASH_MARKETPLACE_URL,
+} from "@/lib/mrr-links";
 import { ARC_POOL_CONFIG, type ArcPoolConfig } from "@/lib/pool-config";
 import { filterScannerListings, type RigFilterMode } from "@/lib/rig-scanner";
 import type {
@@ -22,6 +26,7 @@ import type {
   ProListingsPayload,
   ProListingsStatusFilter,
   ProLockedPayload,
+  TideHashLastClearedDto,
 } from "@/lib/types";
 
 function RpiHeaderTooltip() {
@@ -319,6 +324,7 @@ export interface ProRigScannerProps {
   minEfficiencyPct: number;
   requiredHashrateThs: number;
   breakevenRawAskSats: number;
+  targetBidUsdThDay?: number | null;
   verifiedAddress: string | null;
   adminCodeSession: string | null;
   expanded: boolean;
@@ -328,6 +334,115 @@ export interface ProRigScannerProps {
   hasMrrReferral?: boolean;
   onLowerEfficiency?: (effPct: number) => void;
   onSessionLocked?: (locked: ProLockedPayload) => void;
+}
+
+function tideHashStateBadgeClass(state: string): string {
+  const s = state.toLowerCase();
+  if (s === "running") {
+    return "border-status-healthy/30 bg-status-healthy/10 text-status-healthy";
+  }
+  if (s === "queued" || s === "pinned") {
+    return "border-status-maturing/30 bg-status-maturing/10 text-status-maturing";
+  }
+  if (s === "bid_too_low") {
+    return "border-status-critical/30 bg-status-critical/10 text-status-critical";
+  }
+  return "border-baton/30 bg-baton/10 text-baton";
+}
+
+export function TideHashRowContextLine({
+  listing,
+  ticker,
+}: {
+  listing: ProListingDto;
+  ticker?: TideHashLastClearedDto | null;
+}) {
+  const ctx = listing.tidehash_context;
+  const availableThs = ctx?.available_ths ?? ticker?.available_ths ?? null;
+  const basePriceUsd = ctx?.base_price_usd_th_day ?? ticker?.base_price_usd_th_day ?? null;
+  const state = (ctx?.state ?? listing.status ?? "running").toLowerCase();
+  const soldOut =
+    ctx?.sold_out ??
+    (availableThs !== null ? availableThs <= 0 : ticker?.last_cleared_state === "pinned");
+
+  return (
+    <div className="mt-1 flex flex-wrap items-center gap-1.5 font-mono text-[10px] text-muted tabular-nums">
+      <span
+        className={`rounded-full border px-1.5 py-0.5 text-[9px] font-semibold lowercase ${tideHashStateBadgeClass(state)}`}
+      >
+        {state}
+      </span>
+      {soldOut ? (
+        <span>
+          Sold out (pinned)
+          {basePriceUsd !== null ? ` · Base $${basePriceUsd.toFixed(2)}/TH/d` : ""}
+        </span>
+      ) : (
+        <span>
+          {availableThs !== null ? `${availableThs.toFixed(1)} TH avail` : "Live book"}
+          {basePriceUsd !== null ? ` · Base $${basePriceUsd.toFixed(2)}/TH/d` : ""}
+        </span>
+      )}
+    </div>
+  );
+}
+
+export function TideHashRowAction({
+  deepLink,
+  targetBidUsdThDay,
+  copied,
+  onCopyBid,
+}: {
+  deepLink: string;
+  targetBidUsdThDay?: number | null;
+  copied?: boolean;
+  onCopyBid?: (value: string) => void;
+}) {
+  const href = deepLink && deepLink.includes("ref=") ? deepLink : TIDEHASH_MARKETPLACE_URL;
+  const hasBid =
+    targetBidUsdThDay !== undefined &&
+    targetBidUsdThDay !== null &&
+    Number.isFinite(targetBidUsdThDay) &&
+    targetBidUsdThDay > 0;
+  const bidString = hasBid ? targetBidUsdThDay!.toFixed(2) : null;
+
+  return (
+    <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+      {bidString && (
+        <button
+          type="button"
+          onClick={() => onCopyBid?.(bidString)}
+          title={`Copy target bid $${bidString}/TH/d for TideHash`}
+          aria-label={`Copy target bid $${bidString} per TH per day`}
+          className={`inline-flex items-center gap-1 rounded-full border px-2 py-1 font-mono text-[10px] font-medium tabular-nums transition-colors ${
+            copied
+              ? "border-status-healthy/30 bg-status-healthy/10 text-status-healthy"
+              : "border-hairline bg-canvas text-muted hover:border-baton hover:text-baton"
+          }`}
+        >
+          {copied ? (
+            <>
+              <Check className="h-2.5 w-2.5" aria-hidden="true" />
+              <span>Copied</span>
+            </>
+          ) : (
+            <>
+              <Copy className="h-2.5 w-2.5" aria-hidden="true" />
+              <span>Bid ${bidString}</span>
+            </>
+          )}
+        </button>
+      )}
+      <a
+        href={href}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="inline-flex items-center gap-1 rounded-full bg-baton px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-baton-hover"
+      >
+        <span>Rent on TideHash →</span>
+      </a>
+    </div>
+  );
 }
 
 function formatRigHours(minHours: number | null, maxHours: number | null): string {
@@ -360,6 +475,7 @@ export function ProRigScanner({
   minEfficiencyPct,
   requiredHashrateThs,
   breakevenRawAskSats,
+  targetBidUsdThDay = null,
   verifiedAddress,
   adminCodeSession,
   expanded,
@@ -375,7 +491,35 @@ export function ProRigScanner({
   const [data, setData] = useState<ProListingsPayload | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [copiedBidKey, setCopiedBidKey] = useState<string | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
   const requestIdRef = useRef(0);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
+  async function handleCopyTargetBid(rowKey: string, value: string) {
+    try {
+      await navigator.clipboard.writeText(value);
+    } catch {
+      const input = document.createElement("input");
+      input.value = value;
+      document.body.appendChild(input);
+      input.select();
+      document.execCommand("copy");
+      document.body.removeChild(input);
+    }
+    setCopiedBidKey(rowKey);
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+    }
+    copyTimerRef.current = window.setTimeout(() => setCopiedBidKey(null), 2000);
+  }
 
   const hasCredentials = Boolean(adminCodeSession || verifiedAddress);
   const normalizedMaxAsk =
@@ -542,6 +686,18 @@ export function ProRigScanner({
                 <span>NiceHash</span>
                 <ExternalLink className="h-3 w-3" aria-hidden="true" />
               </a>
+              <span className="text-hairline-strong" aria-hidden="true">
+                ·
+              </span>
+              <a
+                href={TIDEHASH_MARKETPLACE_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-0.5 text-muted underline-offset-2 transition-colors hover:text-baton hover:underline"
+              >
+                <span>TideHash</span>
+                <ExternalLink className="h-3 w-3" aria-hidden="true" />
+              </a>
             </span>
           </div>
         </div>
@@ -600,7 +756,7 @@ export function ProRigScanner({
               {data?.tidehash_ticker && data.tidehash_ticker.last_cleared_usd_th_day !== null && (
                 <a
                   id="tidehash-last-cleared-pill"
-                  href={data.tidehash_ticker.deep_link}
+                  href={data.tidehash_ticker.deep_link || TIDEHASH_MARKETPLACE_URL}
                   target="_blank"
                   rel="noopener noreferrer"
                   title={
@@ -622,7 +778,11 @@ export function ProRigScanner({
                   <span className="text-muted">
                     ·{" "}
                     {data.tidehash_ticker.last_cleared_state === "pinned"
-                      ? "sold out (pinned)"
+                      ? `sold out (pinned)${
+                          data.tidehash_ticker.base_price_usd_th_day != null
+                            ? ` · base $${data.tidehash_ticker.base_price_usd_th_day.toFixed(2)}`
+                            : ""
+                        }`
                       : data.tidehash_ticker.last_cleared_state ?? "running"}
                     {data.tidehash_ticker.available_ths !== null
                       ? ` · ${data.tidehash_ticker.available_ths.toFixed(0)} TH avail`
@@ -935,6 +1095,12 @@ export function ProRigScanner({
                               </span>
                             )}
                           </div>
+                          {listing.source.toLowerCase() === "tidehash" && (
+                            <TideHashRowContextLine
+                              listing={listing}
+                              ticker={data?.tidehash_ticker}
+                            />
+                          )}
                         </td>
                         <td className="px-3 py-3 text-right font-mono font-semibold text-ink tabular-nums">
                           <span className="inline-flex items-center justify-end gap-1.5">
@@ -977,14 +1143,28 @@ export function ProRigScanner({
                           {formatRigHours(listing.min_hours, listing.max_hours)}
                         </td>
                         <td className="px-5 py-3 text-right sm:px-6">
-                          <a
-                            href={listing.deep_link}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 rounded-full bg-baton px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-baton-hover"
-                          >
-                            <span>Rent →</span>
-                          </a>
+                          {listing.source.toLowerCase() === "tidehash" ? (
+                            <TideHashRowAction
+                              deepLink={listing.deep_link}
+                              targetBidUsdThDay={targetBidUsdThDay}
+                              copied={copiedBidKey === `${listing.source}:${listing.rig_id}`}
+                              onCopyBid={(value) =>
+                                void handleCopyTargetBid(
+                                  `${listing.source}:${listing.rig_id}`,
+                                  value
+                                )
+                              }
+                            />
+                          ) : (
+                            <a
+                              href={listing.deep_link}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 rounded-full bg-baton px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-baton-hover"
+                            >
+                              <span>Rent →</span>
+                            </a>
+                          )}
                         </td>
                       </tr>
                     );

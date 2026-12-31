@@ -29,6 +29,7 @@ from collector.config import (
     SATS_PER_BTC,
     TIDEHASH_API_BASE,
     TIDEHASH_ORDER_URL,
+    TIDEHASH_PARTNER_API_BASE,
     USER_AGENT,
     ChainSiloConfig,
 )
@@ -393,6 +394,7 @@ def normalize_tidehash_orderbook(
         "available_ths": round(available_ths, 4),
         "capacity_ths": round(capacity_ths, 4),
         "base_price_usd_th_day": base_price_usd,
+        "queued_bids_count": queued_excluded,
     }
     for rec in records:
         rec.raw_payload["book_telemetry"] = book_meta
@@ -431,36 +433,112 @@ def fetch_tidehash_listings(
     verified_xbt_usd: float | None = None,
     max_retries: int = 3,
     api_base: str = TIDEHASH_API_BASE,
+    partner_api_key: str | None = None,
+    partner_api_base: str = TIDEHASH_PARTNER_API_BASE,
 ) -> tuple[list[RawListingRecord], TideHashBookTelemetry | None, dict[str, Any]]:
-    """Fetch TideHash /api/pricing, /api/orderbook, and /api/stats with graceful error handling."""
-    headers = {"User-Agent": USER_AGENT, "Accept": "application/json"}
-    base = api_base.rstrip("/")
+    """Fetch TideHash orderbook, pricing, and stats.
 
-    pricing_payload: dict[str, Any] | None = None
+    When `partner_api_key` is provided, tries the authenticated `/api/v1/*` endpoints first
+    with `X-API-Key` (never retrying 401/403). On any failure, logs a sanitized warning and
+    falls back cleanly to the unauthenticated public `/api/*` endpoints.
+    """
+    public_headers = {"User-Agent": USER_AGENT, "Accept": "application/json"}
+    public_base = api_base.rstrip("/")
+    clean_partner_key = (partner_api_key or "").strip() or None
+    active_tier = "public"
+    active_base = public_base
+    active_headers = public_headers
+
     orderbook_payload: dict[str, Any] | None = None
+    pricing_payload: dict[str, Any] | None = None
     stats_payload: dict[str, Any] | None = None
 
-    try:
-        orderbook_payload = get_json_with_retry(
-            client, f"{base}/orderbook", headers=headers, max_retries=max_retries
-        )
-    except Exception as exc:
-        logger.warning("TideHash /api/orderbook failed (%s): %s; skipping source", type(exc).__name__, exc)
-        return [], None, {"ok": False, "error": f"orderbook: {exc}"}
+    if clean_partner_key:
+        p_base = partner_api_base.rstrip("/")
+        p_headers = {**public_headers, "X-API-Key": clean_partner_key}
+        try:
+            orderbook_payload = get_json_with_retry(
+                client, f"{p_base}/orderbook", headers=p_headers, max_retries=max_retries
+            )
+            active_tier = "partner_v1"
+            active_base = p_base
+            active_headers = p_headers
+        except Exception as exc:
+            # Never log clean_partner_key; immediately fall back to public read-only API.
+            logger.warning(
+                "TideHash partner /api/v1/orderbook unavailable (%s); falling back to public /api",
+                type(exc).__name__,
+            )
+
+    if orderbook_payload is None:
+        try:
+            orderbook_payload = get_json_with_retry(
+                client, f"{public_base}/orderbook", headers=public_headers, max_retries=max_retries
+            )
+            active_tier = "public"
+            active_base = public_base
+            active_headers = public_headers
+        except Exception as exc:
+            logger.warning(
+                "TideHash /api/orderbook failed (%s): %s; skipping source",
+                type(exc).__name__,
+                exc,
+            )
+            return [], None, {"ok": False, "api_tier": "public", "error": f"orderbook: {exc}"}
 
     try:
         pricing_payload = get_json_with_retry(
-            client, f"{base}/pricing", headers=headers, max_retries=max_retries
+            client, f"{active_base}/pricing", headers=active_headers, max_retries=max_retries
         )
     except Exception as exc:
-        logger.warning("TideHash /api/pricing failed (%s): %s; continuing with verified spot ref", type(exc).__name__, exc)
+        if active_tier == "partner_v1":
+            logger.warning(
+                "TideHash partner /api/v1/pricing failed (%s); falling back to public /api/pricing",
+                type(exc).__name__,
+            )
+            try:
+                pricing_payload = get_json_with_retry(
+                    client, f"{public_base}/pricing", headers=public_headers, max_retries=max_retries
+                )
+            except Exception as pub_exc:
+                logger.warning(
+                    "TideHash /api/pricing failed (%s): %s; continuing with verified spot ref",
+                    type(pub_exc).__name__,
+                    pub_exc,
+                )
+        else:
+            logger.warning(
+                "TideHash /api/pricing failed (%s): %s; continuing with verified spot ref",
+                type(exc).__name__,
+                exc,
+            )
 
     try:
         stats_payload = get_json_with_retry(
-            client, f"{base}/stats", headers=headers, max_retries=max_retries
+            client, f"{active_base}/stats", headers=active_headers, max_retries=max_retries
         )
     except Exception as exc:
-        logger.warning("TideHash /api/stats failed (%s): %s; continuing without book stats", type(exc).__name__, exc)
+        if active_tier == "partner_v1":
+            logger.warning(
+                "TideHash partner /api/v1/stats failed (%s); falling back to public /api/stats",
+                type(exc).__name__,
+            )
+            try:
+                stats_payload = get_json_with_retry(
+                    client, f"{public_base}/stats", headers=public_headers, max_retries=max_retries
+                )
+            except Exception as pub_exc:
+                logger.warning(
+                    "TideHash /api/stats failed (%s): %s; continuing without book stats",
+                    type(pub_exc).__name__,
+                    pub_exc,
+                )
+        else:
+            logger.warning(
+                "TideHash /api/stats failed (%s): %s; continuing without book stats",
+                type(exc).__name__,
+                exc,
+            )
 
     records, telemetry = normalize_tidehash_orderbook(
         pricing_payload=pricing_payload,
@@ -474,7 +552,8 @@ def fetch_tidehash_listings(
     )
 
     logger.info(
-        "TideHash [xbt_blake2b]: normalized %d rows (running_bids=%s, queued_excluded=%s, avail_th=%.2f)",
+        "TideHash [xbt_blake2b] (%s): normalized %d rows (running_bids=%s, queued_excluded=%s, avail_th=%.2f)",
+        active_tier,
         len(records),
         telemetry.running_bids_count if telemetry else 0,
         telemetry.queued_bids_excluded if telemetry else 0,
@@ -482,6 +561,7 @@ def fetch_tidehash_listings(
     )
     return records, telemetry, {
         "ok": telemetry is not None,
+        "api_tier": active_tier,
         "count": len(records),
         "telemetry": telemetry.to_dict() if telemetry else None,
         "pricing_payload": pricing_payload,

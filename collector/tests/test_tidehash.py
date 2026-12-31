@@ -326,3 +326,87 @@ def test_last_cleared_telemetry_running_pinned_empty_and_missing_ts() -> None:
     assert tel_e.last_cleared_sats_th_day == 2500.0
     assert tel_e.last_cleared_ts is None
     assert tel_e.last_cleared_state == "empty"
+
+
+def test_partner_v1_optional_key_and_public_fallback_without_retrying_auth() -> None:
+    calls: list[tuple[str, str | None]] = []
+
+    def handler_partner_ok(request: httpx.Request) -> httpx.Response:
+        calls.append((str(request.url), request.headers.get("X-API-Key")))
+        if str(request.url).endswith("/orderbook"):
+            return httpx.Response(
+                200,
+                json={
+                    "base_price_usd_th_day": 1.25,
+                    "available_ths": 10.0,
+                    "capacity_ths": 200.0,
+                    "bids": [
+                        {"price_usd_th_day": 1.92, "speed_ths": 190.0, "state": "running", "alloc_row": 0},
+                        {"price_usd_th_day": 1.20, "speed_ths": 40.0, "state": "queued", "alloc_row": 1},
+                    ],
+                },
+            )
+        if str(request.url).endswith("/pricing"):
+            return httpx.Response(200, json={"btc_usd": 48_000.0, "xbt_usd_rate": 148.0, "min_bid_usd_th_day": 1.25})
+        if str(request.url).endswith("/stats"):
+            return httpx.Response(200, json={"capacity_ths": 200.0, "allocated_ths": 190.0, "available_ths": 10.0})
+        return httpx.Response(404)
+
+    with httpx.Client(transport=httpx.MockTransport(handler_partner_ok)) as client:
+        rows, telemetry, status = fetch_tidehash_listings(
+            client,
+            XBT_BLAKE2B_SILO,
+            _sample_ts(),
+            tenant_id=DEFAULT_TENANT_ID,
+            partner_api_key="th_partner_test_key",
+            max_retries=2,
+        )
+        assert status["ok"] is True
+        assert status["api_tier"] == "partner_v1"
+        assert telemetry is not None
+        assert telemetry.queued_bids_excluded == 1
+        assert rows[0].raw_payload["order_url"] == "https://tidehash.com/?ref=arcxbt#place"
+        assert rows[0].raw_payload["book_telemetry"]["queued_bids_count"] == 1
+        assert all("/api/v1/" in url and key == "th_partner_test_key" for url, key in calls)
+
+    # 401 on partner /api/v1/orderbook must NOT retry 401 and must fall back cleanly to public /api/* without X-API-Key
+    fallback_calls: list[tuple[str, str | None]] = []
+
+    def handler_partner_401(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        fallback_calls.append((url, request.headers.get("X-API-Key")))
+        if "/api/v1/" in url:
+            return httpx.Response(401, json={"error": "Unauthorized"})
+        if url.endswith("/orderbook"):
+            return httpx.Response(
+                200,
+                json={
+                    "base_price_usd_th_day": 1.20,
+                    "available_ths": 25.0,
+                    "capacity_ths": 200.0,
+                    "bids": [{"price_usd_th_day": 1.44, "speed_ths": 175.0, "state": "running", "alloc_row": 0}],
+                },
+            )
+        if url.endswith("/pricing"):
+            return httpx.Response(200, json={"btc_usd": 48_000.0, "xbt_usd_rate": 148.0})
+        return httpx.Response(200, json={"capacity_ths": 200.0, "allocated_ths": 175.0, "available_ths": 25.0})
+
+    with httpx.Client(transport=httpx.MockTransport(handler_partner_401)) as client:
+        rows, telemetry, status = fetch_tidehash_listings(
+            client,
+            XBT_BLAKE2B_SILO,
+            _sample_ts(),
+            tenant_id=DEFAULT_TENANT_ID,
+            partner_api_key="bad_partner_key",
+            max_retries=3,
+        )
+        assert status["ok"] is True
+        assert status["api_tier"] == "public"
+        assert telemetry is not None
+        assert len(rows) == 2
+        # Exactly one /api/v1/ call (never retried on 401)
+        v1_calls = [c for c in fallback_calls if "/api/v1/" in c[0]]
+        pub_calls = [c for c in fallback_calls if "/api/v1/" not in c[0]]
+        assert len(v1_calls) == 1
+        assert all(key is None for _, key in pub_calls)
+

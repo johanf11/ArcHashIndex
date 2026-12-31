@@ -361,6 +361,15 @@ export interface ProRawListingRow {
   raw_payload: Record<string, unknown> | null;
 }
 
+export interface TideHashRowBookContext {
+  state: "running" | "queued" | "bid_too_low" | "available" | "pinned" | string;
+  price_usd_th_day: number | null;
+  base_price_usd_th_day: number | null;
+  available_ths: number | null;
+  capacity_ths: number | null;
+  sold_out: boolean;
+}
+
 export interface ProListingDto {
   source: string;
   rig_id: string;
@@ -374,6 +383,7 @@ export interface ProListingDto {
   min_hours: number | null;
   max_hours: number | null;
   deep_link: string;
+  tidehash_context?: TideHashRowBookContext;
 }
 
 export interface ProListingsSummary {
@@ -389,6 +399,8 @@ export interface TideHashLastClearedDto {
   last_cleared_state: string | null;
   available_ths: number | null;
   capacity_ths: number | null;
+  base_price_usd_th_day?: number | null;
+  queued_bids_count?: number | null;
   deep_link: string;
 }
 
@@ -402,3 +414,96 @@ export interface ProListingsPayload {
   tidehash_ticker?: TideHashLastClearedDto | null;
 }
 
+export type TideHashPartnerOrderState =
+  | "running"
+  | "queued"
+  | "bid_too_low"
+  | "paused"
+  | "finished"
+  | "cancelled"
+  | string;
+
+export interface PartnerBalanceSummary {
+  balance_usd: number | null;
+  currency: string;
+  daily_cap_usd: number;
+  daily_spent_usd: number | null;
+  daily_remaining_usd: number | null;
+  cap_resets_at: string;
+  updated_at: string | null;
+}
+
+export interface PartnerOrderSummary {
+  id: string;
+  state: TideHashPartnerOrderState;
+  price_usd_th_day: number | null;
+  speed_ths: number | null;
+  current_ths: number | null;
+  remaining_th_days: number | null;
+  paid_th_days: number | null;
+  total_cost_usd: number | null;
+  eta_hours: number | null;
+  queue_position: number | null;
+  status_reason: string | null;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+export interface PartnerCancelPreview {
+  order_id: string;
+  dry_run: boolean;
+  refundable_usd: number | null;
+  delivered_th_days: number | null;
+  remaining_th_days: number | null;
+  fee_usd: number | null;
+  state: TideHashPartnerOrderState | null;
+  cancelled_at: string | null;
+}
+
+export interface PartnerLedgerEntry {
+  id: string;
+  type: string;
+  amount_usd: number | null;
+  balance_after_usd: number | null;
+  order_id: string | null;
+  reference: string | null;
+  created_at: string | null;
+}
+
+export interface PartnerReferralsSummary {
+  code: string;
+  referral_url: string;
+  clicks: number | null;
+  signups: number | null;
+  orders_count: number | null;
+  referred_volume_usd: number | null;
+  commission_earned_usd: number | null;
+  pending_usd: number | null;
+  paid_usd: number | null;
+  commission_rate_pct: number | null;
+  updated_at: string | null;
+}
+
+export interface PartnerMarketSnapshot {
+  base_price_usd_th_day: number | null;
+  available_ths: number | null;
+  capacity_ths: number | null;
+  allocated_ths: number | null;
+  running_bids: number | null;
+  queued_bids: number | null;
+  bid_too_low_bids: number | null;
+  orders_open: boolean | null;
+  min_order_usd: number | null;
+  btc_usd: number | null;
+  updated_at: string | null;
+}
+
+export interface PartnerDeskOverviewPayload {
+  configured: boolean;
+  fetched_at: string;
+  market: PartnerMarketSnapshot | null;
+  balance: PartnerBalanceSummary | null;
+  orders: PartnerOrderSummary[] | null;
+  referrals: PartnerReferralsSummary | null;
+  errors: Record<string, string | null>;
+}

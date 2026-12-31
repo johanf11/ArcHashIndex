@@ -46,6 +46,7 @@ import type {
 } from "@/lib/types";
 import { ImportDataModal } from "./ImportDataModal";
 import { ProRigScanner } from "./ProRigScanner";
+import { TideHashPartnerDesk } from "./TideHashPartnerDesk";
 
 interface ProCalculatorWorkspaceProps {
   initialDelayed: LatestIndexPayload;
@@ -1341,6 +1342,11 @@ export function ProCalculatorWorkspace({
               minEfficiencyPct={outputs.clampedEfficiencyPct}
               requiredHashrateThs={outputs.requiredHashrateThs}
               breakevenRawAskSats={breakevenRawAskSats}
+              targetBidUsdThDay={
+                activeBtcUsd > 0 && rawAskSatsThDay > 0
+                  ? (rawAskSatsThDay / SATS_PER_BTC) * activeBtcUsd
+                  : null
+              }
               verifiedAddress={verifiedAddress}
               adminCodeSession={adminCodeSession}
               expanded={scannerExpanded}
@@ -1351,6 +1357,18 @@ export function ProCalculatorWorkspace({
               onLowerEfficiency={(eff) => setDeliveryEfficiencyPct(clampEfficiencyPct(eff))}
               onSessionLocked={handleScannerSessionLocked}
             />
+
+            {isAdminSession && adminCodeSession && (
+              <TideHashPartnerDesk
+                adminCodeSession={adminCodeSession}
+                targetBidUsdThDay={
+                  activeBtcUsd > 0 && rawAskSatsThDay > 0
+                    ? (rawAskSatsThDay / SATS_PER_BTC) * activeBtcUsd
+                    : null
+                }
+                requiredHashrateThs={outputs.requiredHashrateThs}
+              />
+            )}
           </>
         )}
       </div>

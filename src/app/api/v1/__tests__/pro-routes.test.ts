@@ -569,16 +569,84 @@ describe("Pro Wallet-Gated API routes (/api/v1/pro/*)", () => {
     }
   });
 
-  it("never imports supabase-admin or references server secrets in client components or public routes", () => {
+  it("returns ?ref=arcxbt deep_link and tidehash_context for TideHash rows while keeping MRR DTO shape exact", async () => {
+    mockAdminState.rawListings = [
+      ...SAMPLE_RAW_LISTINGS,
+      {
+        source: "tidehash",
+        rig_id: "order-7",
+        ask_native_day: 3500,
+        posted_hash_th: 120,
+        delivered_hash_th: 118,
+        rpi_score: null,
+        status: "rented",
+        snapshot_ts: "2026-12-27T20:15:00Z",
+        raw_payload: {
+          state: "running",
+          price_usd_th_day: 1.68,
+          book_telemetry: {
+            last_cleared_usd_th_day: 1.68,
+            last_cleared_sats_th_day: 3500,
+            last_cleared_ts: "2026-12-27T20:14:00Z",
+            last_cleared_state: "pinned",
+            available_ths: 0,
+            capacity_ths: 200,
+            base_price_usd_th_day: 1.23,
+            queued_bids_count: 2,
+          },
+        },
+      },
+    ];
+
+    const req = new NextRequest(
+      `http://localhost:3000/api/v1/pro/listings?xbt_address=${ACTIVE_SUB.xbt_address}&status=all&limit=20`
+    );
+    const res = await getProListings(req);
+    expect(res.status).toBe(200);
+    const json = await res.json();
+
+    const th = json.listings.find((l: { source: string }) => l.source === "tidehash");
+    expect(th?.deep_link).toBe("https://tidehash.com/?ref=arcxbt#place");
+    expect(th?.tidehash_context).toEqual({
+      state: "running",
+      price_usd_th_day: 1.68,
+      base_price_usd_th_day: 1.23,
+      available_ths: 0,
+      capacity_ths: 200,
+      sold_out: true,
+    });
+    expect(json.tidehash_ticker?.deep_link).toBe("https://tidehash.com/?ref=arcxbt#place");
+    expect(json.tidehash_ticker?.base_price_usd_th_day).toBe(1.23);
+    expect(json.tidehash_ticker?.queued_bids_count).toBe(2);
+
+    const mrr = json.listings.find((l: { rig_id: string }) => l.rig_id === "241589");
+    expect(mrr).not.toHaveProperty("tidehash_context");
+  });
+
+  it("never imports supabase-admin, pro-queries, or tidehash-partner or references server secrets in client components or public routes", () => {
     const srcRoot = path.resolve(process.cwd(), "src");
     const allowedAdminFiles = new Set([
       path.join(srcRoot, "lib", "supabase-admin.ts"),
       path.join(srcRoot, "lib", "pro-queries.ts"),
       path.join(srcRoot, "lib", "pro-payments.ts"),
+      path.join(srcRoot, "lib", "tidehash-admin-route.ts"),
       path.join(srcRoot, "app", "api", "v1", "pro", "verify", "route.ts"),
       path.join(srcRoot, "app", "api", "v1", "pro", "index", "route.ts"),
       path.join(srcRoot, "app", "api", "v1", "pro", "listings", "route.ts"),
       path.join(srcRoot, "app", "api", "v1", "pro", "claim", "route.ts"),
+    ]);
+    const allowedTideHashServerFiles = new Set([
+      path.join(srcRoot, "lib", "tidehash-partner.ts"),
+      path.join(srcRoot, "lib", "tidehash-admin-route.ts"),
+      path.join(srcRoot, "app", "api", "v1", "admin", "tidehash", "overview", "route.ts"),
+      path.join(srcRoot, "app", "api", "v1", "admin", "tidehash", "balance", "route.ts"),
+      path.join(srcRoot, "app", "api", "v1", "admin", "tidehash", "ledger", "route.ts"),
+      path.join(srcRoot, "app", "api", "v1", "admin", "tidehash", "topup", "route.ts"),
+      path.join(srcRoot, "app", "api", "v1", "admin", "tidehash", "orders", "route.ts"),
+      path.join(srcRoot, "app", "api", "v1", "admin", "tidehash", "orders", "[id]", "route.ts"),
+      path.join(srcRoot, "app", "api", "v1", "admin", "tidehash", "orders", "[id]", "extend", "route.ts"),
+      path.join(srcRoot, "app", "api", "v1", "admin", "tidehash", "orders", "[id]", "cancel", "route.ts"),
+      path.join(srcRoot, "app", "api", "v1", "admin", "tidehash", "referrals", "route.ts"),
     ]);
 
     for (const file of collectFiles(srcRoot)) {
@@ -591,6 +659,12 @@ describe("Pro Wallet-Gated API routes (/api/v1/pro/*)", () => {
         expect(content, `PRO_ADMIN_SECRET leaked in ${file}`).not.toContain("PRO_ADMIN_SECRET");
         expect(content, `supabase-admin imported in ${file}`).not.toContain("supabase-admin");
         expect(content, `pro-queries imported in ${file}`).not.toContain("pro-queries");
+      }
+      if (isClientComponent || !allowedTideHashServerFiles.has(file)) {
+        expect(content, `TIDEHASH_PARTNER_API_KEY leaked in ${file}`).not.toContain(
+          "TIDEHASH_PARTNER_API_KEY"
+        );
+        expect(content, `tidehash-partner imported in ${file}`).not.toContain("tidehash-partner");
       }
     }
   });

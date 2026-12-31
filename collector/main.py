@@ -176,6 +176,7 @@ def run_collection(
                     verified_btc_usd=spot_data.btc_usd if spot_data else None,
                     verified_xbt_usd=spot_data.xbt_usd if spot_data else None,
                     max_retries=settings.http_max_retries,
+                    partner_api_key=settings.tidehash_partner_api_key,
                 )
                 raw_listings.extend(th_rows)
                 sources_status["tidehash"] = {

@@ -20,7 +20,7 @@ describe("Dashboard regime basis labeling & client security boundary", () => {
     expect(src).toContain("DELAYED PUBLIC");
   });
 
-  it("never leaks SUPABASE_SERVICE_ROLE_KEY, raw_listings, or v_pro_index_live queries into client components", () => {
+  it("never leaks SUPABASE_SERVICE_ROLE_KEY, TIDEHASH_PARTNER_API_KEY, raw_listings, or v_pro_index_live queries into client components", () => {
     const files = fs
       .readdirSync(COMPONENTS_DIR)
       .filter((name) => name.endsWith(".ts") || name.endsWith(".tsx"));
@@ -30,6 +30,10 @@ describe("Dashboard regime basis labeling & client security boundary", () => {
       expect(content, `${file} must not reference SUPABASE_SERVICE_ROLE_KEY`).not.toContain(
         "SUPABASE_SERVICE_ROLE_KEY"
       );
+      expect(content, `${file} must not reference TIDEHASH_PARTNER_API_KEY`).not.toContain(
+        "TIDEHASH_PARTNER_API_KEY"
+      );
+      expect(content, `${file} must not import tidehash-partner`).not.toContain("tidehash-partner");
       expect(content, `${file} must not import supabase-admin`).not.toContain("supabase-admin");
       expect(content, `${file} must not reference raw_listings`).not.toContain("raw_listings");
       expect(content, `${file} must not query v_pro_index_live`).not.toMatch(

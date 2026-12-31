@@ -4,8 +4,11 @@ import { CHAIN_ID, PRO_PASS_OPTIONS } from "./constants";
 import {
   buildMrrMarketplaceUrl,
   buildMrrRigUrl,
+  buildTideHashMarketplaceUrl,
   MRR_MARKETPLACE_URL,
   NICEHASH_MARKETPLACE_URL,
+  TIDEHASH_MARKETPLACE_URL,
+  TIDEHASH_REFERRAL_CODE,
 } from "./mrr-links";
 import { getServiceRoleSupabaseClient } from "./supabase-admin";
 import type {
@@ -297,7 +300,7 @@ const RAW_LISTING_COLUMNS = [
   "raw_payload",
 ].join(",");
 
-export { MRR_MARKETPLACE_URL, NICEHASH_MARKETPLACE_URL };
+export { MRR_MARKETPLACE_URL, NICEHASH_MARKETPLACE_URL, TIDEHASH_MARKETPLACE_URL };
 
 export function getConfiguredMrrReferral(): string | null {
   return (
@@ -307,7 +310,9 @@ export function getConfiguredMrrReferral(): string | null {
   );
 }
 
-const TIDEHASH_MARKETPLACE_URL = "https://tidehash.com/#place";
+export function getConfiguredTideHashReferral(): string {
+  return process.env.TIDEHASH_REFERRAL_CODE?.trim() || TIDEHASH_REFERRAL_CODE;
+}
 
 export function buildListingDeepLink(
   source: string,
@@ -322,7 +327,7 @@ export function buildListingDeepLink(
     return NICEHASH_MARKETPLACE_URL;
   }
   if (normalized === "tidehash") {
-    return TIDEHASH_MARKETPLACE_URL;
+    return buildTideHashMarketplaceUrl(getConfiguredTideHashReferral());
   }
   return buildMrrMarketplaceUrl(referralCode);
 }
@@ -356,8 +361,9 @@ function mapRawListingToDto(row: ProRawListingRow): ProListingDto {
   const { region, min_hours, max_hours } = extractRawPayloadFields(row.raw_payload);
   const source = String(row.source ?? "").trim();
   const rigId = String(row.rig_id ?? "").trim();
+  const status = String(row.status ?? "").trim().toLowerCase();
 
-  return {
+  const dto: ProListingDto = {
     source,
     rig_id: rigId,
     ask_sats_th_day: Number(askSats.toFixed(2)),
@@ -365,12 +371,48 @@ function mapRawListingToDto(row: ProRawListingRow): ProListingDto {
     delivered_hash_th: deliveredTh !== null ? Number(deliveredTh.toFixed(4)) : null,
     delivered_eff_pct: deliveredEffPct,
     rpi_score: rpiScore !== null ? Number(rpiScore.toFixed(2)) : null,
-    status: String(row.status ?? "").trim().toLowerCase(),
+    status,
     region,
     min_hours,
     max_hours,
     deep_link: buildListingDeepLink(source, rigId),
   };
+
+  if (source.toLowerCase() === "tidehash") {
+    const rawPayloadObj =
+      row.raw_payload && typeof row.raw_payload === "object" && !Array.isArray(row.raw_payload)
+        ? (row.raw_payload as Record<string, unknown>)
+        : {};
+    const bookMeta =
+      rawPayloadObj.book_telemetry &&
+      typeof rawPayloadObj.book_telemetry === "object" &&
+      !Array.isArray(rawPayloadObj.book_telemetry)
+        ? (rawPayloadObj.book_telemetry as Record<string, unknown>)
+        : {};
+    const thState =
+      typeof rawPayloadObj.state === "string" && rawPayloadObj.state.trim()
+        ? rawPayloadObj.state.trim().toLowerCase()
+        : status;
+    const availableThs = num(bookMeta.available_ths);
+    const capacityThs = num(bookMeta.capacity_ths);
+    const basePriceUsd = num(bookMeta.base_price_usd_th_day);
+    const priceUsd = num(rawPayloadObj.price_usd_th_day);
+    const lastClearedState =
+      typeof bookMeta.last_cleared_state === "string"
+        ? bookMeta.last_cleared_state.trim().toLowerCase()
+        : null;
+
+    dto.tidehash_context = {
+      state: thState,
+      price_usd_th_day: priceUsd,
+      base_price_usd_th_day: basePriceUsd,
+      available_ths: availableThs,
+      capacity_ths: capacityThs,
+      sold_out: availableThs !== null ? availableThs <= 0 : lastClearedState === "pinned",
+    };
+  }
+
+  return dto;
 }
 
 export interface FetchProListingsOptions {
@@ -471,6 +513,8 @@ export async function fetchProRawListings(
     const thRows = sourceRows.filter((r) => String(r.source ?? "").trim().toLowerCase() === "tidehash");
     if (thRows.length === 0) return null;
 
+    const deepLink = buildTideHashMarketplaceUrl(getConfiguredTideHashReferral());
+
     for (const r of thRows) {
       const payload = r.raw_payload;
       if (payload && typeof payload === "object" && !Array.isArray(payload)) {
@@ -490,7 +534,10 @@ export async function fetchProRawListings(
                 : null,
             available_ths: num(m.available_ths),
             capacity_ths: num(m.capacity_ths),
-            deep_link: TIDEHASH_MARKETPLACE_URL,
+            base_price_usd_th_day: num(m.base_price_usd_th_day),
+            queued_bids_count:
+              num(m.queued_bids_count) !== null ? Math.round(num(m.queued_bids_count)!) : null,
+            deep_link: deepLink,
           };
         }
       }
@@ -505,6 +552,22 @@ export async function fetchProRawListings(
       top.raw_payload && typeof top.raw_payload === "object" && !Array.isArray(top.raw_payload)
         ? (top.raw_payload as Record<string, unknown>)
         : {};
+    const baseAvailRow = thRows.find(
+      (r) => String(r.rig_id ?? "").trim() === "tidehash-base-avail"
+    );
+    const basePayload =
+      baseAvailRow?.raw_payload &&
+      typeof baseAvailRow.raw_payload === "object" &&
+      !Array.isArray(baseAvailRow.raw_payload)
+        ? (baseAvailRow.raw_payload as Record<string, unknown>)
+        : {};
+    const queuedCount = thRows.filter((r) => {
+      const p =
+        r.raw_payload && typeof r.raw_payload === "object" && !Array.isArray(r.raw_payload)
+          ? (r.raw_payload as Record<string, unknown>)
+          : {};
+      return String(p.state ?? r.status ?? "").toLowerCase() === "queued";
+    }).length;
     const availTh = thRows
       .filter((r) => String(r.status ?? "").toLowerCase() === "available")
       .reduce((acc, r) => acc + (num(r.posted_hash_th) ?? 0), 0);
@@ -516,7 +579,9 @@ export async function fetchProRawListings(
       last_cleared_state: running.length > 0 ? (availTh === 0 ? "pinned" : "running") : "empty",
       available_ths: Number(availTh.toFixed(2)),
       capacity_ths: null,
-      deep_link: TIDEHASH_MARKETPLACE_URL,
+      base_price_usd_th_day: num(basePayload.price_usd_th_day),
+      queued_bids_count: queuedCount,
+      deep_link: deepLink,
     };
   };
 

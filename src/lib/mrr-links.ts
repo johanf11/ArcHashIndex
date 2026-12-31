@@ -1,5 +1,32 @@
 export const MRR_MARKETPLACE_URL = "https://www.miningrigrentals.com/rigs/blake2b";
 export const NICEHASH_MARKETPLACE_URL = "https://www.nicehash.com/my/marketplace/BLAKE2B_SIA";
+export const TIDEHASH_REFERRAL_CODE = "arcxbt";
+export const TIDEHASH_MARKETPLACE_URL = "https://tidehash.com/?ref=arcxbt#place";
+
+/**
+ * Builds the TideHash marketplace deep link with referral attribution preserved
+ * before the `#place` anchor (defaults to `?ref=arcxbt`).
+ */
+export function buildTideHashMarketplaceUrl(referral?: string | null): string {
+  const raw = typeof referral === "string" ? referral.trim() : "";
+  const normalized = raw.replace(/^\?+/, "");
+  const effective = normalized || TIDEHASH_REFERRAL_CODE;
+
+  const url = new URL("https://tidehash.com/#place");
+  const eqIdx = effective.indexOf("=");
+  if (eqIdx > 0) {
+    const key = effective.slice(0, eqIdx).trim();
+    const val = effective.slice(eqIdx + 1).trim();
+    if (key && val) {
+      url.searchParams.set(key, val);
+    } else {
+      url.searchParams.set("ref", TIDEHASH_REFERRAL_CODE);
+    }
+  } else {
+    url.searchParams.set("ref", effective);
+  }
+  return url.toString();
+}
 
 /**
  * Appends an optional MiningRigRentals referral query parameter to an MRR URL.
