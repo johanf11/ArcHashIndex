@@ -492,3 +492,33 @@ def test_cli_dry_run_outputs_single_chain_dual_unit_json(capsys: pytest.CaptureF
     assert snap["avg_delivery_eff_pct"] == pytest.approx(85.0)
     assert snap["network_yield_native"] is not None
     assert snap["regime_signal"] in ("BUY_SPOT", "NEUTRAL", "RENT_HASH")
+
+
+def test_xbt_live_normalizes_raw_hash_difficulty():
+    from collector.sources.xbt_live import parse_kilombino_payload, parse_xbt_live_payload
+
+    std_diff = 5_588_258_188.78
+    raw_hash_diff = std_diff * 4_294_967_296.0  # ~2.400e19
+
+    t_live = parse_xbt_live_payload(
+        {
+            "height": 1_000_000,
+            "hashrate": 4.839e16,
+            "difficulty": raw_hash_diff,
+            "blockReward": 3.125,
+        }
+    )
+    assert t_live is not None
+    assert t_live.difficulty == pytest.approx(std_diff, rel=1e-9)
+
+    t_kilo = parse_kilombino_payload(
+        {
+            "height": 1_000_000,
+            "networkHashps": 4.756e16,
+            "difficulty": std_diff,
+            "blockReward": 3.125,
+        }
+    )
+    assert t_kilo is not None
+    assert t_kilo.difficulty == pytest.approx(std_diff, rel=1e-9)
+

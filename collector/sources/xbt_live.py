@@ -22,6 +22,21 @@ logger = logging.getLogger(__name__)
 
 HALVING_INTERVAL_BLOCKS = 210_000
 INITIAL_BLOCK_SUBSIDY = 50.0
+DIFFICULTY_1_HASHES = 4_294_967_296.0  # 2^32
+
+
+def _normalize_standard_difficulty(difficulty: float, net_hash_hs: float) -> float:
+    """Normalize raw-hash difficulty (difficulty * 2^32) back to standard difficulty."""
+    expected_std_diff = (net_hash_hs * 600.0) / DIFFICULTY_1_HASHES if net_hash_hs > 0 else 0.0
+    if (expected_std_diff > 0 and (difficulty / expected_std_diff) > 1_000_000.0) or difficulty > 1e15:
+        normalized = difficulty / DIFFICULTY_1_HASHES
+        logger.info(
+            "Normalized raw-hash difficulty %.3e -> standard difficulty %.3e (÷ 2^32)",
+            difficulty,
+            normalized,
+        )
+        return normalized
+    return difficulty
 
 
 def _safe_float(value: Any) -> float | None:
@@ -134,6 +149,8 @@ def parse_xbt_live_payload(payload: dict[str, Any]) -> NetworkTelemetry | None:
     ):
         return None
 
+    difficulty = _normalize_standard_difficulty(difficulty, net_hash_hs)
+
     height = int(height_raw)
     explicit_reward = _safe_float(payload.get("blockReward"))
     block_reward = (
@@ -200,6 +217,8 @@ def parse_kilombino_payload(payload: dict[str, Any]) -> NetworkTelemetry | None:
         or difficulty <= 0
     ):
         return None
+
+    difficulty = _normalize_standard_difficulty(difficulty, net_hash_hs)
 
     height = int(height_raw)
     explicit_reward = _safe_float(payload.get("blockReward"))
