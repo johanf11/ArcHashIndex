@@ -14,6 +14,29 @@ import type {
   MonthlyRollupTeaserRow,
 } from "./types";
 
+const PREVIEW_XBT_DIFFICULTY = 2.591703081967648e19;
+const PREVIEW_XBT_BLOCK_REWARD = 3.125;
+/** Matches migration 010: th_per_xbt_day * rent_btc * (1.03 / 0.75). */
+const PREVIEW_TH_PER_XBT_DAY =
+  (PREVIEW_XBT_DIFFICULTY * 4_294_967_296) /
+  (86_400 * PREVIEW_XBT_BLOCK_REWARD * 1_000_000_000_000);
+const EFFECTIVE_DELIVERY_EFFICIENCY = 0.75;
+
+function previewEffBreakeven(rentSats: number, btcUsd: number): {
+  eff_breakeven_xbt_btc_p50: number;
+  eff_breakeven_xbt_usd_p50: number;
+} {
+  const rentBtcThDay = rentSats / SATS_PER_BTC;
+  const btc =
+    PREVIEW_TH_PER_XBT_DAY *
+    rentBtcThDay *
+    ((1 + MARKETPLACE_FEE_RATE) / EFFECTIVE_DELIVERY_EFFICIENCY);
+  return {
+    eff_breakeven_xbt_btc_p50: Number(btc.toFixed(8)),
+    eff_breakeven_xbt_usd_p50: Number((btc * btcUsd).toFixed(2)),
+  };
+}
+
 /**
  * Clearly labeled deterministic preview dataset used ONLY in SSR UI fallback
  * when Supabase public env vars are not yet configured or tables are empty.
@@ -32,6 +55,7 @@ export function buildPreviewDashboardData(reason: string): IndexDashboardData {
     const yieldNative = Math.round(3960 + Math.sin((29 - day) / 6.0) * 180);
     const hpSats = Math.round(yieldNative * 0.985);
     const utilization = Number((44 + Math.sin((29 - day) / 3.5) * 9.5).toFixed(2));
+    const effBreakeven = previewEffBreakeven(p50, btcUsd);
     points.push({
       snapshot_ts: ts,
       rent_p50_median: p50,
@@ -49,6 +73,8 @@ export function buildPreviewDashboardData(reason: string): IndexDashboardData {
       implied_vol_usd_24h: Math.round(18_500 + Math.abs(Math.cos((29 - day) / 3.1)) * 12_000),
       turnover_rate_pct: Number((2.4 + Math.abs(Math.sin((29 - day) / 2.8)) * 3.1).toFixed(1)),
       btc_usd: btcUsd,
+      eff_breakeven_xbt_btc_p50: effBreakeven.eff_breakeven_xbt_btc_p50,
+      eff_breakeven_xbt_usd_p50: effBreakeven.eff_breakeven_xbt_usd_p50,
       hashprice_sats_th_day: hpSats,
       hashprice_btc_th_day: Number((hpSats / SATS_PER_BTC).toFixed(8)),
       hashprice_usd_th_day: Number(((hpSats / SATS_PER_BTC) * btcUsd).toFixed(4)),
@@ -95,6 +121,8 @@ export function buildPreviewDashboardData(reason: string): IndexDashboardData {
     xbt_difficulty: 2.591703081967648e19,
     xbt_block_reward: 3.125,
     regime_signal: latestPoint.regime_signal,
+    eff_breakeven_xbt_btc_p50: latestPoint.eff_breakeven_xbt_btc_p50 ?? null,
+    eff_breakeven_xbt_usd_p50: latestPoint.eff_breakeven_xbt_usd_p50 ?? null,
     network_yield: {
       sats_per_th_day: networkYield,
       usd_per_th_day: Number(((networkYield / SATS_PER_BTC) * btcUsd).toFixed(4)),

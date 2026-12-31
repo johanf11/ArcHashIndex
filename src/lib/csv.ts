@@ -75,6 +75,26 @@ function normalizeUtcIso(raw: string): string {
   return d.toISOString();
 }
 
+function deriveEffectiveBreakevenXbtBtc(
+  thPerXbtDay: number | null,
+  rentBtcThDayP50: number | null
+): number | null {
+  if (thPerXbtDay === null || rentBtcThDayP50 === null) {
+    return null;
+  }
+  return thPerXbtDay * rentBtcThDayP50 * ((1 + MARKETPLACE_FEE_RATE) / 0.75);
+}
+
+function deriveEffectiveBreakevenXbtUsd(
+  effBreakevenXbtBtcP50: number | null,
+  btcUsd: number | null
+): number | null {
+  if (effBreakevenXbtBtcP50 === null || btcUsd === null || btcUsd <= 0) {
+    return null;
+  }
+  return effBreakevenXbtBtcP50 * btcUsd;
+}
+
 function deriveRegimeFromEffSpread(effSpreadPct: number | null): string {
   if (effSpreadPct === null || !Number.isFinite(effSpreadPct)) {
     return "";
@@ -157,22 +177,14 @@ export function formatCsvRow(row: PublicIndexDelayedRow): string[] {
     rawArbSpreadPctP50 = ((xbtBtcSpot - rawBreakevenXbtBtcP50) / rawBreakevenXbtBtcP50) * 100;
   }
 
-  // Cols O–Q: Effective break-even & spread (3.00% fee, 75.00% delivered efficiency -> 1.03 / 0.75)
-  const effRentBtcThDayP50 =
-    rentBtcThDayP50 !== null ? rentBtcThDayP50 * ((1 + MARKETPLACE_FEE_RATE) / 0.75) : null;
-  let effBreakevenXbtBtcP50 = hasStoredEffSpread ? toFiniteNumber(row.breakeven_xbt_btc_p50) : null;
-  if (effBreakevenXbtBtcP50 === null && thPerXbtDay !== null && effRentBtcThDayP50 !== null) {
-    effBreakevenXbtBtcP50 = thPerXbtDay * effRentBtcThDayP50;
-  }
-  let effBreakevenXbtUsdP50 = hasStoredEffSpread ? toFiniteNumber(row.breakeven_xbt_usd_p50) : null;
-  if (
-    effBreakevenXbtUsdP50 === null &&
-    effBreakevenXbtBtcP50 !== null &&
-    btcUsd !== null &&
-    btcUsd > 0
-  ) {
-    effBreakevenXbtUsdP50 = effBreakevenXbtBtcP50 * btcUsd;
-  }
+  // Cols O–P: prefer generated view columns. Derive only when that value is absent.
+  // A stored 0 stays 0; missing inputs stay blank rather than coercing to 0.
+  const effBreakevenXbtBtcP50 =
+    toFiniteNumber(row.eff_breakeven_xbt_btc_p50) ??
+    deriveEffectiveBreakevenXbtBtc(thPerXbtDay, rentBtcThDayP50);
+  const effBreakevenXbtUsdP50 =
+    toFiniteNumber(row.eff_breakeven_xbt_usd_p50) ??
+    deriveEffectiveBreakevenXbtUsd(effBreakevenXbtBtcP50, btcUsd);
   let effArbSpreadPctP50 = toFiniteNumber(row.arb_spread_pct_eff_p50);
   if (
     effArbSpreadPctP50 === null &&

@@ -115,6 +115,8 @@ const sampleDelayedRow: PublicIndexDelayedRow = {
   rent_usd_th_day_p50: 1.4747,
   breakeven_xbt_btc_p50: 0.00350481,
   breakeven_xbt_usd_p50: 174.9,
+  eff_breakeven_xbt_btc_p50: 0.00481234,
+  eff_breakeven_xbt_usd_p50: 240.16,
   provider_count: 1,
   total_listed_th: 37295.88,
   available_th: 21878.57,
@@ -195,8 +197,37 @@ describe("Public API v1 routes", () => {
     const body = await res.text();
     const lines = body.trim().split("\n");
     expect(lines[0]).toBe(CSV_HEADERS.join(","));
+    expect(lines[0].split(",")).toEqual([
+      "timestamp_utc",
+      "btc_usd",
+      "xbt_usd",
+      "xbt_btc_spot",
+      "xbt_difficulty",
+      "xbt_block_reward",
+      "xbt_net_hash_ths",
+      "th_per_xbt_day",
+      "rent_btc_th_day_p25",
+      "rent_btc_th_day_p50",
+      "rent_usd_th_day_p50",
+      "raw_breakeven_xbt_btc_p50",
+      "raw_breakeven_xbt_usd_p50",
+      "raw_arb_spread_pct_p50",
+      "eff_breakeven_xbt_btc_p50",
+      "eff_breakeven_xbt_usd_p50",
+      "eff_arb_spread_pct_p50",
+      "regime_signal",
+      "active_rigs_count",
+      "provider_count",
+      "total_listed_th",
+      "available_th",
+    ]);
     expect(lines).toHaveLength(2);
-    expect(lines[1]).toContain("NEUTRAL");
+    const cells = lines[1].split(",");
+    expect(cells).toHaveLength(22);
+    expect(cells[14]).toBe("0.00481234");
+    expect(cells[15]).toBe("240.16");
+    expect(cells[17]).toBe("NEUTRAL");
+    expect(cells[21]).toBe("21878.57");
 
     expect(mockState.recordedCalls[0].table).toBe("v_public_index_delayed");
     expect(mockState.recordedCalls[0].filters).toContainEqual({
@@ -243,7 +274,18 @@ describe("Public API v1 routes", () => {
     expect(json.provider_count).toBe(1);
     expect(json.total_listed_th).toBe(37295.88);
     expect(json.available_th).toBe(21878.57);
+    expect(json.eff_breakeven_xbt_btc_p50).toBe(0.00481234);
+    expect(json.eff_breakeven_xbt_usd_p50).toBe(240.16);
     expect(json.rent_all_in_85_eff_p50).toBeCloseTo((2955 * 1.03) / 0.85, 4);
+
+    const { eff_breakeven_xbt_btc_p50: _btc, eff_breakeven_xbt_usd_p50: _usd, ...withoutEff } =
+      sampleDelayedRow;
+    mockState.tableData.v_public_index_delayed = [withoutEff];
+    const missingRes = await getLatest();
+    expect(missingRes.status).toBe(200);
+    const missingJson = await missingRes.json();
+    expect(missingJson.eff_breakeven_xbt_btc_p50).toBeNull();
+    expect(missingJson.eff_breakeven_xbt_usd_p50).toBeNull();
 
     mockState.tableData.v_public_index_delayed = [];
     const emptyRes = await getLatest();
@@ -292,6 +334,8 @@ describe("Public API v1 routes", () => {
       expect(json.points[0].newly_rented_th).toBe(245.5);
       expect(json.points[0].implied_vol_usd_24h).toBe(21400);
       expect(json.points[0].turnover_rate_pct).toBe(3.4);
+      expect(json.points[0].eff_breakeven_xbt_btc_p50).toBe(0.00481234);
+      expect(json.points[0].eff_breakeven_xbt_usd_p50).toBe(240.16);
       expect(json.monthly_teasers).toHaveLength(1);
 
       const rollupCall = mockState.recordedCalls.find((c) => c.table === "monthly_rollups");

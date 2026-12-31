@@ -79,6 +79,9 @@ export interface PublicIndexDelayedRow {
   unique_owners_count: number | null;
   // Appended in migration 005
   arb_spread_pct_eff_p50: number | null;
+  // Appended in migration 010 (generated effective break-even; null when inputs are absent)
+  eff_breakeven_xbt_btc_p50?: number | null;
+  eff_breakeven_xbt_usd_p50?: number | null;
   // Appended in migration 009
   hashprice_sats_th_day?: number | null;
   hashprice_usd_th_day?: number | null;
@@ -154,6 +157,8 @@ export interface LatestIndexPayload {
   xbt_difficulty: number | null;
   xbt_block_reward: number | null;
   regime_signal: RegimeSignal | null;
+  eff_breakeven_xbt_btc_p50: number | null;
+  eff_breakeven_xbt_usd_p50: number | null;
   network_yield: NetworkYieldPayload;
   hashprice: HashpriceSeriesPayload;
   p50_clearing_rate: ClearingRatePayload;
@@ -194,6 +199,8 @@ export interface HistoryPoint {
   implied_vol_usd_24h?: number | null;
   turnover_rate_pct?: number | null;
   btc_usd?: number | null;
+  eff_breakeven_xbt_btc_p50?: number | null;
+  eff_breakeven_xbt_usd_p50?: number | null;
   hashprice_sats_th_day?: number | null;
   hashprice_btc_th_day?: number | null;
   hashprice_usd_th_day?: number | null;

@@ -42,6 +42,8 @@ function makeDelayedRow(overrides: Partial<PublicIndexDelayedRow> = {}): PublicI
     rent_usd_th_day_p50: 1.5119,
     breakeven_xbt_btc_p50: 0.00396397,
     breakeven_xbt_usd_p50: 199.3,
+    eff_breakeven_xbt_btc_p50: 0.00411111,
+    eff_breakeven_xbt_usd_p50: 206.71,
     provider_count: 1,
     total_listed_th: 37295.88,
     available_th: 21878.57,
@@ -107,8 +109,9 @@ describe("CSV serializer", () => {
     expect(cells[11]).toBe("0.00288639"); // L: raw_breakeven_xbt_btc_p50
     expect(cells[12]).toBe("145.12"); // M: raw_breakeven_xbt_usd_p50
     expect(cells[13]).toBe("20.43"); // N: raw_arb_spread_pct_p50
-    expect(cells[14]).toBe("0.00396397"); // O: eff_breakeven_xbt_btc_p50
-    expect(cells[15]).toBe("199.30"); // P: eff_breakeven_xbt_usd_p50
+    expect(cells[14]).toBe("0.00411111"); // O: eff_breakeven_xbt_btc_p50 from the view
+    expect(cells[15]).toBe("206.71"); // P: eff_breakeven_xbt_usd_p50 from the view
+    expect(cells[14]).not.toBe("0.00396397"); // does not reuse raw breakeven_xbt_btc_p50
     expect(cells[16]).toBe("-12.31"); // Q: eff_arb_spread_pct_p50
     expect(cells[17]).toBe("NEUTRAL"); // R: regime_signal
     expect(cells[18]).toBe("1008"); // S: active_rigs_count
@@ -127,6 +130,8 @@ describe("CSV serializer", () => {
       rent_all_in_eff_p50: null,
       breakeven_xbt_btc_p50: null,
       breakeven_xbt_usd_p50: null,
+      eff_breakeven_xbt_btc_p50: null,
+      eff_breakeven_xbt_usd_p50: null,
       arb_spread_pct_p50: null,
       arb_spread_pct_eff_p50: null,
       regime_signal: null,
@@ -143,5 +148,33 @@ describe("CSV serializer", () => {
     expect(cells[15]).toBe("199.30");
     expect(cells[16]).toBe("-12.31");
     expect(cells[17]).toBe("NEUTRAL");
+  });
+
+  it("keeps a stored zero and leaves effective breakeven blank when derivation inputs are absent", () => {
+    const storedZero = formatCsvRow(
+      makeDelayedRow({
+        eff_breakeven_xbt_btc_p50: 0,
+        eff_breakeven_xbt_usd_p50: 0,
+      })
+    );
+    expect(storedZero[14]).toBe("0.00000000");
+    expect(storedZero[15]).toBe("0.00");
+
+    const absent = formatCsvRow(
+      makeDelayedRow({
+        eff_breakeven_xbt_btc_p50: null,
+        eff_breakeven_xbt_usd_p50: null,
+        xbt_difficulty: null,
+        th_per_xbt_day: null,
+        xbt_net_hash_ths: null,
+        xbt_block_reward: null,
+        rent_p50_median: 0,
+        btc_usd: null,
+      })
+    );
+    expect(absent).toHaveLength(22);
+    expect(absent[14]).toBe("");
+    expect(absent[15]).toBe("");
+    expect(absent[21]).toBe("21878.57");
   });
 });
