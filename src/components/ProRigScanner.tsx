@@ -16,7 +16,6 @@ import { MIN_EFFICIENCY_PCT } from "@/lib/constants";
 import { formatHashrateTh, formatPct, formatUtcTimestamp } from "@/lib/format";
 import {
   MRR_MARKETPLACE_URL,
-  NICEHASH_MARKETPLACE_URL,
   TIDEHASH_MARKETPLACE_URL,
 } from "@/lib/mrr-links";
 import { ARC_POOL_CONFIG, type ArcPoolConfig } from "@/lib/pool-config";
@@ -310,8 +309,8 @@ export function ArcPoolStrip({
           </div>
 
           <span className="font-sans text-[11px] text-muted">
-            Paste into MiningRigRentals or NiceHash after clicking{" "}
-            <span className="font-mono font-semibold text-baton">Rent ↗</span>.
+            Paste into MiningRigRentals or TideHash after clicking{" "}
+            <span className="font-mono font-semibold text-baton">Rent →</span>.
           </span>
         </div>
       )}
@@ -334,6 +333,7 @@ export interface ProRigScannerProps {
   hasMrrReferral?: boolean;
   onLowerEfficiency?: (effPct: number) => void;
   onSessionLocked?: (locked: ProLockedPayload) => void;
+  onTideHashTickerChange?: (ticker: TideHashLastClearedDto | null) => void;
 }
 
 function tideHashStateBadgeClass(state: string): string {
@@ -459,9 +459,6 @@ function formatRigLabel(listing: ProListingDto): string {
   if (src === "mrr") {
     return `MRR #${listing.rig_id}`;
   }
-  if (src === "nicehash") {
-    return `NiceHash #${listing.rig_id.split(":").pop() ?? listing.rig_id}`;
-  }
   if (src === "tidehash") {
     return listing.rig_id === "tidehash-base-avail"
       ? "TideHash Base"
@@ -485,6 +482,7 @@ export function ProRigScanner({
   hasMrrReferral = false,
   onLowerEfficiency,
   onSessionLocked,
+  onTideHashTickerChange,
 }: ProRigScannerProps) {
   const [statusFilter, setStatusFilter] = useState<ProListingsStatusFilter>("available");
   const [filterMode, setFilterMode] = useState<RigFilterMode>("both");
@@ -494,6 +492,17 @@ export function ProRigScanner({
   const [copiedBidKey, setCopiedBidKey] = useState<string | null>(null);
   const copyTimerRef = useRef<number | null>(null);
   const requestIdRef = useRef(0);
+  const onSessionLockedRef = useRef(onSessionLocked);
+  const onTideHashTickerChangeRef = useRef(onTideHashTickerChange);
+  const lastTickerJsonRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    onSessionLockedRef.current = onSessionLocked;
+  }, [onSessionLocked]);
+
+  useEffect(() => {
+    onTideHashTickerChangeRef.current = onTideHashTickerChange;
+  }, [onTideHashTickerChange]);
 
   useEffect(() => {
     return () => {
@@ -530,7 +539,7 @@ export function ProRigScanner({
     : normalizedMinEff.toFixed(1);
 
   const fetchListings = useCallback(
-    async (askCap: number, status: ProListingsStatusFilter) => {
+    async (askCap: number, status: ProListingsStatusFilter, forceRefresh = false) => {
       if (!adminCodeSession && !verifiedAddress) return;
       const reqId = ++requestIdRef.current;
       setLoading(true);
@@ -543,6 +552,9 @@ export function ProRigScanner({
         }
         params.set("status", status);
         params.set("limit", "100");
+        if (forceRefresh) {
+          params.set("refresh", "1");
+        }
 
         let url = `/api/v1/pro/listings?${params.toString()}`;
         const headers: Record<string, string> = {};
@@ -564,7 +576,11 @@ export function ProRigScanner({
 
         if (response.status === 403) {
           setData(null);
-          onSessionLocked?.(body as ProLockedPayload);
+          if (lastTickerJsonRef.current !== "null") {
+            lastTickerJsonRef.current = "null";
+            onTideHashTickerChangeRef.current?.(null);
+          }
+          onSessionLockedRef.current?.(body as ProLockedPayload);
           return;
         }
 
@@ -573,7 +589,14 @@ export function ProRigScanner({
           return;
         }
 
-        setData(body as ProListingsPayload);
+        const payload = body as ProListingsPayload;
+        setData(payload);
+        const nextTicker = payload.tidehash_ticker ?? null;
+        const nextTickerJson = JSON.stringify(nextTicker);
+        if (nextTickerJson !== lastTickerJsonRef.current) {
+          lastTickerJsonRef.current = nextTickerJson;
+          onTideHashTickerChangeRef.current?.(nextTicker);
+        }
       } catch (err) {
         if (reqId !== requestIdRef.current) return;
         setError(
@@ -585,38 +608,48 @@ export function ProRigScanner({
         }
       }
     },
-    [adminCodeSession, verifiedAddress, onSessionLocked]
+    [adminCodeSession, verifiedAddress]
   );
 
   // Auto-fetch whenever expanded and ask/status/nonce changes (slider eff filters client-side with zero extra fetches)
   useEffect(() => {
     if (!expanded || !hasCredentials) return;
     const timer = window.setTimeout(() => {
-      void fetchListings(normalizedMaxAsk, statusFilter);
+      void fetchListings(normalizedMaxAsk, statusFilter, false);
     }, 200);
     return () => window.clearTimeout(timer);
   }, [expanded, hasCredentials, normalizedMaxAsk, statusFilter, scanNonce, fetchListings]);
 
+  const supportedListings = useMemo(
+    () => (data?.listings ?? []).filter((item) => item.source.toLowerCase() !== "nicehash"),
+    [data]
+  );
+
   const filtered = useMemo(
     () =>
       filterScannerListings({
-        listings: data?.listings ?? [],
+        listings: supportedListings,
         maxAskSats: normalizedMaxAsk,
         minEfficiencyPct: normalizedMinEff,
         mode: filterMode,
       }),
-    [data, normalizedMaxAsk, normalizedMinEff, filterMode]
+    [supportedListings, normalizedMaxAsk, normalizedMinEff, filterMode]
   );
 
+  const hasExcludedUnsupported = (data?.listings.length ?? 0) !== supportedListings.length;
   const displayedListings = filtered.listings;
   const matchingRigs =
-    filterMode === "price_only" && data ? data.summary.matching_rigs : filtered.matchingRigs;
+    filterMode === "price_only" && data && !hasExcludedUnsupported
+      ? data.summary.matching_rigs
+      : filtered.matchingRigs;
   const matchingAvailTh =
-    filterMode === "price_only" && data
+    filterMode === "price_only" && data && !hasExcludedUnsupported
       ? data.summary.matching_available_th
       : filtered.matchingAvailableTh;
   const cheapestSats =
-    filterMode === "price_only" && data ? data.summary.cheapest_sats : filtered.cheapestSats;
+    filterMode === "price_only" && data && !hasExcludedUnsupported
+      ? data.summary.cheapest_sats
+      : filtered.cheapestSats;
 
   const sufficientLiquidity =
     matchingRigs > 0 && (requiredHashrateThs <= 0 || matchingAvailTh >= requiredHashrateThs);
@@ -633,7 +666,7 @@ export function ProRigScanner({
     if (!expanded) {
       onExpandedChange(true);
     } else {
-      void fetchListings(normalizedMaxAsk, statusFilter);
+      void fetchListings(normalizedMaxAsk, statusFilter, true);
     }
   }
 
@@ -644,27 +677,35 @@ export function ProRigScanner({
       className="mt-6 overflow-hidden rounded-2xl border border-hairline bg-surface-elevated shadow-subtle"
     >
       {/* Header Bar */}
-      <div className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+      <div className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
             <h2 className="text-base font-semibold tracking-[-0.015em] text-ink">
               Available Rigs &amp; Order-Book Scanner
             </h2>
-            <span className="rounded-full border border-hairline bg-surface px-2.5 py-0.5 text-[11px] font-medium text-muted">
-              15m Snapshot
+            <span className="text-xs text-muted">
+              {data?.price_freshness === "live_mrr" ? "Live MRR" : "15m snapshot"}
             </span>
             {data && (
-              <span className="font-mono text-[11px] text-muted tabular-nums">
-                {formatUtcTimestamp(data.snapshot_ts)}
-              </span>
+              <>
+                <span className="text-hairline-strong" aria-hidden="true">
+                  ·
+                </span>
+                <span className="font-mono text-[11px] text-muted tabular-nums">
+                  {formatUtcTimestamp(data.snapshot_ts)}
+                </span>
+              </>
             )}
           </div>
-          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
-            <span>
-              Filter live BLAKE2b order-book listings by your target ask &amp; delivered efficiency
-              with 1-click rig deep links.
+          <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted">
+            <span className="font-mono text-[11px] tabular-nums">
+              Target ≤ {normalizedMaxAsk.toLocaleString("en-US")} sats
+              {filterMode === "both" ? ` · ≥ ${effLabel}% eff` : ""}
             </span>
-            <span className="inline-flex items-center gap-2.5 text-[11px]">
+            <span className="text-hairline-strong" aria-hidden="true">
+              ·
+            </span>
+            <span className="inline-flex items-center gap-2 text-[11px]">
               <a
                 href={mrrMarketplaceUrl}
                 target="_blank"
@@ -672,18 +713,6 @@ export function ProRigScanner({
                 className="inline-flex items-center gap-0.5 text-muted underline-offset-2 transition-colors hover:text-baton hover:underline"
               >
                 <span>MRR BLAKE2b</span>
-                <ExternalLink className="h-3 w-3" aria-hidden="true" />
-              </a>
-              <span className="text-hairline-strong" aria-hidden="true">
-                ·
-              </span>
-              <a
-                href={NICEHASH_MARKETPLACE_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-0.5 text-muted underline-offset-2 transition-colors hover:text-baton hover:underline"
-              >
-                <span>NiceHash</span>
                 <ExternalLink className="h-3 w-3" aria-hidden="true" />
               </a>
               <span className="text-hairline-strong" aria-hidden="true">
@@ -702,32 +731,16 @@ export function ProRigScanner({
           </div>
         </div>
 
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           <button
             id="scan-available-rigs-btn"
             type="button"
             disabled={!hasCredentials || loading}
             onClick={handlePrimaryToggle}
-            className="inline-flex items-center gap-1.5 rounded-full bg-baton px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-baton-hover focus:ring-2 focus:ring-baton/30 focus:outline-none disabled:opacity-50"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-baton px-3.5 py-2 text-xs font-semibold whitespace-nowrap text-white transition-colors hover:bg-baton-hover focus:ring-2 focus:ring-baton/30 focus:outline-none disabled:opacity-50"
           >
             <Search className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>
-              {filterMode === "both" ? (
-                <>
-                  Find Rigs{" "}
-                  <span className="font-mono tabular-nums">
-                    ≤ {normalizedMaxAsk.toLocaleString("en-US")} sats · ≥ {effLabel}% eff
-                  </span>
-                </>
-              ) : (
-                <>
-                  Find Rigs{" "}
-                  <span className="font-mono tabular-nums">
-                    ≤ {normalizedMaxAsk.toLocaleString("en-US")} sats
-                  </span>
-                </>
-              )}
-            </span>
+            <span>{expanded ? "Rescan" : "Scan Rigs"}</span>
           </button>
 
           <button
@@ -735,7 +748,7 @@ export function ProRigScanner({
             type="button"
             aria-expanded={expanded}
             onClick={() => onExpandedChange(!expanded)}
-            className="inline-flex items-center gap-1 rounded-full border border-hairline bg-surface-elevated px-3.5 py-2 text-xs font-medium text-muted transition-colors hover:border-hairline-strong hover:text-ink"
+            className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-hairline bg-canvas/60 px-3 py-2 text-xs font-medium whitespace-nowrap text-muted transition-colors hover:border-hairline-strong hover:text-ink"
           >
             <span>{expanded ? "Hide" : "Expand"}</span>
             {expanded ? (
@@ -750,10 +763,228 @@ export function ProRigScanner({
       {/* Collapsible Body */}
       {expanded && (
         <div className="border-t border-hairline">
-          {/* Sub-bar: Liquidity Coverage Pill + Combo Mode Toggle + Status Filter + Refresh */}
-          <div className="flex flex-col gap-3 bg-canvas/60 px-5 py-3 lg:flex-row lg:items-center lg:justify-between sm:px-6">
-            <div className="min-w-0 flex-1 flex flex-wrap items-center gap-2">
-              {data?.tidehash_ticker && data.tidehash_ticker.last_cleared_usd_th_day !== null && (
+          {/* Sub-bar: Streamlined Liquidity Summary + Segmented Controls + Quiet TideHash Strip */}
+          <div className="bg-canvas/50">
+            <div className="flex flex-col gap-3 px-5 py-3 lg:flex-row lg:items-center lg:justify-between sm:px-6">
+              <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5 gap-y-1.5 text-xs">
+                {data ? (
+                  matchingRigs === 0 && filterMode === "both" ? (
+                    <>
+                      <span
+                        id="liquidity-coverage-pill"
+                        className="inline-flex items-center gap-1.5 font-semibold text-status-maturing"
+                      >
+                        <span
+                          className="h-1.5 w-1.5 shrink-0 rounded-full bg-status-maturing"
+                          aria-hidden="true"
+                        />
+                        <span>No matching rigs</span>
+                      </span>
+                      <span className="text-hairline-strong" aria-hidden="true">
+                        ·
+                      </span>
+                      <span className="font-mono text-[11px] text-muted tabular-nums">
+                        ≥ {effLabel}% eff at ≤ {normalizedMaxAsk.toLocaleString("en-US")} sats
+                      </span>
+
+                      {suggestedLowerEff !== null && onLowerEfficiency && (
+                        <button
+                          id="lower-eff-btn"
+                          type="button"
+                          onClick={() => onLowerEfficiency(suggestedLowerEff)}
+                          className="rounded-md border border-baton/35 bg-baton/10 px-2.5 py-0.5 text-[11px] font-medium text-baton transition-colors hover:bg-baton hover:text-white"
+                        >
+                          Lower Eff to{" "}
+                          <span className="font-mono tabular-nums">
+                            {suggestedLowerEff.toFixed(1)}%
+                          </span>
+                        </button>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <span
+                        id="liquidity-coverage-pill"
+                        className="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5"
+                      >
+                        <span
+                          className={`inline-flex items-center gap-1.5 font-semibold ${
+                            sufficientLiquidity ? "text-status-healthy" : "text-status-maturing"
+                          }`}
+                        >
+                          <span
+                            className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                              sufficientLiquidity ? "bg-status-healthy" : "bg-status-maturing"
+                            }`}
+                            aria-hidden="true"
+                          />
+                          <span>
+                            {sufficientLiquidity ? "Sufficient Liquidity" : "Partial Liquidity"}
+                          </span>
+                        </span>
+                        <span className="text-hairline-strong" aria-hidden="true">
+                          ·
+                        </span>
+                        <span className="font-mono text-[11px] tabular-nums">
+                          <span className="font-medium text-ink">
+                            {formatHashrateTh(matchingAvailTh)}
+                          </span>{" "}
+                          <span className="text-muted">
+                            / {formatHashrateTh(requiredHashrateThs)} needed
+                          </span>
+                        </span>
+                        <span className="text-hairline-strong" aria-hidden="true">
+                          ·
+                        </span>
+                        <span className="font-mono text-[11px] text-muted tabular-nums">
+                          {matchingRigs.toLocaleString("en-US")}{" "}
+                          {matchingRigs === 1 ? "rig" : "rigs"}
+                        </span>
+                      </span>
+
+                      {cheapestSats !== null && (
+                        <>
+                          <span className="text-hairline-strong" aria-hidden="true">
+                            ·
+                          </span>
+                          <span className="inline-flex items-center gap-1 text-[11px] text-muted">
+                            <span>Floor</span>
+                            <span className="font-mono font-semibold text-ink tabular-nums">
+                              {Math.round(cheapestSats).toLocaleString("en-US")} sats
+                            </span>
+                          </span>
+                        </>
+                      )}
+                    </>
+                  )
+                ) : (
+                  <span className="text-xs text-muted">
+                    {loading ? (
+                      <>
+                        Scanning order book{" "}
+                        <span className="font-mono tabular-nums">
+                          ≤ {normalizedMaxAsk.toLocaleString("en-US")} sats/TH/d
+                        </span>
+                        ...
+                      </>
+                    ) : (
+                      "Ready to scan latest 15-minute order-book snapshot."
+                    )}
+                  </span>
+                )}
+              </div>
+
+              <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 sm:flex-nowrap">
+                <div
+                  role="group"
+                  aria-label="Filter mode toggle"
+                  className="inline-flex rounded-lg border border-hairline bg-surface p-0.5"
+                >
+                  <button
+                    id="scanner-mode-both"
+                    type="button"
+                    onClick={() => setFilterMode("both")}
+                    className={`rounded-md px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors ${
+                      filterMode === "both"
+                        ? "bg-surface-elevated text-ink shadow-subtle"
+                        : "text-muted hover:text-ink"
+                    }`}
+                  >
+                    Match Both
+                  </button>
+                  <button
+                    id="scanner-mode-price-only"
+                    type="button"
+                    onClick={() => setFilterMode("price_only")}
+                    className={`rounded-md px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors ${
+                      filterMode === "price_only"
+                        ? "bg-surface-elevated text-ink shadow-subtle"
+                        : "text-muted hover:text-ink"
+                    }`}
+                  >
+                    Price Only
+                  </button>
+                </div>
+
+                <div
+                  role="group"
+                  aria-label="Listing status filter"
+                  className="inline-flex rounded-lg border border-hairline bg-surface p-0.5"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setStatusFilter("available")}
+                    className={`rounded-md px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors ${
+                      statusFilter === "available"
+                        ? "bg-surface-elevated text-ink shadow-subtle"
+                        : "text-muted hover:text-ink"
+                    }`}
+                  >
+                    Available
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setStatusFilter("all")}
+                    className={`rounded-md px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors ${
+                      statusFilter === "all"
+                        ? "bg-surface-elevated text-ink shadow-subtle"
+                        : "text-muted hover:text-ink"
+                    }`}
+                  >
+                    All
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={loading || !hasCredentials}
+                  onClick={() => void fetchListings(normalizedMaxAsk, statusFilter, true)}
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-hairline bg-surface-elevated px-2.5 py-1.5 text-xs font-medium whitespace-nowrap text-ink transition-colors hover:border-baton hover:text-baton disabled:opacity-50"
+                >
+                  <RefreshCw
+                    className={`h-3 w-3 ${loading ? "animate-spin" : ""}`}
+                    aria-hidden="true"
+                  />
+                  <span>Refresh</span>
+                </button>
+              </div>
+            </div>
+
+            {data?.tidehash_ticker && data.tidehash_ticker.last_cleared_usd_th_day !== null && (
+              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-hairline/70 bg-surface/40 px-5 py-2 text-xs sm:px-6">
+                <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+                  <span className="font-semibold text-ink">TideHash</span>
+                  <span className="text-[11px] text-muted">Last cleared</span>
+                  <span className="font-mono text-[11px] font-semibold text-ink tabular-nums">
+                    ${data.tidehash_ticker.last_cleared_usd_th_day.toFixed(2)}/TH/d
+                  </span>
+                  {data.tidehash_ticker.last_cleared_sats_th_day !== null && (
+                    <span className="font-mono text-[11px] text-muted tabular-nums">
+                      (
+                      {Math.round(data.tidehash_ticker.last_cleared_sats_th_day).toLocaleString(
+                        "en-US"
+                      )}{" "}
+                      sats)
+                    </span>
+                  )}
+                  <span className="text-hairline-strong" aria-hidden="true">
+                    ·
+                  </span>
+                  <span className="font-mono text-[11px] text-muted tabular-nums">
+                    {data.tidehash_ticker.last_cleared_state === "pinned"
+                      ? `Sold out (pinned)${
+                          data.tidehash_ticker.base_price_usd_th_day != null
+                            ? ` · Base $${data.tidehash_ticker.base_price_usd_th_day.toFixed(2)}`
+                            : ""
+                        }`
+                      : data.tidehash_ticker.last_cleared_state ?? "running"}
+                    {data.tidehash_ticker.available_ths !== null &&
+                    data.tidehash_ticker.last_cleared_state !== "pinned"
+                      ? ` · ${data.tidehash_ticker.available_ths.toFixed(0)} TH avail`
+                      : ""}
+                  </span>
+                </div>
+
                 <a
                   id="tidehash-last-cleared-pill"
                   href={data.tidehash_ticker.deep_link || TIDEHASH_MARKETPLACE_URL}
@@ -764,219 +995,13 @@ export function ProRigScanner({
                       ? `TideHash order book updated ${data.tidehash_ticker.last_cleared_ts}`
                       : `As of snapshot ${data.snapshot_ts} (no explicit trade timestamp reported)`
                   }
-                  className="inline-flex items-center gap-1.5 rounded-full border border-baton/30 bg-baton/5 px-3 py-1 text-xs font-medium text-ink transition-colors hover:border-baton hover:bg-baton/10"
+                  className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium whitespace-nowrap text-baton underline-offset-2 transition-colors hover:underline"
                 >
-                  <span className="font-semibold text-baton">TideHash Last Cleared</span>
-                  <span className="font-mono font-semibold tabular-nums">
-                    ${data.tidehash_ticker.last_cleared_usd_th_day.toFixed(2)}/TH/d
-                  </span>
-                  {data.tidehash_ticker.last_cleared_sats_th_day !== null && (
-                    <span className="font-mono text-muted tabular-nums">
-                      ({Math.round(data.tidehash_ticker.last_cleared_sats_th_day).toLocaleString("en-US")} sats)
-                    </span>
-                  )}
-                  <span className="text-muted">
-                    ·{" "}
-                    {data.tidehash_ticker.last_cleared_state === "pinned"
-                      ? `sold out (pinned)${
-                          data.tidehash_ticker.base_price_usd_th_day != null
-                            ? ` · base $${data.tidehash_ticker.base_price_usd_th_day.toFixed(2)}`
-                            : ""
-                        }`
-                      : data.tidehash_ticker.last_cleared_state ?? "running"}
-                    {data.tidehash_ticker.available_ths !== null
-                      ? ` · ${data.tidehash_ticker.available_ths.toFixed(0)} TH avail`
-                      : ""}
-                  </span>
-                  <ExternalLink className="h-3 w-3 text-baton" aria-hidden="true" />
+                  <span>TideHash Order Book</span>
+                  <ExternalLink className="h-3 w-3" aria-hidden="true" />
                 </a>
-              )}
-              {data ? (
-                matchingRigs === 0 && filterMode === "both" ? (
-                  <>
-                    <span
-                      id="liquidity-coverage-pill"
-                      className="inline-flex items-center gap-1.5 rounded-full border border-status-maturing/30 bg-status-maturing/10 px-3 py-1 text-xs font-medium text-status-maturing"
-                    >
-                      <span
-                        className="h-2 w-2 rounded-full bg-status-maturing"
-                        aria-hidden="true"
-                      />
-                      <span>
-                        No rigs{" "}
-                        <span className="font-mono tabular-nums">
-                          ≥ {effLabel}% eff at ≤ {normalizedMaxAsk.toLocaleString("en-US")} sats
-                        </span>
-                      </span>
-                    </span>
-
-                    {filtered.priceOnlyCount > 0 && (
-                      <button
-                        id="switch-price-only-btn"
-                        type="button"
-                        onClick={() => setFilterMode("price_only")}
-                        className="rounded-full border border-hairline bg-surface-elevated px-3 py-1 text-xs font-medium text-ink transition-colors hover:border-baton hover:text-baton"
-                      >
-                        Switch to Price Only (
-                        <span className="font-mono tabular-nums">{filtered.priceOnlyCount}</span>)
-                      </button>
-                    )}
-
-                    {suggestedLowerEff !== null && onLowerEfficiency && (
-                      <button
-                        id="lower-eff-btn"
-                        type="button"
-                        onClick={() => onLowerEfficiency(suggestedLowerEff)}
-                        className="rounded-full border border-baton/35 bg-baton/10 px-3 py-1 text-xs font-medium text-baton transition-colors hover:bg-baton hover:text-white"
-                      >
-                        Lower Eff to{" "}
-                        <span className="font-mono tabular-nums">
-                          {suggestedLowerEff.toFixed(1)}%
-                        </span>
-                      </button>
-                    )}
-                  </>
-                ) : (
-                  <>
-                    <span
-                      id="liquidity-coverage-pill"
-                      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium ${
-                        sufficientLiquidity
-                          ? "border-status-healthy/30 bg-status-healthy/10 text-status-healthy"
-                          : "border-status-maturing/30 bg-status-maturing/10 text-status-maturing"
-                      }`}
-                    >
-                      <span
-                        className={`h-2 w-2 rounded-full ${
-                          sufficientLiquidity ? "bg-status-healthy" : "bg-status-maturing"
-                        }`}
-                        aria-hidden="true"
-                      />
-                      <span>
-                        {sufficientLiquidity ? "Sufficient Liquidity" : "Partial Liquidity"} ·{" "}
-                        <span className="font-mono tabular-nums">
-                          {formatHashrateTh(matchingAvailTh)} avail vs.{" "}
-                          {formatHashrateTh(requiredHashrateThs)} needed (
-                          {matchingRigs.toLocaleString("en-US")}{" "}
-                          {matchingRigs === 1 ? "rig" : "rigs"}
-                          {filterMode === "both" ? ` · ≥ ${effLabel}% eff` : ""})
-                        </span>
-                      </span>
-                    </span>
-
-                    {cheapestSats !== null && (
-                      <span className="text-xs text-muted">
-                        Floor{" "}
-                        <span className="font-mono font-medium text-ink tabular-nums">
-                          {Math.round(cheapestSats).toLocaleString("en-US")} sats
-                        </span>
-                      </span>
-                    )}
-
-                    {!sufficientLiquidity &&
-                      filterMode === "both" &&
-                      filtered.priceOnlyCount > matchingRigs && (
-                        <button
-                          type="button"
-                          onClick={() => setFilterMode("price_only")}
-                          className="rounded-full border border-hairline bg-surface-elevated px-2.5 py-0.5 text-xs font-medium text-muted transition-colors hover:border-baton hover:text-baton"
-                        >
-                          Show Price Only ({filtered.priceOnlyCount})
-                        </button>
-                      )}
-                  </>
-                )
-              ) : (
-                <span className="text-xs text-muted">
-                  {loading ? (
-                    <>
-                      Scanning order book{" "}
-                      <span className="font-mono tabular-nums">
-                        ≤ {normalizedMaxAsk.toLocaleString("en-US")} sats/TH/d
-                      </span>
-                      ...
-                    </>
-                  ) : (
-                    "Ready to scan latest 15-minute order-book snapshot."
-                  )}
-                </span>
-              )}
-            </div>
-
-            <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 sm:flex-nowrap">
-              <div
-                role="group"
-                aria-label="Filter mode toggle"
-                className="inline-flex rounded-full border border-hairline bg-surface p-0.5"
-              >
-                <button
-                  id="scanner-mode-both"
-                  type="button"
-                  onClick={() => setFilterMode("both")}
-                  className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
-                    filterMode === "both"
-                      ? "bg-surface-elevated text-ink shadow-subtle"
-                      : "text-muted hover:text-ink"
-                  }`}
-                >
-                  Match Both
-                </button>
-                <button
-                  id="scanner-mode-price-only"
-                  type="button"
-                  onClick={() => setFilterMode("price_only")}
-                  className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
-                    filterMode === "price_only"
-                      ? "bg-surface-elevated text-ink shadow-subtle"
-                      : "text-muted hover:text-ink"
-                  }`}
-                >
-                  Price Only
-                </button>
               </div>
-
-              <div
-                role="group"
-                aria-label="Listing status filter"
-                className="inline-flex rounded-full border border-hairline bg-surface p-0.5"
-              >
-                <button
-                  type="button"
-                  onClick={() => setStatusFilter("available")}
-                  className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
-                    statusFilter === "available"
-                      ? "bg-surface-elevated text-ink shadow-subtle"
-                      : "text-muted hover:text-ink"
-                  }`}
-                >
-                  Available
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setStatusFilter("all")}
-                  className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
-                    statusFilter === "all"
-                      ? "bg-surface-elevated text-ink shadow-subtle"
-                      : "text-muted hover:text-ink"
-                  }`}
-                >
-                  All Status
-                </button>
-              </div>
-
-              <button
-                type="button"
-                disabled={loading || !hasCredentials}
-                onClick={() => void fetchListings(normalizedMaxAsk, statusFilter)}
-                className="inline-flex items-center gap-1.5 rounded-full border border-hairline bg-surface-elevated px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:border-baton hover:text-baton disabled:opacity-50"
-              >
-                <RefreshCw
-                  className={`h-3 w-3 ${loading ? "animate-spin" : ""}`}
-                  aria-hidden="true"
-                />
-                <span>Refresh</span>
-              </button>
-            </div>
+            )}
           </div>
 
           {/* Compact "Where to Point Your Hash" Arc Pool Strip */}

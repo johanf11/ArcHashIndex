@@ -1,7 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
+  fetchLiveMrrBlake2bListings,
+  mergeLiveMrrIntoListingsPayload,
+} from "@/lib/mrr-live";
+import {
   buildProLockedPayload,
   fetchProRawListings,
+  getConfiguredMrrReferral,
   normalizeXbtAddress,
   verifyAdminSecretCode,
   verifyProSubscription,
@@ -19,6 +24,7 @@ interface ParsedListingsQuery {
   maxSats: number | null;
   status: ProListingsStatusFilter;
   limit: number;
+  bypassCache: boolean;
 }
 
 function parseListingsQuery(
@@ -50,7 +56,10 @@ function parseListingsQuery(
     limit = Math.min(100, parsed);
   }
 
-  return { ok: true, value: { maxSats, status, limit } };
+  const refreshParam = searchParams.get("refresh");
+  const bypassCache = refreshParam === "1" || refreshParam === "true";
+
+  return { ok: true, value: { maxSats, status, limit, bypassCache } };
 }
 
 export async function GET(request: NextRequest) {
@@ -101,13 +110,42 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const payload = await fetchProRawListings(parsedQuery.value);
-    if (!payload) {
+    const liveMrrEnabled =
+      process.env.VITEST !== "true" && request.nextUrl.searchParams.get("live") !== "0";
+
+    const [snapshotPayload, liveMrrListings] = await Promise.all([
+      fetchProRawListings({
+        maxSats: parsedQuery.value.maxSats,
+        status: parsedQuery.value.status,
+        limit: parsedQuery.value.limit,
+      }),
+      liveMrrEnabled
+        ? fetchLiveMrrBlake2bListings({
+            status: parsedQuery.value.status,
+            referralCode: getConfiguredMrrReferral(),
+            bypassCache: parsedQuery.value.bypassCache,
+          })
+        : Promise.resolve(null),
+    ]);
+
+    if (!snapshotPayload) {
       return NextResponse.json(
         { error: "No live xbt_blake2b listings snapshot available yet." },
         { status: 404, headers: NO_STORE_HEADERS }
       );
     }
+
+    const payload = liveMrrListings
+      ? mergeLiveMrrIntoListingsPayload(snapshotPayload, liveMrrListings, {
+          maxSats: parsedQuery.value.maxSats,
+          status: parsedQuery.value.status,
+          limit: parsedQuery.value.limit,
+        })
+      : {
+          ...snapshotPayload,
+          price_freshness: "snapshot_15m" as const,
+        };
+
     return NextResponse.json(payload, {
       status: 200,
       headers: NO_STORE_HEADERS,

@@ -629,6 +629,7 @@ describe("Pro Wallet-Gated API routes (/api/v1/pro/*)", () => {
       path.join(srcRoot, "lib", "supabase-admin.ts"),
       path.join(srcRoot, "lib", "pro-queries.ts"),
       path.join(srcRoot, "lib", "pro-payments.ts"),
+      path.join(srcRoot, "lib", "pro-execution-server.ts"),
       path.join(srcRoot, "lib", "tidehash-admin-route.ts"),
       path.join(srcRoot, "app", "api", "v1", "pro", "verify", "route.ts"),
       path.join(srcRoot, "app", "api", "v1", "pro", "index", "route.ts"),
@@ -638,6 +639,7 @@ describe("Pro Wallet-Gated API routes (/api/v1/pro/*)", () => {
     const allowedTideHashServerFiles = new Set([
       path.join(srcRoot, "lib", "tidehash-partner.ts"),
       path.join(srcRoot, "lib", "tidehash-admin-route.ts"),
+      path.join(srcRoot, "lib", "pro-execution-server.ts"),
       path.join(srcRoot, "app", "api", "v1", "admin", "tidehash", "overview", "route.ts"),
       path.join(srcRoot, "app", "api", "v1", "admin", "tidehash", "balance", "route.ts"),
       path.join(srcRoot, "app", "api", "v1", "admin", "tidehash", "ledger", "route.ts"),

@@ -199,6 +199,7 @@ export interface HistoryPoint {
   implied_vol_usd_24h?: number | null;
   turnover_rate_pct?: number | null;
   btc_usd?: number | null;
+  xbt_usd?: number | null;
   eff_breakeven_xbt_btc_p50?: number | null;
   eff_breakeven_xbt_usd_p50?: number | null;
   hashprice_sats_th_day?: number | null;
@@ -221,12 +222,26 @@ export interface HistoryPayload {
   monthly_teasers: MonthlyRollupTeaserRow[];
 }
 
+export interface SpotPriceSummary {
+  xbt_usd: number | null;
+  btc_usd: number | null;
+  xbt_usd_24h_pct: number | null;
+  btc_usd_24h_pct: number | null;
+  xbt_usd_24h_baseline: number | null;
+  btc_usd_24h_baseline: number | null;
+  xbt_net_hash_ths: number | null;
+  delay_minutes: number;
+  is_live: boolean;
+  snapshot_ts: string;
+}
+
 export interface IndexDashboardData {
   isPreview: boolean;
   previewReason: string | null;
   latest: LatestIndexPayload;
   ticker: DailyTickerPayload;
   history: HistoryPayload;
+  spotSummary: SpotPriceSummary;
 }
 
 export interface ProSubscriptionRow {
@@ -414,6 +429,7 @@ export interface TideHashLastClearedDto {
 export interface ProListingsPayload {
   chain_id: "xbt_blake2b";
   snapshot_ts: string;
+  price_freshness?: "live_mrr" | "snapshot_15m";
   max_sats: number | null;
   status_filter: ProListingsStatusFilter;
   summary: ProListingsSummary;
@@ -513,4 +529,126 @@ export interface PartnerDeskOverviewPayload {
   orders: PartnerOrderSummary[] | null;
   referrals: PartnerReferralsSummary | null;
   errors: Record<string, string | null>;
+}
+
+export type WalletDepositAsset = "BTC" | "XBT" | "USDC";
+export type ProPaymentMode = "pay_per_order" | "prepaid_balance";
+export type ProDepositStatus = "pending" | "credited" | "rejected";
+export type ProOrderInvoiceStatus =
+  | "awaiting_payment"
+  | "payment_submitted"
+  | "dispatched"
+  | "cancelled"
+  | "rejected"
+  | "refunded";
+
+export interface ProExecutionDepositRecord {
+  id: string;
+  xbt_address: string;
+  asset: WalletDepositAsset;
+  network: string | null;
+  deposit_address: string;
+  quoted_usd: number;
+  expected_asset_amount: number;
+  spot_rate_usd: number;
+  txid: string;
+  status: ProDepositStatus;
+  review_note: string | null;
+  reviewed_at: string | null;
+  created_at: string;
+}
+
+export interface ProOrderInvoiceRecord {
+  id: string;
+  xbt_address: string;
+  payment_mode: ProPaymentMode;
+  fill_mode: "one_click" | "custom";
+  price_usd_th_day: number;
+  speed_ths: number;
+  duration_hours: number;
+  pool_url: string;
+  worker: string;
+  total_usd: number;
+  asset: WalletDepositAsset | null;
+  network: string | null;
+  deposit_address: string | null;
+  expected_asset_amount: number | null;
+  spot_rate_usd: number | null;
+  txid: string | null;
+  status: ProOrderInvoiceStatus;
+  tidehash_order_id: string | null;
+  refund_owed_usd: number;
+  review_note: string | null;
+  reviewed_at: string | null;
+  dispatched_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ProExecutionAccountSummary {
+  xbt_address: string;
+  balance_usd: number;
+  max_balance_usd: number;
+  remaining_prefund_room_usd: number;
+  pending_deposits_usd: number;
+  pending_deposits_count: number;
+  daily_cap_usd: number;
+  daily_used_usd: number;
+  daily_remaining_usd: number;
+  awaiting_payment_count: number;
+  pending_verification_count: number;
+  dispatched_count: number;
+  refund_owed_usd: number;
+  default_pool_url: string;
+  default_worker: string;
+  updated_at: string;
+}
+
+export interface ProExecutionOverviewPayload {
+  configured: boolean;
+  schema_ready: boolean;
+  fetched_at: string;
+  account: ProExecutionAccountSummary;
+  invoices: ProOrderInvoiceRecord[];
+  orders: PartnerOrderSummary[];
+  deposits: ProExecutionDepositRecord[];
+  ledger: PartnerLedgerEntry[];
+  market: PartnerMarketSnapshot | null;
+  deposit_addresses: {
+    BTC: string | null;
+    XBT: string | null;
+    USDC: string | null;
+    USDC_NETWORK: string;
+  };
+  warnings: string[];
+}
+
+export interface TideHashTopupInvoice {
+  id: string | null;
+  amount_usd: number | null;
+  currency: string | null;
+  status: string | null;
+  payment_address: string | null;
+  payment_amount: number | null;
+  payment_url: string | null;
+  expires_at: string | null;
+  created_at: string;
+}
+
+export interface OneClickFillAssessment {
+  available: boolean;
+  eligibleAtOrBelowMrrMedian: boolean;
+  tidehashFillUsdThDay: number | null;
+  mrrP50UsdThDay: number | null;
+  spreadVsMrrPct: number | null;
+  recommendedBidUsdThDay: number | null;
+  speedThs: number;
+  durationHours: number;
+  estimatedCostUsd: number | null;
+  maxOrderUsd: number;
+  exceedsMaxOrderCap: boolean;
+  cappedSpeedThs: number | null;
+  cappedEstimatedCostUsd: number | null;
+  canPayFromPrepaidBalance: boolean;
+  prepaidShortfallUsd: number;
 }

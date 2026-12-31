@@ -5,6 +5,9 @@ export interface DashboardCopy {
   navPoolDashboard: string;
   navDocs: string;
   navProCalculator: string;
+  spotBarDelayed: string;
+  spotBarLive: string;
+  spotBarNet: string;
   heroTitle: string;
   heroSubtitle: string;
   regimeRentHash: string;
@@ -37,6 +40,9 @@ export const DASHBOARD_COPY: Record<Locale, DashboardCopy> = {
     navPoolDashboard: "Pool Dashboard",
     navDocs: "Docs",
     navProCalculator: "Pro Calculator",
+    spotBarDelayed: "Delayed",
+    spotBarLive: "Live",
+    spotBarNet: "Net",
     heroTitle: "Arc Hash Index",
     heroSubtitle:
       "Blake2b rental clearing rates (xbt_blake2b) benchmarked against Bitcoin XBT hashprice.",
@@ -68,6 +74,9 @@ export const DASHBOARD_COPY: Record<Locale, DashboardCopy> = {
     navPoolDashboard: "Panel del Pool",
     navDocs: "Docs",
     navProCalculator: "Calculadora Pro",
+    spotBarDelayed: "Retraso",
+    spotBarLive: "En vivo",
+    spotBarNet: "Red",
     heroTitle: "Arc Hash Index",
     heroSubtitle:
       "Tarifas de alquiler Blake2b (xbt_blake2b) comparadas frente al hashprice de Bitcoin XBT.",
@@ -99,6 +108,9 @@ export const DASHBOARD_COPY: Record<Locale, DashboardCopy> = {
     navPoolDashboard: "Tableau du Pool",
     navDocs: "Docs",
     navProCalculator: "Calculateur Pro",
+    spotBarDelayed: "Différé",
+    spotBarLive: "En direct",
+    spotBarNet: "Réseau",
     heroTitle: "Arc Hash Index",
     heroSubtitle:
       "Taux de location Blake2b (xbt_blake2b) comparés au hashprice Bitcoin XBT.",

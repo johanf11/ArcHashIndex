@@ -26,12 +26,12 @@ function baseInputs(overrides: Partial<ArbitrageInputs> = {}): ArbitrageInputs {
 }
 
 describe("Arbitrage math engine", () => {
-  it("clamps delivery efficiency strictly to 75%–90%", () => {
+  it("clamps delivery efficiency strictly to 75%–95%", () => {
     expect(clampEfficiencyPct(60)).toBe(75);
     expect(clampEfficiencyPct(75)).toBe(75);
     expect(clampEfficiencyPct(84.5)).toBe(84.5);
-    expect(clampEfficiencyPct(90)).toBe(90);
-    expect(clampEfficiencyPct(99)).toBe(90);
+    expect(clampEfficiencyPct(95)).toBe(95);
+    expect(clampEfficiencyPct(99)).toBe(95);
     expect(clampEfficiencyPct(Number.NaN)).toBe(85);
   });
 

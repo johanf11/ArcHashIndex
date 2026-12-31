@@ -3,7 +3,7 @@
 :root {
   color-scheme: light;
 
-  /* Primary Mode: Crisp Fintech Daylight (ArcXBT DESIGN.md v2.0) */
+  /* Primary Mode: Cloud Light (ArcXBT DESIGN.md v3.0.0) */
   --bg-canvas: #F8F7F4;           /* 60% Primary background (Cloud Light) */
   --bg-surface: #F1EFEA;          /* 30% Nested containers, ticker bar, table stripes */
   --bg-elevated: #FFFFFF;         /* Active cards, modals, dropdowns */
@@ -35,13 +35,14 @@
 [data-theme="dark"] {
   color-scheme: dark;
 
+  /* Studio Carbon (ArcXBT DESIGN.md v3.0.0) */
   --bg-canvas: #0C0D0F;
-  --bg-surface: #14161A;
-  --bg-elevated: #181B20;
-  --border-subtle: #252932;
-  --border-strong: #343944;
-  --text-primary: #F3F4F6;
-  --text-secondary: #9CA3AF;
+  --bg-surface: #1B1E23;
+  --bg-elevated: #14171C;
+  --border-subtle: #2A2F37;
+  --border-strong: #3A404B;
+  --text-primary: #F5F4F0;
+  --text-secondary: #9BA1AA;
   --shadow-subtle: 0 1px 4px rgba(0, 0, 0, 0.35);
 }
 

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { HashrateTrendChart } from "@/components/HashrateTrendChart";
 import { ImportDataCtaBanner } from "@/components/ImportDataCtaBanner";
 import { KpiScorecard } from "@/components/KpiScorecard";
+import { SpotPriceUtilityBar } from "@/components/SpotPriceUtilityBar";
 import { TopNavHeader } from "@/components/TopNavHeader";
 import { formatSignedPct, formatUtcTimestamp } from "@/lib/format";
 import { DASHBOARD_COPY, type Locale } from "@/lib/i18n";
@@ -75,6 +76,7 @@ export function IndexDashboard({ initialData, siteUrl, googleSheetUrl }: IndexDa
   return (
     <div className="min-h-screen bg-canvas text-ink">
       <TopNavHeader locale={locale} onLocaleChange={handleLocaleChange} />
+      <SpotPriceUtilityBar summary={initialData.spotSummary} locale={locale} />
 
       <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
         {isPreview && previewReason && (

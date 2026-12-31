@@ -38,6 +38,7 @@ export default async function CalculatorPage() {
   return (
     <ProCalculatorWorkspace
       initialDelayed={data.latest}
+      initialSpotSummary={data.spotSummary}
       initialPricing={initialPricing}
       isPreview={data.isPreview}
       siteUrl={siteUrl}

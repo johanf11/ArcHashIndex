@@ -1,88 +1,114 @@
-# ArcHashIndex Design System (`DESIGN.md`)
+---
+title: ArcXBT Ecosystem — Unified Design System (DESIGN.md)
+version: 3.0.0
+status: canonical
+audience: AI Coding Agents, Frontend Engineers, Desktop / Menu Bar App Engineers
+scope: ArcXBT Web (arcxbt.com), Arc Hash Index, Pool Dashboard, Desktop & Menu Bar Apps
+---
 
-**Aesthetic:** *Crisp Fintech Daylight* — calm, consumer-friendly **Apple / Square / Stripe** clarity that stays unmistakably **ArcXBT** (Cloud Light `#F8F7F4`, Baton Orange `#FF5700`, Carbon `[data-theme="dark"]` toggle, hairline `#E2DFD7` framing, and `Plus Jakarta Sans` + `IBM Plex Mono` `tabular-nums`).
+# ArcXBT Ecosystem — Unified Design System (`DESIGN.md` v3.0.0)
 
-This document mirrors the live codebase (`src/app/globals.css`, `src/components/`, and `src/app/calculator/`) so future features—including the **TideHash Partner Program** integration—never drift into cluttered "Bloomberg terminal" boxes or break layout/theme invariants.
+> **Agent Directive:** Treat this document as the single source of truth across **all** ArcXBT repositories (marketing web, `Arc Hash Index`, `pool-server`, `arc-node-installer`, and desktop / menu bar apps). When in doubt, prioritize **Square / Stripe / Cash App / Apple restraint**: flat paper-like surfaces, crisp typography, tabular numerals, `1px` hairlines, and zero nested box clutter.
 
 ---
 
-## 1. Color & Theme Tokens (`src/app/globals.css`)
+## 1. Design Philosophy: Square · Stripe · Cash App · Apple
 
-Dark mode is **explicitly toggled** via `[data-theme="dark"]` on the root element (`color-scheme: dark`). Never rely on Tailwind's OS-level `dark:` variant (`@media (prefers-color-scheme: dark)`) for elevated surfaces or popovers, or light-mode users with dark OS themes will see inverted/black cutouts. Use CSS custom properties (`bg-canvas`, `bg-surface`, `bg-surface-elevated`, `text-ink`, `text-muted`, `border-hairline`) or `[[data-theme=dark]_&]:...` when explicit hex values are required.
+1. **Paper-Like Surfaces, Not Card Soup:** Avoid wrapping every list item, step, or metric in bordered cards (`rounded-xl border p-4`). Use the canvas itself (`#F8F7F4` or `#0C0D0F`) separated by `1px` hairlines (`divide-y` / `border-y`).
+2. **Neutral Data First:** Never colorize market prices, yields, or rates red/green to force a judgment. Keep numbers in primary ink (`#0C0D0F` / `#F5F4F0`) and reserve semantic colors (`#168A56`, `#C27803`, `#C93B2B`) strictly for explicit operational states (`LIVE`, `Safe-to-Rent` gates, `Handshake → Job Dispatched → Shares Flowing`, or error alerts).
+3. **60-30-10 Restraint:**
+   - **60% Canvas:** Cloud Light `#F8F7F4` (default web/docs/desktop) or Studio Carbon `#0C0D0F` (telemetry).
+   - **30% Structure:** Surface `#F1EFEA` / `#1B1E23` and `1px` hairline borders `#E2DFD7` / `#2A2F37`.
+   - **10% Accent:** Baton Orange `#FF5700` (hover `#E04D00`) for primary CTAs, active nav indicators, and the Arc mark node dot.
+4. **Zero Hype, Zero Crypto Clichés:** No neon glows, no 3D coins, no pickaxes, no muddy gradients, no heavy drop shadows.
 
-| Token | Cloud Light (Default) | Carbon Dark (`[data-theme="dark"]`) | Usage |
+---
+
+## 2. Design Tokens (Cross-Platform)
+
+### Color Palette
+| Token | Role | Cloud Light (Default) | Studio Carbon (Telemetry) |
 | :--- | :--- | :--- | :--- |
-| `--bg-canvas` (`bg-canvas`) | `#F8F7F4` | `#0C0D0F` | Primary page canvas (60%) |
-| `--bg-surface` (`bg-surface`) | `#F1EFEA` | `#14161A` | Nested strips, formula boxes, subtle fills (30%) |
-| `--bg-elevated` (`bg-surface-elevated`) | `#FFFFFF` | `#181B20` | Primary chart card, `/calculator` cards, tooltips |
-| `--border-subtle` (`border-hairline`) | `#E2DFD7` | `#252932` | 1px hairline dividers, card borders, input strokes |
-| `--border-strong` (`border-hairline-strong`) | `#D0CCC2` | `#343944` | Hover/active hairline borders |
-| `--accent-primary` (`text-baton` / `bg-baton`) | `#FF5700` | `#FF5700` | Baton Orange: primary chart line, active timeframe pill, primary CTA (10%) |
-| `--accent-hover` (`hover:bg-baton-hover`) | `#E04D00` | `#E04D00` | Hover/pressed state for primary CTAs |
-| `--text-primary` (`text-ink`) | `#0C0D0F` | `#F3F4F6` | Headings, primary metrics, high-emphasis copy |
-| `--text-secondary` (`text-muted`) | `#6B7280` | `#9CA3AF` | Subtitles, labels, metadata, table headers |
-| `--status-healthy` | `#168A56` | `#168A56` | `RENT_HASH` / positive spread / healthy |
-| `--status-maturing` | `#C27803` | `#C27803` | `NEUTRAL` / fallback / pinned warning |
-| `--status-critical` | `#C93B2B` | `#C93B2B` | `BUY_SPOT` / negative spread / critical |
+| `bg-canvas` | Primary app / window background | `#F8F7F4` | `#0C0D0F` |
+| `bg-surface` | Secondary rows, hover states, tracks | `#F1EFEA` | `#1B1E23` |
+| `bg-elevated` | Active modals, popovers, inputs | `#FFFFFF` | `#14171C` |
+| `border-subtle` | `1px` hairline dividers & strokes | `#E2DFD7` | `#2A2F37` |
+| `text-primary` | Headings, primary metrics, body | `#0C0D0F` | `#F5F4F0` |
+| `text-secondary` | Labels, units, metadata, captions | `#6B7280` (or `#6E6B63` footnotes) | `#9BA1AA` |
+| `accent-primary` | Baton Orange CTAs & active markers | `#FF5700` | `#FF5700` |
+| `accent-hover` | Primary CTA hover/pressed | `#E04D00` | `#E04D00` |
+| `status-healthy` | Synced node, verified gate, live badge | `#168A56` | `#168A56` |
+| `status-maturing` | Immature coinbase (`< 25,920` blocks) | `#C27803` | `#C27803` |
+| `status-critical` | Disconnected / unreachable / error | `#C93B2B` | `#C93B2B` |
+
+### Typography & Spatial Grid
+- **UI & Display Font:** `Plus Jakarta Sans` (`400`, `500`, `600`, `700`) — on native macOS/desktop apps where web fonts aren't bundled, pair with `-apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif`. Tight negative tracking on headings (`-0.02em` to `-0.03em`).
+- **Monospace Telemetry Font:** `IBM Plex Mono` (`400`, `500`, `600`) — always set `font-variant-numeric: tabular-nums` on every number, hash, port, block height, and `sats/TH/d` readout.
+- **8px Spacing Grid:** `4px` (micro), `8px`, `12px`, `16px`, `24px`, `32px`, `48px`.
+- **Corner Radii:** Popovers / Windows / Cards = `12px` · Buttons / Inputs / Terminal Blocks = `8px`–`12px` · Pills / Status Dots = `9999px`.
+- **Elevation:** `0 1px 3px rgba(0, 0, 0, 0.04)` max on light surfaces; never heavy blurred shadows.
 
 ---
 
-## 2. Typography
+## 3. Desktop & Menu Bar App Guidelines (macOS / Electron / Tauri / SwiftUI)
 
-- **UI & Editorial (`font-sans`):** `Plus Jakarta Sans` for all headings, labels, buttons, tooltips, descriptions, and badges.
-- **Numerical & Code (`font-mono tabular-nums`):** `IBM Plex Mono` with `tabular-nums` reserved strictly for numerical figures, satoshi/USD/BTC rates, percentages, timestamps, formulas, and `=IMPORTDATA(...)` / Stratum snippets.
-- **Unit Clarity:** Satoshi figures across the index and calculator are **BTC satoshis (`10^8/BTC`)** (rental spend quoted in BTC to acquire XBT). Keep the compact hairline unit footnote directly beneath the KPI strip (`BTC sats (10^8/BTC) · Paying in BTC for XBT · {delay_minutes}m delay`).
+When building a **menu bar or desktop companion app** (e.g. node/gateway monitor, hash index ticker, or launcher):
 
----
-
-## 3. Corner Radius & Surface Scale
-
-- **Outer cards & main panels** (Chart container, `/calculator` panels, `ProRigScanner`): `rounded-2xl` (`16px`), `border border-hairline bg-surface-elevated shadow-subtle`.
-- **Inputs, percentile pills & inner stat tiles:** `rounded-xl` (`12px`).
-- **Buttons, status pills, timeframe selectors & `Rent →` CTAs:** `rounded-full`.
-- **Tooltips (`KpiInfoTooltip`):** `rounded-lg` (`8px`).
-- **No heavy double-borders:** Use whitespace and single `1px solid` hairline dividers (`border-hairline`) rather than nested boxes inside boxes.
-
----
-
-## 4. Public Index (`src/components/IndexDashboard.tsx`)
-
-1. **Top Navigation (`TopNavHeader.tsx`):** Single-row light header on canvas (no heavy black hero banner). Left: ArcXBT mark + `Hash Index`. Right: `Pool Dashboard`, `Docs` (`https://www.arcxbt.com/docs`), `Pro Calculator` (`bg-baton rounded-full` pill), Dark/Light toggle, and gear-icon `EN / ES / FR` switcher.
-2. **Flat Hero:** Status pill (`● {Regime} · Effective @ 85% Eff · Delayed 30m`), `H1` (`Arc Hash Index`), 1-line subtitle, and a quiet inline metadata line (`Updated {MMM D, HH:MM UTC} · {n} rigs · {avail} / {listed} PH/s available · 24h: {delta}`).
-3. **Flat 5-Metric KPI Strip (`KpiScorecard.tsx`):**
-   - **No individual card borders.** 5 columns separated only by vertical hairlines (`lg:divide-x lg:divide-hairline`) between top and bottom `border-y border-hairline`.
-   - **Uniform single-line subtext** on all 5 cards:
-     1. **P50 Clearing Rate** (`sats`, `$X.XXX / TH/d`)
-     2. **Hashprice** (`sats`, `$X.XXX / TH/d`, exact age/source inside `ⓘ` popover)
-     3. **Network Yield** (`sats`, `100% uptime · 0% pool fee`)
-     4. **Spread vs. Yield** (`±XX.X%`, `±X,XXX sats (85% eff.)`)
-     5. **Utilization Rate** (`XX.X%` + thin progress bar, `XX.XX PH/s listed`)
-   - **Hairline BTC-Sats Footnote:** Single-line `truncate font-mono text-[11px] text-[#6B7280] tabular-nums` strip below the 5-card grid (`border-t border-[#E2DFD7] pt-2.5`).
-4. **Primary Chart (`HashrateTrendChart.tsx`):**
-   - `rounded-2xl border border-hairline bg-surface-elevated`, `relative z-10`.
-   - Concise title & subtitle on left; `sats/TH/d | BTC/TH/d` and `1D · 7D · 30D · 90D · ALL` pill toggles on right.
-   - Intraday X-axis ticks always include `UTC` (`HH:MM UTC`).
-   - Bottom legend + single-line summary strip (`flex items-center gap-x-2.5 overflow-x-auto whitespace-nowrap font-mono tabular-nums`) for `Turnover`, `New Flow`, `Est. 24h Vol`, and `{n} delayed observations`.
-5. **Bottom Split (`ImportDataCtaBanner.tsx`):** Two calm columns (`Free Google Sheets Live CSV Feed` + `Pro Web Calculator`) separated by whitespace and a top hairline divider.
+1. **Menu Bar Popover Geometry:**
+   - Width: `360px–420px` fixed popover width; max height `560px–640px` with clean vertical scroll only if needed.
+   - Outer padding: `16px` (`2 × 8px`). Section dividers: `1px solid #E2DFD7` (light) or `#2A2F37` (carbon).
+   - **No nested cards inside the popover:** Stack sections vertically using hairline `divide-y` rows (like Apple Control Center / Cash App / Stripe Dashboard), not bordered boxes inside boxes.
+2. **Menu Bar Icon & Status Indicator:**
+   - Use the **180-degree Arc mark** as a monochrome template icon in the macOS menu bar, optionally paired with a compact `tabular-nums` readout (e.g., `LIVE` or synced block height).
+   - Inside the popover header, show: `ArcXBT` wordmark + single status pill (`LIVE` in `#168A56` or `SYNCING` in `#C27803` or `OFFLINE` in `#C93B2B`).
+3. **Dense Telemetry Row Pattern (Two-Line Symmetry):**
+   - Keep metric strips flat and aligned:
+     - Top line: `11px–12px` muted label (`Plus Jakarta Sans`)
+     - Primary value: `16px–18px` bold `IBM Plex Mono` `tabular-nums` (neutral ink, never red/green)
+     - Sub-label: `11px` muted `IBM Plex Mono` (USD conversion or context)
+4. **Action Controls & Terminal Integration:**
+   - Keep primary actions as clean pill or `8px`-radius buttons (`#FF5700` for the single primary CTA, hairline secondary buttons for `Copy Endpoint`, `Open /my-node`, `View Logs`).
+   - Any copyable command or endpoint (`~/.arcxbt/bin/arc-node status`, `0.tcp.ngrok.io:XXXXX`) must use a single-click Copy button that swaps to `Copied` (`#168A56`) for `2000ms`.
+5. **Security & Read-Only Separation:**
+   - Desktop apps executing local CLI commands (`~/.arcxbt/bin/arc-node start all`, `switch-pool`, `verify --mode live`) must clearly distinguish **local control** from the **read-only `/my-node` web dashboard**. Never expose or log `.cookie` credentials, RPC passwords, or private keys.
 
 ---
 
-## 5. Info Popovers (`KpiInfoTooltip.tsx`)
+## 4. Web & Documentation Patterns (`arcxbt.com` & `Arc Hash Index`)
 
-- Section stacking: `KpiScorecard` sits at `relative z-30` above `HashrateTrendChart` (`relative z-10`); active `KpiInfoTooltip` wrapper elevates to `z-50` with popover at `z-[9999]`.
-- Explicit daylight surface with `[data-theme=dark]` scope only:
-  `w-[280px] max-w-[calc(100vw-2rem)] whitespace-normal break-words rounded-lg border border-[#E2DFD7] bg-[#FFFFFF] p-3.5 text-left text-[#0C0D0F] shadow-lg [[data-theme=dark]_&]:border-[#252932] [[data-theme=dark]_&]:bg-[#181B20] [[data-theme=dark]_&]:text-[#F3F4F6]`
-- Viewport-safe `desktopAlign`: `"left"` (`left-0`), `"right"` (`right-0`), `"center"` (`left-1/2 -translate-x-1/2`). Never clip on mobile or desktop.
+- **Flat Benchmark Strip (4-Column):** `border-y` + `sm:divide-x` on `#F8F7F4`, neutral figures (`P50 Ask Clearing Rate`, `All-In Cost (85% Eff.)`, `Theoretical Network Yield`, `Target Efficiency`), with a quiet `11px` `#6E6B63` unit footnote below (`*Prices & yields denominated in BTC satoshis (sats/TH/d) and USD; mined block rewards settle in Bitcoin XBT (Blake2b).`).
+- **Paper-Like `/docs` Standard (Square Developer Docs style):**
+  - Clean `h2`/`h3`/`h4` headings, `15px` prose (`leading-[1.7]`), simple numbered/bulleted lists, flat `border-b` tables, and `#18181B` dark copyable terminal blocks (`rounded-xl`) with 1-click Copy buttons.
+  - Reserve callouts for critical warnings only using a single flat `border-l-[3px] border-[#FF5700]` bar.
 
 ---
 
-## 6. Pro Calculator & TideHash Partner Guardrails (`/calculator`, `ProRigScanner.tsx`)
+## 5. Protocol & Terminology Guardrails (Strict)
 
-1. **Preserve the Calm Two-Column Flow:**
-   - Keep the 6 clickable percentile pills (`P10`–`Cap-Weighted`) flat (`rounded-xl`).
-   - Keep `Rental & Execution Assumptions` (left) and `Results & Regime Signal` (right) in `rounded-2xl` cards with faint hairline inner tiles—never heavy nested boxes.
-2. **TideHash Integration Rules:**
-   - **Never** alter `rent_p50_median` or the 22-column `A–V` CSV contract (`/api/v1/arc-hash-index.csv`).
-   - Surface TideHash order-book state cleanly via the single `TideHash Last Cleared` pill (`rounded-full`, Baton Orange accent) and `TideHash` row badges in `ProRigScanner` (`border-b` horizontal row dividers only, no vertical grid lines).
-   - All outbound TideHash links use `?ref=arcxbt` (`https://tidehash.com/?ref=arcxbt#place`).
-   - Any Partner Order API execution, balance, or `$500/day` spend-cap controls must remain **strictly server-side and operator/admin-gated** (`x-admin-code`), invisible to regular Pro users so the `/calculator` UX stays fast, focused, and uncluttered.
+| Rule | MUST Use | MUST NOT Use |
+| :--- | :--- | :--- |
+| **Algorithm** | **Blake2b** | `Blake2b-256`, `SHA-256`, or any mention of `256` |
+| **Chain / Asset** | **Bitcoin XBT**, **Bitcoin Knots (`29.4.3+`)** | `Crypto`, `Digital Gold`, `Coins`, `B-Chain` |
+| **Gateway / Pool** | **DATUM**, **`ratum-gateway` (`0.1.74`)**, **TIDES** | Legacy custodial pool language |
+| **Marketplaces** | **MiningRigRentals (MRR)**, **TideHash** | `NiceHash` |
+| **Fees** | **1.00%** BYO-node floor · **1.50%–2.00%** hosted/shared · **0%** Solo | Hidden fees or guaranteed returns |
+| **Maturity** | **25,920-block (~180-day) Coinbase Maturity Period** | `Payout Lockup`, `Holding Period` |
+| **Custody** | **Zero Key Custody** (direct `bc1q...` / `bc1p...` coinbase outputs) | Custodial balances, `APY`, `Passive Income` |
+
+---
+
+## 6. Agent Pre-Flight Checklist
+
+- [ ] Canvas is `#F8F7F4` (Cloud Light) or `#0C0D0F` (Studio Carbon) with `1px` hairlines (`#E2DFD7` / `#2A2F37`).
+- [ ] No nested card boxes around prose, lists, steps, or compact menu-bar rows.
+- [ ] Numbers use `IBM Plex Mono` + `tabular-nums` in neutral ink (no green/red judgment colors on prices/yields).
+- [ ] Copyable commands/endpoints have 1-click Copy feedback (`2000ms`).
+- [ ] Zero occurrences of `256`, `NiceHash`, `Cloud Mining`, `Crypto`, `APY`, or `Passive Income`.
+
+---
+
+## 7. ArcHashIndex-Specific Guardrails
+
+- **Theme Scoping (`src/app/globals.css`):** Dark mode is explicitly toggled via `[data-theme="dark"]` on `<html>`. Never use Tailwind's OS-level `dark:` variant for elevated surfaces or popovers; use semantic tokens (`bg-canvas`, `bg-surface`, `bg-surface-elevated`, `text-ink`, `text-muted`, `border-hairline`) or `[[data-theme=dark]_&]:...`.
+- **Info Popover Stacking (`KpiInfoTooltip.tsx`):** `KpiScorecard` sits at `relative z-30` above `HashrateTrendChart` (`relative z-10`); active `KpiInfoTooltip` wrapper elevates to `z-50` with opaque popover at `z-[9999]`.
+- **TideHash & CSV Contract:** Never alter `rent_p50_median` or the 22-column `A–V` CSV contract (`/api/v1/arc-hash-index.csv`). Outbound TideHash links use `?ref=arcxbt` (`https://tidehash.com/?ref=arcxbt#place`), and Partner Order API controls remain strictly server-side and admin-gated (`x-admin-code`).

@@ -5,7 +5,7 @@ export const REFERENCE_EFFICIENCY = 0.85;
 export const DEFAULT_BLOCKS_PER_DAY = 144;
 export const MAX_BID_CEILING_MULTIPLIER = 1.2;
 
-export const DEFAULT_SITE_URL = "https://arcxbt.net";
+export const DEFAULT_SITE_URL = "https://index.arcxbt.com";
 export const DEFAULT_FREE_GOOGLE_SHEET_URL =
   "https://docs.google.com/spreadsheets/d/1LcBFJthmhRmd21Pge77RY6oYI9aFUSI2tGskTF7I7HM/edit";
 export const DEFAULT_PRO_GOOGLE_SHEET_URL =
@@ -21,7 +21,7 @@ export const VALID_HISTORY_RANGES = ["1d", "7d", "30d", "90d", "quarterly", "all
 
 export const DEFAULT_INDIFFERENCE_BUFFER_PCT = 15;
 export const MIN_EFFICIENCY_PCT = 75;
-export const MAX_EFFICIENCY_PCT = 90;
+export const MAX_EFFICIENCY_PCT = 95;
 
 export interface ProPassOption {
   id: "pro_30d" | "pro_60d" | "pro_90d";

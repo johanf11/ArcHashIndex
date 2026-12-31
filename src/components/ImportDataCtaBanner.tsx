@@ -19,7 +19,11 @@ export function ImportDataCtaBanner({
   const [copied, setCopied] = useState(false);
   const copy = DASHBOARD_COPY[locale];
 
-  const normalizedOrigin = siteUrl.replace(/\/+$/, "");
+  const rawOrigin = siteUrl.replace(/\/+$/, "");
+  const normalizedOrigin =
+    !rawOrigin || /^https?:\/\/(www\.)?arcxbt\.net$/i.test(rawOrigin)
+      ? "https://index.arcxbt.com"
+      : rawOrigin;
   const csvUrl = `${normalizedOrigin}/api/v1/arc-hash-index.csv`;
   const importFormula = `=IMPORTDATA("${csvUrl}")`;
 

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Check,
   CheckCircle2,
@@ -13,6 +13,7 @@ import {
   ShieldCheck,
   Unlock,
 } from "lucide-react";
+import { SpotPriceUtilityBar } from "@/components/SpotPriceUtilityBar";
 import { TopNavHeader } from "@/components/TopNavHeader";
 import {
   clampEfficiencyPct,
@@ -37,19 +38,31 @@ import {
   formatUtcTimestamp,
 } from "@/lib/format";
 import type { PricingPayload } from "@/lib/pricing";
+import { withLiveProSpotPrices } from "@/lib/spot-ticker";
 import type {
   LatestIndexPayload,
+  PartnerCancelPreview,
+  PartnerDeskOverviewPayload,
+  ProExecutionOverviewPayload,
   ProLiveIndexPayload,
   ProLockedPayload,
+  ProOrderInvoiceRecord,
   ProSubscriptionInfo,
   ProVerifySuccessPayload,
+  SpotPriceSummary,
+  TideHashLastClearedDto,
+  TideHashTopupInvoice,
+  WalletDepositAsset,
 } from "@/lib/types";
+import { ExecutionWalletDrawer, type WalletDrawerTab } from "./ExecutionWalletDrawer";
 import { ImportDataModal } from "./ImportDataModal";
+import { OneClickTideHashBar, type OneClickOrderParams } from "./OneClickTideHashBar";
 import { ProRigScanner } from "./ProRigScanner";
 import { TideHashPartnerDesk } from "./TideHashPartnerDesk";
 
 interface ProCalculatorWorkspaceProps {
   initialDelayed: LatestIndexPayload;
+  initialSpotSummary: SpotPriceSummary;
   initialPricing: PricingPayload;
   isPreview: boolean;
   siteUrl: string;
@@ -83,8 +96,55 @@ const REGIME_BADGE_MAP: Record<
   },
 };
 
+const EFFICIENCY_SCALE_PRESETS = [
+  { value: MIN_EFFICIENCY_PCT, caption: "Stressed", align: "left" as const },
+  { value: 85, caption: "Baseline", align: "center" as const },
+  { value: MAX_EFFICIENCY_PCT, caption: "Optimized", align: "right" as const },
+] as const;
+
+function makeExecutionIdempotencyKey(prefix: string): string {
+  const rand =
+    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+  return `${prefix}_${rand}`.slice(0, 128);
+}
+
+function normalizeAdminTopupInvoice(
+  raw: Record<string, unknown>,
+  fallbackAmountUsd: number,
+  fallbackCurrency: string
+): TideHashTopupInvoice {
+  const str = (keys: string[]): string | null => {
+    for (const k of keys) {
+      const v = raw[k];
+      if (typeof v === "string" && v.trim()) return v.trim();
+    }
+    return null;
+  };
+  const num = (keys: string[]): number | null => {
+    for (const k of keys) {
+      const n = Number(raw[k]);
+      if (Number.isFinite(n)) return n;
+    }
+    return null;
+  };
+  return {
+    id: str(["id", "topup_id", "invoice_id"]) ?? `topup_${Date.now()}`,
+    amount_usd: num(["amount_usd", "usd_amount", "amount"]) ?? fallbackAmountUsd,
+    currency: str(["currency", "asset", "pay_currency"]) ?? fallbackCurrency,
+    status: str(["status", "state"]) ?? "pending",
+    payment_address: str(["payment_address", "deposit_address", "pay_address", "address", "wallet_address"]),
+    payment_amount: num(["payment_amount", "pay_amount", "crypto_amount", "expected_amount"]),
+    payment_url: str(["payment_url", "checkout_url", "invoice_url", "url"]),
+    expires_at: str(["expires_at", "valid_until"]),
+    created_at: str(["created_at"]) ?? new Date().toISOString(),
+  };
+}
+
 export function ProCalculatorWorkspace({
   initialDelayed,
+  initialSpotSummary,
   initialPricing,
   isPreview,
   siteUrl,
@@ -129,6 +189,49 @@ export function ProCalculatorWorkspace({
   const [sheetModalOpen, setSheetModalOpen] = useState(false);
   const [scannerExpanded, setScannerExpanded] = useState(false);
   const [scannerNonce, setScannerNonce] = useState(0);
+
+  // Dual-mode execution wallet, one-click TideHash bar, and streamlined desk state
+  // Pro execution bearer token is kept strictly in React memory (never persisted to storage)
+  const [walletDrawerOpen, setWalletDrawerOpen] = useState(false);
+  const [walletDrawerTab, setWalletDrawerTab] = useState<WalletDrawerTab>("invoice");
+  const [walletPreferredAsset, setWalletPreferredAsset] = useState<WalletDepositAsset>("USDC");
+  const [prefundSuggestedUsd, setPrefundSuggestedUsd] = useState<number | null>(null);
+  const [selectedInvoice, setSelectedInvoice] = useState<ProOrderInvoiceRecord | null>(null);
+  const [proAuthStatus, setProAuthStatus] = useState<{
+    has_account: boolean;
+    schema_ready: boolean;
+    tidehash_configured: boolean;
+  } | null>(null);
+  const [proExecutionToken, setProExecutionToken] = useState<string | null>(null);
+  const [proOverview, setProOverview] = useState<ProExecutionOverviewPayload | null>(null);
+  const [proLoading, setProLoading] = useState(false);
+  const [proAuthBusy, setProAuthBusy] = useState(false);
+  const [proAuthError, setProAuthError] = useState<string | null>(null);
+
+  const [adminOverview, setAdminOverview] = useState<PartnerDeskOverviewPayload | null>(null);
+  const [adminLoading, setAdminLoading] = useState(false);
+  const [adminTopupInvoice, setAdminTopupInvoice] = useState<TideHashTopupInvoice | null>(null);
+  const [adminTopupBusy, setAdminTopupBusy] = useState(false);
+
+  const [drawerNotice, setDrawerNotice] = useState<{
+    tone: "info" | "success" | "warn" | "error";
+    title: string;
+    detail?: string;
+  } | null>(null);
+  const [oneClickBusy, setOneClickBusy] = useState(false);
+  const [oneClickResult, setOneClickResult] = useState<{
+    tone: "success" | "warn" | "error";
+    message: string;
+  } | null>(null);
+  const [tideHashTicker, setTideHashTicker] = useState<TideHashLastClearedDto | null>(null);
+  const [deskExpanded, setDeskExpanded] = useState(false);
+  const [deskNewOrderOpen, setDeskNewOrderOpen] = useState(false);
+  const [deskPrefill, setDeskPrefill] = useState<{
+    bidUsd: number | null;
+    speedThs: number | null;
+    asset: WalletDepositAsset;
+    nonce: number;
+  }>({ bidUsd: null, speedThs: null, asset: "USDC", nonce: 0 });
 
   // Payment rail & instant TXID claim state
   const [copiedPaymentAddr, setCopiedPaymentAddr] = useState(false);
@@ -304,6 +407,597 @@ export function ProCalculatorWorkspace({
     }
   }
 
+  const clearExecutionState = useCallback(() => {
+    setWalletDrawerOpen(false);
+    setWalletDrawerTab("invoice");
+    setPrefundSuggestedUsd(null);
+    setSelectedInvoice(null);
+    setProAuthStatus(null);
+    setProExecutionToken(null);
+    setProOverview(null);
+    setProAuthError(null);
+    setAdminOverview(null);
+    setAdminTopupInvoice(null);
+    setDrawerNotice(null);
+    setOneClickResult(null);
+    setTideHashTicker(null);
+    setDeskExpanded(false);
+    setDeskNewOrderOpen(false);
+  }, []);
+
+  const refreshProOverview = useCallback(
+    async (tokenOverride?: string | null) => {
+      const token = tokenOverride ?? proExecutionToken;
+      if (!token) return;
+      setProLoading(true);
+      try {
+        const res = await fetch("/api/v1/pro/execution/overview", {
+          headers: { Authorization: `Bearer ${token}` },
+          cache: "no-store",
+        });
+        const body = await res.json().catch(() => ({}));
+        if (res.status === 401) {
+          setProExecutionToken(null);
+          setProOverview(null);
+          setProAuthError("Execution session expired. Re-enter your passphrase to unlock.");
+          return;
+        }
+        if (!res.ok) {
+          setDrawerNotice({
+            tone: "error",
+            title: "Unable to refresh execution wallet",
+            detail: body?.error ?? `HTTP ${res.status}`,
+          });
+          return;
+        }
+        const nextOverview = body as ProExecutionOverviewPayload;
+        setProOverview(nextOverview);
+        setSelectedInvoice((prev) => {
+          if (!prev) return null;
+          const updated = nextOverview.invoices.find((inv) => inv.id === prev.id);
+          return updated && updated.status === "awaiting_payment" ? updated : null;
+        });
+      } catch (err) {
+        setDrawerNotice({
+          tone: "error",
+          title: "Execution wallet refresh error",
+          detail: err instanceof Error ? err.message : "Network error",
+        });
+      } finally {
+        setProLoading(false);
+      }
+    },
+    [proExecutionToken]
+  );
+
+  const refreshAdminOverview = useCallback(async () => {
+    if (!isAdminSession || !adminCodeSession) return;
+    setAdminLoading(true);
+    try {
+      const res = await fetch("/api/v1/admin/tidehash/overview", {
+        headers: { "x-admin-code": adminCodeSession },
+        cache: "no-store",
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setDrawerNotice({
+          tone: "error",
+          title: "Unable to refresh TideHash overview",
+          detail: body?.error ?? `HTTP ${res.status}`,
+        });
+        return;
+      }
+      setAdminOverview(body as PartnerDeskOverviewPayload);
+    } catch (err) {
+      setDrawerNotice({
+        tone: "error",
+        title: "TideHash overview error",
+        detail: err instanceof Error ? err.message : "Network error",
+      });
+    } finally {
+      setAdminLoading(false);
+    }
+  }, [isAdminSession, adminCodeSession]);
+
+  // Check Pro execution account status when a Pro wallet unlocks
+  useEffect(() => {
+    if (!isProUnlocked || isAdminSession || !verifiedAddress) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch(
+          `/api/v1/pro/execution/auth?xbt_address=${encodeURIComponent(verifiedAddress)}`,
+          { cache: "no-store" }
+        );
+        const body = await res.json().catch(() => null);
+        if (!cancelled && res.ok && body) {
+          setProAuthStatus({
+            has_account: Boolean(body.has_account),
+            schema_ready: Boolean(body.schema_ready),
+            tidehash_configured: Boolean(body.tidehash_configured),
+          });
+        }
+      } catch {
+        // Ignore transient status lookup errors
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [isProUnlocked, isAdminSession, verifiedAddress]);
+
+  // Load Operator Master TideHash overview once admin session unlocks
+  useEffect(() => {
+    if (isAdminSession && adminCodeSession) {
+      void refreshAdminOverview();
+    }
+  }, [isAdminSession, adminCodeSession, refreshAdminOverview]);
+
+  async function handleUnlockOrSetupPro(
+    passphrase: string,
+    mode: "setup" | "unlock"
+  ): Promise<boolean> {
+    if (!verifiedAddress) return false;
+    setProAuthBusy(true);
+    setProAuthError(null);
+    setDrawerNotice(null);
+    try {
+      const res = await fetch("/api/v1/pro/execution/auth", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          xbt_address: verifiedAddress,
+          passphrase,
+          mode,
+        }),
+        cache: "no-store",
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setProAuthError(body?.error ?? `Passphrase verification failed (${res.status})`);
+        return false;
+      }
+      const token = typeof body?.token === "string" ? body.token : null;
+      if (!token) {
+        setProAuthError("Execution session token missing in response.");
+        return false;
+      }
+      setProExecutionToken(token);
+      setProAuthStatus((prev) => ({
+        has_account: true,
+        schema_ready: prev?.schema_ready ?? true,
+        tidehash_configured: prev?.tidehash_configured ?? true,
+      }));
+      await refreshProOverview(token);
+      return true;
+    } catch (err) {
+      setProAuthError(err instanceof Error ? err.message : "Unable to unlock execution wallet.");
+      return false;
+    } finally {
+      setProAuthBusy(false);
+    }
+  }
+
+  async function handleSubmitInvoicePayment(payload: {
+    invoiceId: string;
+    asset: WalletDepositAsset;
+    expectedAssetAmount: number;
+    spotRateUsd: number;
+    txid: string;
+  }): Promise<boolean> {
+    if (!proExecutionToken) return false;
+    setDrawerNotice(null);
+    try {
+      const res = await fetch(
+        `/api/v1/pro/execution/orders/${encodeURIComponent(payload.invoiceId)}/pay`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${proExecutionToken}`,
+          },
+          body: JSON.stringify({
+            asset: payload.asset,
+            expected_asset_amount: payload.expectedAssetAmount,
+            spot_rate_usd: payload.spotRateUsd,
+            txid: payload.txid,
+          }),
+          cache: "no-store",
+        }
+      );
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setDrawerNotice({
+          tone: "error",
+          title: "Payment TXID submission rejected",
+          detail: body?.error ?? `HTTP ${res.status}`,
+        });
+        return false;
+      }
+      setDrawerNotice({
+        tone: "success",
+        title: `${payload.asset} payment submitted for dispatch`,
+        detail: "Once the Operator verifies your TXID, this locked order dispatches straight to TideHash.",
+      });
+      setSelectedInvoice(null);
+      await refreshProOverview();
+      return true;
+    } catch (err) {
+      setDrawerNotice({
+        tone: "error",
+        title: "Payment submission failed",
+        detail: err instanceof Error ? err.message : "Network error",
+      });
+      return false;
+    }
+  }
+
+  async function handleCancelUnpaidInvoice(invoiceId: string): Promise<void> {
+    if (!proExecutionToken) return;
+    try {
+      const res = await fetch(
+        `/api/v1/pro/execution/orders/${encodeURIComponent(invoiceId)}/cancel`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${proExecutionToken}`,
+          },
+          body: JSON.stringify({ reason: "Cancelled by user prior to payment" }),
+          cache: "no-store",
+        }
+      );
+      if (res.ok) {
+        if (selectedInvoice?.id === invoiceId) {
+          setSelectedInvoice(null);
+        }
+        await refreshProOverview();
+      }
+    } catch {
+      // ignore transient cancel error
+    }
+  }
+
+  async function handleSubmitPrepaidDeposit(payload: {
+    asset: WalletDepositAsset;
+    quotedUsd: number;
+    expectedAssetAmount: number;
+    spotRateUsd: number;
+    txid: string;
+  }): Promise<boolean> {
+    if (!proExecutionToken) return false;
+    setDrawerNotice(null);
+    try {
+      const res = await fetch("/api/v1/pro/execution/deposits", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${proExecutionToken}`,
+        },
+        body: JSON.stringify({
+          asset: payload.asset,
+          quoted_usd: payload.quotedUsd,
+          expected_asset_amount: payload.expectedAssetAmount,
+          spot_rate_usd: payload.spotRateUsd,
+          txid: payload.txid,
+        }),
+        cache: "no-store",
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setDrawerNotice({
+          tone: "error",
+          title: "Pre-fund deposit rejected",
+          detail: body?.error ?? `HTTP ${res.status}`,
+        });
+        return false;
+      }
+      setDrawerNotice({
+        tone: "success",
+        title: `$${payload.quotedUsd.toFixed(2)} ${payload.asset} pre-fund submitted`,
+        detail: "Pending Operator verification. Once credited, you can execute instant TideHash orders.",
+      });
+      setPrefundSuggestedUsd(null);
+      await refreshProOverview();
+      return true;
+    } catch (err) {
+      setDrawerNotice({
+        tone: "error",
+        title: "Pre-fund submission failed",
+        detail: err instanceof Error ? err.message : "Network error",
+      });
+      return false;
+    }
+  }
+
+  async function handleSavePoolDefaults(poolUrl: string, worker: string): Promise<boolean> {
+    if (!proExecutionToken) return false;
+    try {
+      const res = await fetch("/api/v1/pro/execution/overview", {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${proExecutionToken}`,
+        },
+        body: JSON.stringify({
+          default_pool_url: poolUrl,
+          default_worker: worker,
+        }),
+        cache: "no-store",
+      });
+      if (!res.ok) return false;
+      await refreshProOverview();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async function handleRequestAdminTopup(amountUsd: number, currency: string): Promise<void> {
+    if (!isAdminSession || !adminCodeSession) return;
+    setAdminTopupBusy(true);
+    setDrawerNotice(null);
+    try {
+      const res = await fetch("/api/v1/admin/tidehash/topup", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-admin-code": adminCodeSession,
+          "Idempotency-Key": makeExecutionIdempotencyKey("th_topup"),
+        },
+        body: JSON.stringify({ amount_usd: amountUsd, currency }),
+        cache: "no-store",
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setDrawerNotice({
+          tone: "error",
+          title: "Top-up invoice failed",
+          detail: body?.error ?? `HTTP ${res.status}`,
+        });
+        return;
+      }
+      setAdminTopupInvoice(
+        normalizeAdminTopupInvoice(body as Record<string, unknown>, amountUsd, currency)
+      );
+      setDrawerNotice({
+        tone: "success",
+        title: `Master TideHash invoice created ($${amountUsd.toFixed(0)} ${currency})`,
+        detail: "Send payment to the deposit address below to fund your master execution balance.",
+      });
+      await refreshAdminOverview();
+    } catch (err) {
+      setDrawerNotice({
+        tone: "error",
+        title: "Top-up invoice error",
+        detail: err instanceof Error ? err.message : "Network error",
+      });
+    } finally {
+      setAdminTopupBusy(false);
+    }
+  }
+
+  async function handleOneClickExecute(params: OneClickOrderParams): Promise<boolean> {
+    setOneClickBusy(true);
+    setOneClickResult(null);
+    try {
+      if (isAdminSession && adminCodeSession) {
+        const res = await fetch("/api/v1/admin/tidehash/orders", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-admin-code": adminCodeSession,
+            "Idempotency-Key": makeExecutionIdempotencyKey("th_1click"),
+          },
+          body: JSON.stringify({
+            price_usd_th_day: params.priceUsdThDay,
+            speed_ths: params.speedThs,
+            duration_hours: params.durationHours,
+            pool_url: params.poolUrl,
+            ...(params.worker ? { worker: params.worker } : {}),
+          }),
+          cache: "no-store",
+        });
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          setOneClickResult({
+            tone: "error",
+            message: body?.error ?? `TideHash order rejected (${res.status})`,
+          });
+          return false;
+        }
+        const orderId = body?.id ? `#${String(body.id).slice(0, 12)}` : "confirmed";
+        setOneClickResult({
+          tone: "success",
+          message: `TideHash order ${orderId} placed (${params.speedThs.toFixed(1)} TH/s @ $${params.priceUsdThDay.toFixed(2)}/TH/d).`,
+        });
+        await refreshAdminOverview();
+        return true;
+      }
+
+      if (!proExecutionToken) {
+        setWalletDrawerTab("prepaid");
+        setWalletDrawerOpen(true);
+        return false;
+      }
+
+      const res = await fetch("/api/v1/pro/execution/orders", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${proExecutionToken}`,
+          "Idempotency-Key": makeExecutionIdempotencyKey("pro_1click"),
+        },
+        body: JSON.stringify({
+          payment_mode: params.paymentMode,
+          source: "one_click",
+          price_usd_th_day: params.priceUsdThDay,
+          speed_ths: params.speedThs,
+          duration_hours: params.durationHours,
+          pool_url: params.poolUrl,
+          ...(params.worker ? { worker: params.worker } : {}),
+        }),
+        cache: "no-store",
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setOneClickResult({
+          tone: "error",
+          message: body?.error ?? `Order submission failed (${res.status})`,
+        });
+        return false;
+      }
+
+      if (body?.dispatched_order) {
+        const orderId = String(body.dispatched_order.id ?? "").slice(0, 12);
+        setOneClickResult({
+          tone: "success",
+          message: `Dispatched instantly from Prepaid Balance (#${orderId} · ${params.speedThs.toFixed(1)} TH/s @ $${params.priceUsdThDay.toFixed(2)}).`,
+        });
+        await refreshProOverview();
+        return true;
+      }
+
+      if (body?.invoice) {
+        const inv = body.invoice as ProOrderInvoiceRecord;
+        const asset = params.preferredAsset ?? "USDC";
+        setWalletPreferredAsset(asset);
+        setSelectedInvoice(inv);
+        setWalletDrawerTab("invoice");
+        setWalletDrawerOpen(true);
+        setOneClickResult({
+          tone: "success",
+          message: `Order invoice locked ($${inv.total_usd.toFixed(2)}). Complete ${asset} payment in the Wallet drawer to dispatch.`,
+        });
+        await refreshProOverview();
+        return true;
+      }
+
+      await refreshProOverview();
+      return true;
+    } catch (err) {
+      setOneClickResult({
+        tone: "error",
+        message: err instanceof Error ? err.message : "Network error while placing TideHash order.",
+      });
+      return false;
+    } finally {
+      setOneClickBusy(false);
+    }
+  }
+
+  async function handleInlinePreviewCancel(orderId: string): Promise<PartnerCancelPreview | null> {
+    try {
+      const res =
+        isAdminSession && adminCodeSession
+          ? await fetch(
+              `/api/v1/admin/tidehash/orders/${encodeURIComponent(orderId)}/cancel?dry_run=1`,
+              {
+                method: "POST",
+                headers: { "x-admin-code": adminCodeSession },
+                cache: "no-store",
+              }
+            )
+          : proExecutionToken
+            ? await fetch(
+                `/api/v1/pro/execution/orders/${encodeURIComponent(orderId)}/cancel?dry_run=1`,
+                {
+                  method: "POST",
+                  headers: { Authorization: `Bearer ${proExecutionToken}` },
+                  cache: "no-store",
+                }
+              )
+            : null;
+      if (!res || !res.ok) return null;
+      return (await res.json()) as PartnerCancelPreview;
+    } catch {
+      return null;
+    }
+  }
+
+  async function handleInlineConfirmCancel(orderId: string): Promise<boolean> {
+    try {
+      const res =
+        isAdminSession && adminCodeSession
+          ? await fetch(`/api/v1/admin/tidehash/orders/${encodeURIComponent(orderId)}/cancel`, {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                "x-admin-code": adminCodeSession,
+                "Idempotency-Key": makeExecutionIdempotencyKey("th_cancel"),
+              },
+              body: JSON.stringify({ reason: "Cancelled from inline status bar" }),
+              cache: "no-store",
+            })
+          : proExecutionToken
+            ? await fetch(`/api/v1/pro/execution/orders/${encodeURIComponent(orderId)}/cancel`, {
+                method: "POST",
+                headers: {
+                  "Content-Type": "application/json",
+                  Authorization: `Bearer ${proExecutionToken}`,
+                  "Idempotency-Key": makeExecutionIdempotencyKey("pro_cancel"),
+                },
+                body: JSON.stringify({ reason: "Cancelled from inline status bar" }),
+                cache: "no-store",
+              })
+            : null;
+      if (!res || !res.ok) {
+        setOneClickResult({
+          tone: "error",
+          message: "Unable to cancel order right now.",
+        });
+        return false;
+      }
+      setOneClickResult({
+        tone: "success",
+        message: `Cancelled TideHash order #${orderId.slice(0, 10)}.`,
+      });
+      if (isAdminSession) {
+        await refreshAdminOverview();
+      } else {
+        await refreshProOverview();
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function handleOpenWallet(
+    tab: WalletDrawerTab,
+    suggestedUsd?: number | null,
+    preferredAsset?: WalletDepositAsset
+  ) {
+    setWalletDrawerTab(tab);
+    if (suggestedUsd !== undefined) {
+      setPrefundSuggestedUsd(suggestedUsd);
+    }
+    if (preferredAsset) {
+      setWalletPreferredAsset(preferredAsset);
+    }
+    setWalletDrawerOpen(true);
+  }
+
+  function handleCustomizeFromOneClick(
+    suggestedBidUsdThDay: number | null,
+    suggestedSpeedThs: number,
+    preferredAsset?: WalletDepositAsset
+  ) {
+    setDeskPrefill((prev) => ({
+      bidUsd: suggestedBidUsdThDay,
+      speedThs: suggestedSpeedThs,
+      asset: preferredAsset ?? prev.asset,
+      nonce: prev.nonce + 1,
+    }));
+    setDeskExpanded(true);
+    setDeskNewOrderOpen(true);
+    window.setTimeout(() => {
+      document
+        .getElementById("partner-execution-desk")
+        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 80);
+  }
+
   function handleLockSession() {
     setSubscription(null);
     setProLive(null);
@@ -314,18 +1008,23 @@ export function ProCalculatorWorkspace({
     setClaimError(null);
     setSheetModalOpen(false);
     setScannerExpanded(false);
+    clearExecutionState();
     setRawAskSatsThDay(Math.round(initialDelayed.rent_p50_median));
     setDeliveryEfficiencyPct(85.0);
   }
 
-  function handleScannerSessionLocked(locked: ProLockedPayload) {
-    setSubscription(null);
-    setProLive(null);
-    setVerifiedAddress(null);
-    setAdminCodeSession(null);
-    setScannerExpanded(false);
-    setLockedPayload(locked);
-  }
+  const handleScannerSessionLocked = useCallback(
+    (locked: ProLockedPayload) => {
+      setSubscription(null);
+      setProLive(null);
+      setVerifiedAddress(null);
+      setAdminCodeSession(null);
+      setScannerExpanded(false);
+      clearExecutionState();
+      setLockedPayload(locked);
+    },
+    [clearExecutionState]
+  );
 
   async function handleCopyPaymentAddress(value: string) {
     try {
@@ -402,6 +1101,47 @@ export function ProCalculatorWorkspace({
   const activePayAddress = xbtPaymentAddress;
   const activePayIsPlaceholder = isPlaceholderPaymentValue(activePayAddress);
 
+  const activeSpotSummary = useMemo(
+    () =>
+      isProUnlocked && proLive
+        ? withLiveProSpotPrices(initialSpotSummary, proLive)
+        : initialSpotSummary,
+    [initialSpotSummary, isProUnlocked, proLive]
+  );
+
+  // Live benchmark comparisons for the Best-of-Market One-Click TideHash Bar
+  const mrrP50UsdThDay =
+    proLive?.rent_usd_th_day_p50 ??
+    (proLive && activeBtcUsd > 0
+      ? (proLive.rent_p50_median / SATS_PER_BTC) * activeBtcUsd
+      : initialDelayed.rent_usd_th_day_p50 ??
+        (activeBtcUsd > 0 ? (initialDelayed.rent_p50_median / SATS_PER_BTC) * activeBtcUsd : null));
+
+  const mrrP25UsdThDay =
+    proLive?.rent_p25 != null && activeBtcUsd > 0
+      ? (proLive.rent_p25 / SATS_PER_BTC) * activeBtcUsd
+      : null;
+
+  const tidehashFillUsdThDay =
+    tideHashTicker?.last_cleared_usd_th_day ??
+    tideHashTicker?.base_price_usd_th_day ??
+    proOverview?.market?.base_price_usd_th_day ??
+    adminOverview?.market?.base_price_usd_th_day ??
+    null;
+
+  const proUnpaidCount = proOverview
+    ? proOverview.account.awaiting_payment_count + proOverview.account.pending_verification_count
+    : 0;
+
+  const activeInlineOrders = isAdminSession
+    ? (adminOverview?.orders ?? [])
+    : (proOverview?.orders ?? []);
+
+  const calculatorTargetBidUsdThDay =
+    activeBtcUsd > 0 && rawAskSatsThDay > 0
+      ? (rawAskSatsThDay / SATS_PER_BTC) * activeBtcUsd
+      : null;
+
   return (
     <div className="min-h-screen bg-canvas text-ink">
       <TopNavHeader
@@ -412,7 +1152,28 @@ export function ProCalculatorWorkspace({
         showProButton={false}
         isProActive={isProUnlocked}
         onLockSession={isProUnlocked ? handleLockSession : undefined}
+        onOpenWallet={
+          isProUnlocked
+            ? () => handleOpenWallet(proUnpaidCount > 0 ? "invoice" : "prepaid")
+            : undefined
+        }
+        walletBalanceUsd={
+          isProUnlocked
+            ? isAdminSession
+              ? (adminOverview?.balance?.balance_usd ?? null)
+              : (proOverview?.account?.balance_usd ?? null)
+            : null
+        }
+        walletLabel={
+          isProUnlocked && !isAdminSession
+            ? proOverview
+              ? `$${proOverview.account.balance_usd.toFixed(2)}`
+              : "Wallet"
+            : undefined
+        }
+        walletBadgeCount={isProUnlocked && !isAdminSession ? proUnpaidCount : 0}
       />
+      <SpotPriceUtilityBar summary={activeSpotSummary} locale={locale} />
 
       <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
         {!isProUnlocked ? (
@@ -982,7 +1743,7 @@ export function ProCalculatorWorkspace({
               {/* Left: Configurable Inputs */}
               <section
                 aria-label="Calculator Parameters"
-                className="flex flex-col justify-between rounded-2xl border border-hairline bg-surface-elevated p-6 shadow-subtle lg:col-span-5"
+                className="flex flex-col rounded-2xl border border-hairline bg-surface-elevated p-6 shadow-subtle lg:col-span-5"
               >
                 <div>
                   <h2 className="text-base font-semibold tracking-[-0.015em] text-ink">
@@ -1085,7 +1846,7 @@ export function ProCalculatorWorkspace({
                       </div>
                     </div>
 
-                    {/* Delivered Efficiency (75%–90%) */}
+                    {/* Delivered Efficiency (75%–95%) */}
                     <div className="rounded-xl border border-hairline bg-canvas/60 p-3.5">
                       <div className="flex items-center justify-between">
                         <label
@@ -1108,17 +1869,75 @@ export function ProCalculatorWorkspace({
                         onChange={(e) => setDeliveryEfficiencyPct(Number(e.target.value))}
                         className="mt-2.5 w-full cursor-pointer accent-[#FF5700]"
                       />
-                      <div className="mt-1.5 flex justify-between text-[11px] text-muted">
-                        <span>75% (Stressed)</span>
-                        <span>85% (Baseline)</span>
-                        <span>90% (Optimized)</span>
+                      {/* Mathematically aligned tick notches (thumb-compensated 8px inset) */}
+                      <div className="relative mt-1 h-1.5 w-full" aria-hidden="true">
+                        {EFFICIENCY_SCALE_PRESETS.map((preset) => {
+                          const ratio =
+                            (preset.value - MIN_EFFICIENCY_PCT) /
+                            (MAX_EFFICIENCY_PCT - MIN_EFFICIENCY_PCT);
+                          const isActive =
+                            Math.abs(outputs.clampedEfficiencyPct - preset.value) < 0.01;
+                          return (
+                            <span
+                              key={`tick-${preset.value}`}
+                              style={{ left: `calc(8px + (100% - 16px) * ${ratio})` }}
+                              className={`absolute top-0 h-1.5 w-px -translate-x-1/2 transition-colors ${
+                                isActive ? "bg-baton" : "bg-hairline-strong"
+                              }`}
+                            />
+                          );
+                        })}
+                      </div>
+                      {/* Clickable quick-snap scale labels aligned to true track coordinates */}
+                      <div
+                        id="delivery-eff-scale"
+                        className="relative mt-1 h-8 w-full text-[11px]"
+                      >
+                        {EFFICIENCY_SCALE_PRESETS.map((preset) => {
+                          const ratio =
+                            (preset.value - MIN_EFFICIENCY_PCT) /
+                            (MAX_EFFICIENCY_PCT - MIN_EFFICIENCY_PCT);
+                          const isActive =
+                            Math.abs(outputs.clampedEfficiencyPct - preset.value) < 0.01;
+                          const positionStyle =
+                            preset.align === "center"
+                              ? { left: `calc(8px + (100% - 16px) * ${ratio})` }
+                              : undefined;
+                          const alignClass =
+                            preset.align === "left"
+                              ? "left-0 items-start text-left"
+                              : preset.align === "right"
+                                ? "right-0 items-end text-right"
+                                : "-translate-x-1/2 items-center text-center";
+                          return (
+                            <button
+                              key={preset.value}
+                              id={`eff-preset-${preset.value}`}
+                              type="button"
+                              aria-pressed={isActive}
+                              aria-label={`Set delivered efficiency to ${preset.value}% (${preset.caption})`}
+                              onClick={() => setDeliveryEfficiencyPct(preset.value)}
+                              style={positionStyle}
+                              className={`absolute top-0 flex cursor-pointer flex-col leading-tight whitespace-nowrap rounded-xs transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-baton/40 ${alignClass} ${
+                                isActive ? "text-baton" : "text-muted hover:text-ink"
+                              }`}
+                            >
+                              <span className="font-mono text-[11px] font-medium tabular-nums">
+                                {preset.value}%
+                              </span>
+                              <span className="font-sans text-[10px] opacity-85">
+                                {preset.caption}
+                              </span>
+                            </button>
+                          );
+                        })}
                       </div>
                     </div>
                   </div>
                 </div>
 
                 {/* Reference Network & Marketplace Telemetry Footer */}
-                <div className="mt-6 grid grid-cols-2 gap-x-4 gap-y-2 border-t border-hairline pt-4 text-xs text-muted">
+                <div className="mt-4 grid grid-cols-2 gap-x-4 gap-y-2 border-t border-hairline pt-4 text-xs text-muted">
                   <div className="flex items-center justify-between">
                     <span>BTC/USD</span>
                     <span className="font-mono font-medium text-ink tabular-nums">
@@ -1319,6 +2138,46 @@ export function ProCalculatorWorkspace({
                         </span>
                       </span>
                     </div>
+
+                    {/* Sleek Inline TideHash Order Trigger & Confirmation Modal */}
+                    <OneClickTideHashBar
+                      tidehashFillUsdThDay={tidehashFillUsdThDay}
+                      mrrP50UsdThDay={mrrP50UsdThDay}
+                      mrrP25UsdThDay={mrrP25UsdThDay}
+                      calculatorBidUsdThDay={calculatorTargetBidUsdThDay}
+                      btcUsd={activeBtcUsd}
+                      xbtUsd={activeXbtUsd}
+                      requiredHashrateThs={outputs.requiredHashrateThs}
+                      remainingCapUsd={
+                        isAdminSession
+                          ? (adminOverview?.balance?.daily_remaining_usd ?? null)
+                          : (proOverview?.account?.daily_remaining_usd ?? null)
+                      }
+                      prepaidBalanceUsd={
+                        isAdminSession
+                          ? (adminOverview?.balance?.balance_usd ?? 0)
+                          : (proOverview?.account?.balance_usd ?? 0)
+                      }
+                      isAdminSession={isAdminSession}
+                      walletUnlocked={isAdminSession || Boolean(proExecutionToken)}
+                      apiConfigured={
+                        isAdminSession
+                          ? (adminOverview?.configured ?? null)
+                          : (proOverview?.configured ?? proAuthStatus?.tidehash_configured ?? null)
+                      }
+                      defaultPoolUrl={proOverview?.account?.default_pool_url}
+                      defaultWorker={proOverview?.account?.default_worker}
+                      activeOrders={activeInlineOrders}
+                      submitting={oneClickBusy}
+                      lastResult={oneClickResult}
+                      onExecuteOrder={handleOneClickExecute}
+                      onOpenWallet={(tab, suggestedUsd, preferredAsset) =>
+                        handleOpenWallet(tab, suggestedUsd, preferredAsset)
+                      }
+                      onCustomizeOrder={handleCustomizeFromOneClick}
+                      onPreviewCancelOrder={handleInlinePreviewCancel}
+                      onConfirmCancelOrder={handleInlineConfirmCancel}
+                    />
                   </div>
                 </div>
 
@@ -1342,11 +2201,7 @@ export function ProCalculatorWorkspace({
               minEfficiencyPct={outputs.clampedEfficiencyPct}
               requiredHashrateThs={outputs.requiredHashrateThs}
               breakevenRawAskSats={breakevenRawAskSats}
-              targetBidUsdThDay={
-                activeBtcUsd > 0 && rawAskSatsThDay > 0
-                  ? (rawAskSatsThDay / SATS_PER_BTC) * activeBtcUsd
-                  : null
-              }
+              targetBidUsdThDay={calculatorTargetBidUsdThDay}
               verifiedAddress={verifiedAddress}
               adminCodeSession={adminCodeSession}
               expanded={scannerExpanded}
@@ -1356,22 +2211,91 @@ export function ProCalculatorWorkspace({
               hasMrrReferral={hasMrrReferral}
               onLowerEfficiency={(eff) => setDeliveryEfficiencyPct(clampEfficiencyPct(eff))}
               onSessionLocked={handleScannerSessionLocked}
+              onTideHashTickerChange={setTideHashTicker}
             />
 
-            {isAdminSession && adminCodeSession && (
+            {((isAdminSession && adminCodeSession) || verifiedAddress) && (
               <TideHashPartnerDesk
+                mode={isAdminSession ? "operator" : "pro"}
                 adminCodeSession={adminCodeSession}
-                targetBidUsdThDay={
-                  activeBtcUsd > 0 && rawAskSatsThDay > 0
-                    ? (rawAskSatsThDay / SATS_PER_BTC) * activeBtcUsd
-                    : null
-                }
+                verifiedAddress={verifiedAddress}
+                btcUsd={activeBtcUsd}
+                xbtUsd={activeXbtUsd}
+                targetBidUsdThDay={calculatorTargetBidUsdThDay}
                 requiredHashrateThs={outputs.requiredHashrateThs}
+                expanded={deskExpanded}
+                onExpandedChange={setDeskExpanded}
+                newOrderOpen={deskNewOrderOpen}
+                onNewOrderOpenChange={setDeskNewOrderOpen}
+                prefillBidUsd={deskPrefill.bidUsd}
+                prefillSpeedThs={deskPrefill.speedThs}
+                prefillAsset={deskPrefill.asset}
+                prefillNonce={deskPrefill.nonce}
+                proAuthStatus={proAuthStatus}
+                proExecutionToken={proExecutionToken}
+                proOverview={proOverview}
+                proLoading={proLoading}
+                onRefreshProOverview={() => refreshProOverview()}
+                onSubmitProDeposit={handleSubmitPrepaidDeposit}
+                onOpenWallet={(tab, suggestedUsd, preferredAsset) =>
+                  handleOpenWallet(tab, suggestedUsd, preferredAsset)
+                }
+                onSelectInvoiceForCheckout={(inv, preferredAsset) => {
+                  if (preferredAsset) {
+                    setWalletPreferredAsset(preferredAsset);
+                  }
+                  setSelectedInvoice(inv);
+                  setWalletDrawerTab("invoice");
+                  setWalletDrawerOpen(true);
+                }}
+                onCancelUnpaidInvoice={handleCancelUnpaidInvoice}
+                adminOverview={adminOverview}
+                adminLoading={adminLoading}
+                adminTopupInvoice={adminTopupInvoice}
+                adminTopupBusy={adminTopupBusy}
+                onRefreshAdminOverview={refreshAdminOverview}
+                onRequestAdminTopup={handleRequestAdminTopup}
+                onDismissAdminInvoice={() => setAdminTopupInvoice(null)}
               />
             )}
           </>
         )}
       </div>
+
+      {isProUnlocked && (
+        <ExecutionWalletDrawer
+          open={walletDrawerOpen}
+          initialTab={walletDrawerTab}
+          onClose={() => setWalletDrawerOpen(false)}
+          isAdminSession={isAdminSession}
+          verifiedAddress={verifiedAddress}
+          btcUsd={activeBtcUsd}
+          xbtUsd={activeXbtUsd}
+          prefundSuggestedUsd={prefundSuggestedUsd}
+          preferredAsset={walletPreferredAsset}
+          selectedInvoice={selectedInvoice}
+          onSelectInvoice={setSelectedInvoice}
+          proAuthStatus={proAuthStatus}
+          proExecutionToken={proExecutionToken}
+          proOverview={proOverview}
+          proLoading={proLoading}
+          proAuthBusy={proAuthBusy}
+          proAuthError={proAuthError}
+          onUnlockOrSetupPro={handleUnlockOrSetupPro}
+          onRefreshProOverview={() => refreshProOverview()}
+          onSubmitInvoicePayment={handleSubmitInvoicePayment}
+          onCancelUnpaidInvoice={handleCancelUnpaidInvoice}
+          onSubmitPrepaidDeposit={handleSubmitPrepaidDeposit}
+          onSavePoolDefaults={handleSavePoolDefaults}
+          adminOverview={adminOverview}
+          adminTopupInvoice={adminTopupInvoice}
+          adminTopupBusy={adminTopupBusy}
+          onRequestAdminTopup={handleRequestAdminTopup}
+          onRefreshAdminOverview={refreshAdminOverview}
+          onDismissAdminInvoice={() => setAdminTopupInvoice(null)}
+          drawerNotice={drawerNotice}
+        />
+      )}
 
       {isProUnlocked && (
         <ImportDataModal

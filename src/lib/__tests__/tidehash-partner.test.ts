@@ -396,4 +396,22 @@ describe("TideHashPartnerClient", () => {
     expect(requests.some((r) => r.url.endsWith("/cancel?dry_run=1"))).toBe(true);
     expect(requests.some((r) => r.url.endsWith("/cancel"))).toBe(true);
   });
+
+  it("automatically attaches the arcxbt partner referral code on createOrder payloads", async () => {
+    let sentBody: Record<string, unknown> | null = null;
+    const fetchImpl = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      sentBody = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : null;
+      return jsonResponse({ id: "ord_ref_1", state: "queued", price_usd_th_day: 1.01, speed_ths: 100 });
+    });
+
+    const client = new TideHashPartnerClient({ apiKey: "th_secret_ref", fetchImpl });
+    await client.createOrder({ price_usd_th_day: 1.01, speed_ths: 100, duration_hours: 24 });
+
+    expect(sentBody).toMatchObject({
+      price_usd_th_day: 1.01,
+      speed_ths: 100,
+      duration_hours: 24,
+      referral_code: "arcxbt",
+    });
+  });
 });

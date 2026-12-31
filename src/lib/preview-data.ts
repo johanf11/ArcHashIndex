@@ -5,6 +5,7 @@ import {
   REFERENCE_EFFICIENCY,
   SATS_PER_BTC,
 } from "./constants";
+import { buildSpotPriceSummary } from "./spot-ticker";
 import type {
   DailyTickerPayload,
   HistoryPayload,
@@ -55,7 +56,9 @@ export function buildPreviewDashboardData(reason: string): IndexDashboardData {
     const yieldNative = Math.round(3960 + Math.sin((29 - day) / 6.0) * 180);
     const hpSats = Math.round(yieldNative * 0.985);
     const utilization = Number((44 + Math.sin((29 - day) / 3.5) * 9.5).toFixed(2));
-    const effBreakeven = previewEffBreakeven(p50, btcUsd);
+    const pointBtcUsd = day === 0 ? btcUsd : Math.round(btcUsd * (1 - Math.sin(day / 3.4) * 0.014));
+    const pointXbtUsd = day === 0 ? 173.73 : Number((173.73 * (1 - Math.cos(day / 2.8) * 0.028)).toFixed(2));
+    const effBreakeven = previewEffBreakeven(p50, pointBtcUsd);
     points.push({
       snapshot_ts: ts,
       rent_p50_median: p50,
@@ -72,7 +75,8 @@ export function buildPreviewDashboardData(reason: string): IndexDashboardData {
       newly_rented_th: Number((180 + Math.abs(Math.sin((29 - day) / 2.3)) * 420).toFixed(1)),
       implied_vol_usd_24h: Math.round(18_500 + Math.abs(Math.cos((29 - day) / 3.1)) * 12_000),
       turnover_rate_pct: Number((2.4 + Math.abs(Math.sin((29 - day) / 2.8)) * 3.1).toFixed(1)),
-      btc_usd: btcUsd,
+      btc_usd: pointBtcUsd,
+      xbt_usd: pointXbtUsd,
       eff_breakeven_xbt_btc_p50: effBreakeven.eff_breakeven_xbt_btc_p50,
       eff_breakeven_xbt_usd_p50: effBreakeven.eff_breakeven_xbt_usd_p50,
       hashprice_sats_th_day: hpSats,
@@ -205,5 +209,6 @@ export function buildPreviewDashboardData(reason: string): IndexDashboardData {
     latest,
     ticker,
     history,
+    spotSummary: buildSpotPriceSummary(latest, points),
   };
 }

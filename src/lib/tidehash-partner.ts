@@ -389,6 +389,7 @@ export interface TideHashCreateOrderRequest {
   worker?: string;
   password?: string;
   label?: string;
+  referral_code?: string;
 }
 
 export interface TideHashExtendOrderRequest {
@@ -1043,7 +1044,10 @@ export class TideHashPartnerClient {
     }
     const raw = await this.request<unknown>("POST", "/api/v1/orders", {
       scope: ENDPOINT_REQUIRED_SCOPE.createOrder,
-      body: input,
+      body: {
+        ...input,
+        referral_code: input.referral_code?.trim() || TIDEHASH_REFERRAL_CODE,
+      },
       idempotencyKey: options.idempotencyKey,
     });
     return normalizeOrderSummary(raw);

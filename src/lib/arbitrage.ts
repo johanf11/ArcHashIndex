@@ -14,7 +14,7 @@ export interface ArbitrageInputs {
   rawAskSatsThDay: number;
   /** Marketplace checkout fee percentage (e.g. 3.00 for 3%). */
   marketplaceFeePct: number;
-  /** Delivered Stratum efficiency percentage (clamped to 75%–90%). */
+  /** Delivered Stratum efficiency percentage (clamped to 75%–95%). */
   deliveryEfficiencyPct: number;
   /** Indifference buffer around breakeven (±%, default 15%). */
   indifferenceBufferPct: number;
@@ -33,7 +33,7 @@ export interface ArbitrageInputs {
 }
 
 export interface ArbitrageOutputs {
-  /** Clamped efficiency used in computation (75–90%). */
+  /** Clamped efficiency used in computation (75–95%). */
   clampedEfficiencyPct: number;
   /** All-in effective rental rate in sats/TH/day: (rawAsk * (1 + fee)) / eta. */
   effectiveRateSatsThDay: number;
@@ -96,7 +96,7 @@ export function classifyArbitrageRegime(
  * Pure Hash Arbitrage Math Engine for Bitcoin XBT (Blake2b).
  *
  * Economic identities:
- *   eta                     = clamp(deliveryEfficiencyPct, 75, 90) / 100
+ *   eta                     = clamp(deliveryEfficiencyPct, 75, 95) / 100
  *   effectiveRateSatsThDay  = (rawAskSatsThDay * (1 + fee)) / eta
  *   xbtYieldPerThDay        = (blockReward * blocksPerDay) / netHashThs
  *   thPerXbtDay             = 1 / xbtYieldPerThDay

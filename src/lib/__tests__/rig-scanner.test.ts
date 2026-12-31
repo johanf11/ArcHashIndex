@@ -162,6 +162,28 @@ describe("ProRigScanner combo filter (src/lib/rig-scanner.ts)", () => {
     expect(expandedHtml).toContain("YourXBTAddress.rig1");
     expect(expandedHtml).toContain("copy-arc-pool-worker-btn");
     expect(expandedHtml).toContain("copy-arc-pool-password-btn");
-    expect(expandedHtml).toContain("Paste into MiningRigRentals or NiceHash after clicking");
+    expect(expandedHtml).toContain("Paste into MiningRigRentals or TideHash after clicking");
+    expect(expandedHtml).not.toContain("NiceHash");
+  });
+
+  it("omits NiceHash from ProRigScanner header options while keeping MRR and TideHash", async () => {
+    const { ProRigScanner } = await import("@/components/ProRigScanner");
+    const html = renderToStaticMarkup(
+      React.createElement(ProRigScanner, {
+        maxAskSats: 3500,
+        minEfficiencyPct: 85,
+        requiredHashrateThs: 117.65,
+        breakevenRawAskSats: 3400,
+        verifiedAddress: "xbt1qtest",
+        adminCodeSession: null,
+        expanded: true,
+        onExpandedChange: () => {},
+        scanNonce: 0,
+      })
+    );
+    expect(html).toContain("MRR BLAKE2b");
+    expect(html).toContain("TideHash");
+    expect(html).not.toContain("NiceHash");
+    expect(html).not.toContain("nicehash.com");
   });
 });

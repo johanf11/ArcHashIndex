@@ -443,7 +443,7 @@ describe("Admin-only TideHash Partner API routes (/api/v1/admin/tidehash/*)", ()
       path.resolve(process.cwd(), "src/components/ProCalculatorWorkspace.tsx"),
       "utf8"
     );
-    expect(workspaceSrc).toContain("{isAdminSession && adminCodeSession && (");
+    expect(workspaceSrc).toContain('mode={isAdminSession ? "operator" : "pro"}');
     expect(workspaceSrc).toContain("<TideHashPartnerDesk");
   });
 });

@@ -89,17 +89,17 @@ export function KpiInfoTooltip({
         <div
           id={tooltipId}
           role="tooltip"
-          className={`pointer-events-auto absolute top-full z-[9999] mt-2 w-[280px] max-w-[calc(100vw-2rem)] whitespace-normal break-words rounded-lg border border-[#E2DFD7] bg-[#FFFFFF] p-3.5 text-left text-[#0C0D0F] shadow-lg [[data-theme=dark]_&]:border-[#252932] [[data-theme=dark]_&]:bg-[#181B20] [[data-theme=dark]_&]:text-[#F3F4F6] ${positionClass}`}
+          className={`pointer-events-auto absolute top-full z-[9999] mt-2 w-[280px] max-w-[calc(100vw-2rem)] whitespace-normal break-words rounded-lg border border-[#E2DFD7] bg-[#FFFFFF] p-3.5 text-left text-[#0C0D0F] shadow-lg [[data-theme=dark]_&]:border-[#2A2F37] [[data-theme=dark]_&]:bg-[#14171C] [[data-theme=dark]_&]:text-[#F5F4F0] ${positionClass}`}
         >
           {title && (
-            <p className="mb-1 whitespace-normal break-words font-sans text-[12px] font-semibold tracking-normal text-[#0C0D0F] normal-case [[data-theme=dark]_&]:text-[#F3F4F6]">
+            <p className="mb-1 whitespace-normal break-words font-sans text-[12px] font-semibold tracking-normal text-[#0C0D0F] normal-case [[data-theme=dark]_&]:text-[#F5F4F0]">
               {title}
             </p>
           )}
-          <p className="whitespace-normal break-words font-sans text-[12px] leading-relaxed font-normal tracking-normal text-[#0C0D0F] normal-case [[data-theme=dark]_&]:text-[#F3F4F6]">
+          <p className="whitespace-normal break-words font-sans text-[12px] leading-relaxed font-normal tracking-normal text-[#0C0D0F] normal-case [[data-theme=dark]_&]:text-[#F5F4F0]">
             {definition}
           </p>
-          <div className="mt-2.5 whitespace-normal break-words rounded-lg border border-[#E2DFD7] bg-[#F1EFEA] px-2.5 py-1.5 font-mono text-[11px] leading-snug tracking-normal text-[#4B5563] normal-case [[data-theme=dark]_&]:border-[#252932] [[data-theme=dark]_&]:bg-[#14161A] [[data-theme=dark]_&]:text-[#9CA3AF]">
+          <div className="mt-2.5 whitespace-normal break-words rounded-lg border border-[#E2DFD7] bg-[#F1EFEA] px-2.5 py-1.5 font-mono text-[11px] leading-snug tracking-normal text-[#4B5563] normal-case [[data-theme=dark]_&]:border-[#2A2F37] [[data-theme=dark]_&]:bg-[#1B1E23] [[data-theme=dark]_&]:text-[#9BA1AA]">
             {formula}
           </div>
           {actionHref && actionLabel && (

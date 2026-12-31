@@ -8,6 +8,7 @@ import {
   VALID_HISTORY_RANGES,
 } from "./constants";
 import { buildPreviewDashboardData } from "./preview-data";
+import { buildSpotPriceSummary } from "./spot-ticker";
 import { getPublicSupabaseClient, isSupabasePublicConfigured } from "./supabase";
 import type {
   DailyTickerPayload,
@@ -474,6 +475,7 @@ export async function fetchIndexHistory(
       implied_vol_usd_24h: flow?.implied_vol_usd_24h ?? num(row.implied_vol_usd_24h),
       turnover_rate_pct: flow?.turnover_rate_pct ?? num(row.turnover_rate_pct),
       btc_usd: btcUsd,
+      xbt_usd: num(row.xbt_usd),
       eff_breakeven_xbt_btc_p50: num(row.eff_breakeven_xbt_btc_p50),
       eff_breakeven_xbt_usd_p50: num(row.eff_breakeven_xbt_usd_p50),
       hashprice_sats_th_day: hpSats,
@@ -563,6 +565,7 @@ export async function fetchDashboardData(): Promise<IndexDashboardData> {
         ref_band_label: "FAIR",
       },
       history,
+      spotSummary: buildSpotPriceSummary(latest, history.points),
     };
   } catch (err) {
     const message = err instanceof Error ? err.message : "Unknown database error";
