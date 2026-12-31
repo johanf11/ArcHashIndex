@@ -69,7 +69,7 @@ export interface OneClickTideHashBarProps {
   onConfirmCancelOrder?: (orderId: string) => Promise<boolean>;
 }
 
-type LimitPresetId = "p25" | "p50" | "custom" | "market";
+type LimitPresetId = "calc" | "p50" | "minus5" | "p25" | "custom";
 
 const CURRENCY_OPTIONS: WalletDepositAsset[] = ["USDC", "BTC", "XBT"];
 
@@ -176,7 +176,8 @@ export function OneClickTideHashBar({
   onConfirmCancelOrder,
 }: OneClickTideHashBarProps) {
   const [modalOpen, setModalOpen] = useState(false);
-  const [limitPreset, setLimitPreset] = useState<LimitPresetId>("custom");
+  const [forcedAboveMedian, setForcedAboveMedian] = useState(false);
+  const [limitPreset, setLimitPreset] = useState<LimitPresetId>("calc");
   const [customBidInput, setCustomBidInput] = useState("");
   const [customSpeedInput, setCustomSpeedInput] = useState("");
   const [customDurationInput, setCustomDurationInput] = useState("24");
@@ -220,14 +221,21 @@ export function OneClickTideHashBar({
 
   const calcDiffersFromP50 = calcBid !== null && (mrrP50 === null || Math.abs(calcBid - mrrP50) >= 0.01);
 
+  const baseLimitRef = mrrP50 ?? calcBid;
+  const minus5Bid =
+    baseLimitRef !== null ? Number((baseLimitRef * 0.95).toFixed(2)) : null;
+
   const p25Rounded =
     mrrP25UsdThDay !== null && Number.isFinite(mrrP25UsdThDay) && mrrP25UsdThDay > 0
       ? Number(mrrP25UsdThDay.toFixed(2))
       : null;
 
-  // Show MRR P25 preset whenever strictly cheaper than MRR P50
+  // Only show MRR P25 preset if strictly cheaper than MRR P50 and distinct from minus5Bid and calcBid
   const p25Bid =
-    p25Rounded !== null && (mrrP50 === null || p25Rounded < mrrP50)
+    p25Rounded !== null &&
+    (mrrP50 === null || p25Rounded < mrrP50) &&
+    (minus5Bid === null || Math.abs(p25Rounded - minus5Bid) >= 0.01) &&
+    (calcBid === null || Math.abs(p25Rounded - calcBid) >= 0.01)
       ? p25Rounded
       : null;
 
@@ -259,19 +267,21 @@ export function OneClickTideHashBar({
       : assessment.durationHours;
 
   const activePresetBid =
-    limitPreset === "market"
-      ? assessment.tidehashFillUsdThDay
-      : limitPreset === "custom"
-        ? customBidParsed
+    limitPreset === "custom"
+      ? customBidParsed
+      : limitPreset === "calc" && calcBid !== null
+        ? calcBid
         : limitPreset === "p25" && p25Bid !== null
           ? p25Bid
-          : mrrP50 ?? defaultNonMarketBid;
+          : limitPreset === "minus5" && minus5Bid !== null
+            ? minus5Bid
+            : mrrP50 ?? defaultNonMarketBid;
 
-  const isMarketAboveMedian = limitPreset === "market" && isAboveMedian;
-
-  const targetBid = isBestMarketRate
+  const targetBid = forcedAboveMedian
     ? assessment.tidehashFillUsdThDay
-    : activePresetBid;
+    : isBestMarketRate
+      ? assessment.tidehashFillUsdThDay
+      : activePresetBid;
 
   // Primary strip trigger bid (always grounded in calculator or best market rate)
   const triggerBid = isBestMarketRate
@@ -345,19 +355,8 @@ export function OneClickTideHashBar({
   }, [modalOpen, ordersPopoverOpen, submitting]);
 
   function handleOpenModal() {
-    const seedBid = calcBid ?? mrrP50 ?? assessment.tidehashFillUsdThDay;
-    setCustomBidInput(seedBid !== null ? seedBid.toFixed(2) : "");
-    setCustomSpeedInput(String(assessment.speedThs));
-    setCustomDurationInput(String(assessment.durationHours));
-    setLimitPreset(
-      isBestMarketRate
-        ? "market"
-        : calcDiffersFromP50 && calcBid !== null
-          ? "custom"
-          : mrrP50 !== null
-            ? "p50"
-            : "custom"
-    );
+    setForcedAboveMedian(false);
+    setLimitPreset(calcDiffersFromP50 ? "calc" : mrrP50 !== null ? "p50" : "calc");
     const initialBid = triggerBid;
     const rawCost =
       initialBid !== null
@@ -391,6 +390,7 @@ export function OneClickTideHashBar({
     });
     if (ok) {
       setModalOpen(false);
+      setForcedAboveMedian(false);
     }
   }
 
@@ -712,8 +712,8 @@ export function OneClickTideHashBar({
                     id="one-click-modal-title"
                     className="text-sm font-semibold tracking-[-0.015em] text-ink"
                   >
-                    {isMarketAboveMedian
-                      ? "Market Fill TideHash Order"
+                    {forcedAboveMedian
+                      ? "Force TideHash Market Fill"
                       : isBestMarketRate
                         ? "Quick Fill TideHash Order"
                         : "Queue TideHash Limit Bid"}
@@ -779,90 +779,102 @@ export function OneClickTideHashBar({
                   </div>
                 </div>
 
-                {/* Bid Price Presets: Percentiles, Custom (seeded to Calc with +/-), and Market */}
+                {/* Limit Bid Presets (shown when not in Best-Market instant mode) */}
                 {!isBestMarketRate && (
-                  <div className="space-y-2.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-xs font-medium text-muted">Bid Price</span>
-                      <div
-                        role="group"
-                        aria-label="Bid price presets"
-                        className="inline-flex flex-wrap items-center gap-0.5 rounded-lg border border-hairline bg-surface p-0.5"
-                      >
-                        {p25Bid !== null && (
-                          <button
-                            id="limit-preset-p25"
-                            type="button"
-                            onClick={() => setLimitPreset("p25")}
-                            className={`whitespace-nowrap rounded-md px-2 py-1 font-mono text-[11px] font-medium tabular-nums transition-colors ${
-                              limitPreset === "p25"
-                                ? "bg-surface-elevated text-ink shadow-subtle"
-                                : "text-muted hover:text-ink"
-                            }`}
-                          >
-                            P25 (${p25Bid.toFixed(2)})
-                          </button>
-                        )}
-                        {mrrP50 !== null && (
-                          <button
-                            id="limit-preset-p50"
-                            type="button"
-                            onClick={() => setLimitPreset("p50")}
-                            className={`whitespace-nowrap rounded-md px-2 py-1 font-mono text-[11px] font-medium tabular-nums transition-colors ${
-                              limitPreset === "p50"
-                                ? "bg-surface-elevated text-ink shadow-subtle"
-                                : "text-muted hover:text-ink"
-                            }`}
-                          >
-                            P50 (${mrrP50.toFixed(2)})
-                          </button>
-                        )}
-                        <button
-                          id="limit-preset-custom"
-                          type="button"
-                          onClick={() => {
-                            if (!customBidInput) {
-                              const seed = calcBid ?? mrrP50 ?? assessment.tidehashFillUsdThDay;
-                              if (seed !== null) setCustomBidInput(seed.toFixed(2));
-                            }
-                            if (!customSpeedInput) {
-                              setCustomSpeedInput(String(assessment.speedThs));
-                            }
-                            if (!customDurationInput) {
-                              setCustomDurationInput(String(assessment.durationHours));
-                            }
-                            setLimitPreset("custom");
-                          }}
-                          className={`whitespace-nowrap rounded-md px-2 py-1 font-mono text-[11px] font-medium tabular-nums transition-colors ${
-                            limitPreset === "custom"
-                              ? "bg-surface-elevated text-ink shadow-subtle"
-                              : "text-muted hover:text-ink"
-                          }`}
+                  <div className="space-y-2">
+                    {!forcedAboveMedian && (
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs font-medium text-muted">Limit Bid</span>
+                        <div
+                          role="group"
+                          aria-label="Limit bid presets"
+                          className="flex w-full flex-wrap items-center gap-1 rounded-xl border border-hairline bg-surface p-1"
                         >
-                          {customBidParsed !== null
-                            ? `Custom ($${customBidParsed.toFixed(2)})`
-                            : calcBid !== null
-                              ? `Custom ($${calcBid.toFixed(2)})`
-                              : "Custom"}
-                        </button>
-                        {assessment.tidehashFillUsdThDay !== null && (
+                          {calcDiffersFromP50 && calcBid !== null && (
+                            <button
+                              id="limit-preset-calc"
+                              type="button"
+                              onClick={() => setLimitPreset("calc")}
+                              className={`flex-1 whitespace-nowrap rounded-lg px-2 py-1.5 text-center font-mono text-[11px] font-medium tabular-nums transition-colors ${
+                                limitPreset === "calc"
+                                  ? "bg-surface-elevated text-ink shadow-subtle"
+                                  : "text-muted hover:text-ink"
+                              }`}
+                            >
+                              Calc (${calcBid.toFixed(2)})
+                            </button>
+                          )}
+                          {mrrP50 !== null && (
+                            <button
+                              id="limit-preset-p50"
+                              type="button"
+                              onClick={() => setLimitPreset("p50")}
+                              className={`flex-1 whitespace-nowrap rounded-lg px-2 py-1.5 text-center font-mono text-[11px] font-medium tabular-nums transition-colors ${
+                                limitPreset === "p50"
+                                  ? "bg-surface-elevated text-ink shadow-subtle"
+                                  : "text-muted hover:text-ink"
+                              }`}
+                            >
+                              MRR P50 (${mrrP50.toFixed(2)})
+                            </button>
+                          )}
+                          {minus5Bid !== null && (
+                            <button
+                              id="limit-preset-minus5"
+                              type="button"
+                              onClick={() => setLimitPreset("minus5")}
+                              className={`flex-1 whitespace-nowrap rounded-lg px-2 py-1.5 text-center font-mono text-[11px] font-medium tabular-nums transition-colors ${
+                                limitPreset === "minus5"
+                                  ? "bg-surface-elevated text-ink shadow-subtle"
+                                  : "text-muted hover:text-ink"
+                              }`}
+                            >
+                              -5% (${minus5Bid.toFixed(2)})
+                            </button>
+                          )}
+                          {p25Bid !== null && (
+                            <button
+                              id="limit-preset-p25"
+                              type="button"
+                              onClick={() => setLimitPreset("p25")}
+                              className={`flex-1 whitespace-nowrap rounded-lg px-2 py-1.5 text-center font-mono text-[11px] font-medium tabular-nums transition-colors ${
+                                limitPreset === "p25"
+                                  ? "bg-surface-elevated text-ink shadow-subtle"
+                                  : "text-muted hover:text-ink"
+                              }`}
+                            >
+                              MRR P25 (${p25Bid.toFixed(2)})
+                            </button>
+                          )}
                           <button
-                            id="limit-preset-market"
+                            id="limit-preset-custom"
                             type="button"
-                            onClick={() => setLimitPreset("market")}
-                            className={`whitespace-nowrap rounded-md px-2 py-1 font-mono text-[11px] font-medium tabular-nums transition-colors ${
-                              limitPreset === "market"
+                            onClick={() => {
+                              if (!customBidInput) {
+                                const seed = calcBid ?? mrrP50 ?? assessment.tidehashFillUsdThDay;
+                                if (seed !== null) setCustomBidInput(seed.toFixed(2));
+                              }
+                              if (!customSpeedInput) {
+                                setCustomSpeedInput(String(assessment.speedThs));
+                              }
+                              if (!customDurationInput) {
+                                setCustomDurationInput(String(assessment.durationHours));
+                              }
+                              setLimitPreset("custom");
+                            }}
+                            className={`flex-1 whitespace-nowrap rounded-lg px-2 py-1.5 text-center font-mono text-[11px] font-medium transition-colors ${
+                              limitPreset === "custom"
                                 ? "bg-surface-elevated text-ink shadow-subtle"
                                 : "text-muted hover:text-ink"
                             }`}
                           >
-                            Market (${assessment.tidehashFillUsdThDay.toFixed(2)})
+                            Custom
                           </button>
-                        )}
+                        </div>
                       </div>
-                    </div>
+                    )}
 
-                    {limitPreset === "custom" && (
+                    {!forcedAboveMedian && limitPreset === "custom" && (
                       <div className="grid grid-cols-3 gap-2 rounded-xl border border-hairline bg-surface/60 p-2.5">
                         <div className="flex flex-col gap-1">
                           <label
@@ -871,41 +883,15 @@ export function OneClickTideHashBar({
                           >
                             Bid ($/TH/d)
                           </label>
-                          <div className="flex h-8 items-center overflow-hidden rounded-lg border border-hairline bg-surface-elevated focus-within:border-baton">
-                            <button
-                              type="button"
-                              aria-label="Decrease custom bid"
-                              onClick={() => {
-                                const current = customBidParsed ?? calcBid ?? mrrP50 ?? 1;
-                                const next = Math.max(0.01, Math.round((current - 0.01) * 100) / 100);
-                                setCustomBidInput(next.toFixed(2));
-                              }}
-                              className="flex h-full w-6 shrink-0 items-center justify-center border-r border-hairline text-xs font-medium text-muted transition-colors hover:bg-surface hover:text-ink"
-                            >
-                              −
-                            </button>
-                            <input
-                              id="limit-custom-bid"
-                              type="number"
-                              step="0.01"
-                              min="0.01"
-                              value={customBidInput}
-                              onChange={(e) => setCustomBidInput(e.target.value)}
-                              className="h-full w-full min-w-0 bg-transparent px-1.5 text-center font-mono text-xs text-ink tabular-nums focus:outline-none"
-                            />
-                            <button
-                              type="button"
-                              aria-label="Increase custom bid"
-                              onClick={() => {
-                                const current = customBidParsed ?? calcBid ?? mrrP50 ?? 1;
-                                const next = Math.round((current + 0.01) * 100) / 100;
-                                setCustomBidInput(next.toFixed(2));
-                              }}
-                              className="flex h-full w-6 shrink-0 items-center justify-center border-l border-hairline text-xs font-medium text-muted transition-colors hover:bg-surface hover:text-ink"
-                            >
-                              +
-                            </button>
-                          </div>
+                          <input
+                            id="limit-custom-bid"
+                            type="number"
+                            step="0.01"
+                            min="0.01"
+                            value={customBidInput}
+                            onChange={(e) => setCustomBidInput(e.target.value)}
+                            className="h-8 w-full rounded-lg border border-hairline bg-surface-elevated px-2.5 font-mono text-xs text-ink tabular-nums focus:border-baton focus:outline-none"
+                          />
                         </div>
                         <div className="flex flex-col gap-1">
                           <label
@@ -945,18 +931,45 @@ export function OneClickTideHashBar({
                       </div>
                     )}
 
-                    {isMarketAboveMedian && targetBid !== null && (
+                    {/* Force Market Fill secondary override when TideHash > MRR P50 */}
+                    {isAboveMedian && assessment.tidehashFillUsdThDay !== null && (
+                      <div className="flex items-center justify-between pt-0.5">
+                        <button
+                          id="one-click-force-market-btn"
+                          type="button"
+                          onClick={() => setForcedAboveMedian((prev) => !prev)}
+                          className="inline-flex items-center gap-1.5 text-[11px] font-medium text-muted underline-offset-2 transition-colors hover:text-status-maturing hover:underline"
+                        >
+                          <AlertTriangle
+                            className="h-3 w-3 shrink-0 text-status-maturing"
+                            aria-hidden="true"
+                          />
+                          <span>
+                            {forcedAboveMedian
+                              ? "Switch back to Limit Bid (at or below MRR median)"
+                              : `Force Market Fill ($${assessment.tidehashFillUsdThDay.toFixed(2)} · above median)`}
+                          </span>
+                        </button>
+                      </div>
+                    )}
+
+                    {forcedAboveMedian && (
                       <div
                         role="alert"
-                        className="flex items-center gap-2 rounded-lg border border-status-maturing/35 bg-status-maturing/10 px-3 py-2 text-[11px] text-status-maturing"
+                        className="flex items-start gap-2 rounded-lg border border-status-maturing/35 bg-status-maturing/10 px-3 py-2 text-xs text-status-maturing"
                       >
-                        <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <AlertTriangle
+                          className="mt-0.5 h-3.5 w-3.5 shrink-0"
+                          aria-hidden="true"
+                        />
                         <span>
-                          Market fill (${targetBid.toFixed(2)}/TH/d) is{" "}
+                          <span className="font-semibold">Paying above MRR median:</span> TideHash
+                          market fill (${targetBid.toFixed(2)}/TH/d) is{" "}
                           {assessment.spreadVsMrrPct !== null
                             ? `+${assessment.spreadVsMrrPct.toFixed(1)}%`
                             : "above"}{" "}
-                          above MRR median{mrrP50 !== null ? ` ($${mrrP50.toFixed(2)})` : ""}.
+                          MRR P50 (${mrrP50?.toFixed(2)}). Confirm only if you want immediate
+                          TideHash fill instead of queuing a limit bid.
                         </span>
                       </div>
                     )}
@@ -1110,8 +1123,8 @@ export function OneClickTideHashBar({
                   {submitting
                     ? "Submitting..."
                     : isAdminSession || effectivePaymentMode === "prepaid_balance"
-                      ? isMarketAboveMedian
-                        ? "Confirm Market Fill"
+                      ? forcedAboveMedian
+                        ? "Force Market Fill"
                         : "Confirm & Dispatch"
                       : `Lock ${currency} Invoice`}
                 </span>
