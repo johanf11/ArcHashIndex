@@ -1187,7 +1187,7 @@ export function TideHashPartnerDesk({
                           )}
                         </div>
 
-                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(135px,1fr)_minmax(105px,0.8fr)_minmax(105px,0.8fr)_minmax(280px,2.2fr)_minmax(190px,1.5fr)]">
                           <div className="flex flex-col gap-1.5">
                             <label
                               htmlFor="th-order-price"
@@ -1263,7 +1263,7 @@ export function TideHashPartnerDesk({
                             />
                           </div>
 
-                          <div className="flex flex-col gap-1.5">
+                          <div className="flex flex-col gap-1.5 sm:col-span-2 lg:col-span-1">
                             <label
                               htmlFor="th-order-pool"
                               className="block text-xs font-medium text-muted"
