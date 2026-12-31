@@ -227,9 +227,12 @@ export function OneClickTideHashBar({
       ? Number(mrrP25UsdThDay.toFixed(2))
       : null;
 
-  // Only show MRR P25 preset if strictly cheaper than MRR P50 after cent rounding
+  // Only show MRR P25 preset if strictly cheaper than MRR P50 and distinct from minus5Bid and calcBid
   const p25Bid =
-    p25Rounded !== null && (mrrP50 === null || p25Rounded < mrrP50) && p25Rounded !== minus5Bid
+    p25Rounded !== null &&
+    (mrrP50 === null || p25Rounded < mrrP50) &&
+    (minus5Bid === null || Math.abs(p25Rounded - minus5Bid) >= 0.01) &&
+    (calcBid === null || Math.abs(p25Rounded - calcBid) >= 0.01)
       ? p25Rounded
       : null;
 
@@ -758,14 +761,14 @@ export function OneClickTideHashBar({
                         <div
                           role="group"
                           aria-label="Limit bid presets"
-                          className="inline-flex flex-wrap rounded-lg border border-hairline bg-surface p-0.5"
+                          className="inline-flex flex-wrap items-center gap-0.5 rounded-lg border border-hairline bg-surface p-0.5"
                         >
                           {calcDiffersFromP50 && calcBid !== null && (
                             <button
                               id="limit-preset-calc"
                               type="button"
                               onClick={() => setLimitPreset("calc")}
-                              className={`rounded-md px-2 py-1 font-mono text-[11px] font-medium tabular-nums transition-colors ${
+                              className={`whitespace-nowrap rounded-md px-2 py-1 font-mono text-[11px] font-medium tabular-nums transition-colors ${
                                 limitPreset === "calc"
                                   ? "bg-surface-elevated text-ink shadow-subtle"
                                   : "text-muted hover:text-ink"
@@ -779,7 +782,7 @@ export function OneClickTideHashBar({
                               id="limit-preset-p50"
                               type="button"
                               onClick={() => setLimitPreset("p50")}
-                              className={`rounded-md px-2 py-1 font-mono text-[11px] font-medium tabular-nums transition-colors ${
+                              className={`whitespace-nowrap rounded-md px-2 py-1 font-mono text-[11px] font-medium tabular-nums transition-colors ${
                                 limitPreset === "p50"
                                   ? "bg-surface-elevated text-ink shadow-subtle"
                                   : "text-muted hover:text-ink"
@@ -793,7 +796,7 @@ export function OneClickTideHashBar({
                               id="limit-preset-minus5"
                               type="button"
                               onClick={() => setLimitPreset("minus5")}
-                              className={`rounded-md px-2 py-1 font-mono text-[11px] font-medium tabular-nums transition-colors ${
+                              className={`whitespace-nowrap rounded-md px-2 py-1 font-mono text-[11px] font-medium tabular-nums transition-colors ${
                                 limitPreset === "minus5"
                                   ? "bg-surface-elevated text-ink shadow-subtle"
                                   : "text-muted hover:text-ink"
@@ -807,7 +810,7 @@ export function OneClickTideHashBar({
                               id="limit-preset-p25"
                               type="button"
                               onClick={() => setLimitPreset("p25")}
-                              className={`rounded-md px-2 py-1 font-mono text-[11px] font-medium tabular-nums transition-colors ${
+                              className={`whitespace-nowrap rounded-md px-2 py-1 font-mono text-[11px] font-medium tabular-nums transition-colors ${
                                 limitPreset === "p25"
                                   ? "bg-surface-elevated text-ink shadow-subtle"
                                   : "text-muted hover:text-ink"
