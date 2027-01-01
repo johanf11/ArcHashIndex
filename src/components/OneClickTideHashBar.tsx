@@ -69,7 +69,7 @@ export interface OneClickTideHashBarProps {
   onConfirmCancelOrder?: (orderId: string) => Promise<boolean>;
 }
 
-type LimitPresetId = "calc" | "p50" | "minus5" | "p25" | "custom";
+type LimitPresetId = "p50" | "p25" | "custom";
 
 const CURRENCY_OPTIONS: WalletDepositAsset[] = ["USDC", "BTC", "XBT"];
 
@@ -177,7 +177,7 @@ export function OneClickTideHashBar({
 }: OneClickTideHashBarProps) {
   const [modalOpen, setModalOpen] = useState(false);
   const [forcedAboveMedian, setForcedAboveMedian] = useState(false);
-  const [limitPreset, setLimitPreset] = useState<LimitPresetId>("calc");
+  const [limitPreset, setLimitPreset] = useState<LimitPresetId>("p50");
   const [customBidInput, setCustomBidInput] = useState("");
   const [customSpeedInput, setCustomSpeedInput] = useState("");
   const [customDurationInput, setCustomDurationInput] = useState("24");
@@ -219,25 +219,14 @@ export function OneClickTideHashBar({
       ? Number(assessment.mrrP50UsdThDay.toFixed(2))
       : null;
 
-  const calcDiffersFromP50 = calcBid !== null && (mrrP50 === null || Math.abs(calcBid - mrrP50) >= 0.01);
-
-  const baseLimitRef = mrrP50 ?? calcBid;
-  const minus5Bid =
-    baseLimitRef !== null ? Number((baseLimitRef * 0.95).toFixed(2)) : null;
-
   const p25Rounded =
     mrrP25UsdThDay !== null && Number.isFinite(mrrP25UsdThDay) && mrrP25UsdThDay > 0
       ? Number(mrrP25UsdThDay.toFixed(2))
       : null;
 
-  // Only show MRR P25 preset if strictly cheaper than MRR P50 and distinct from minus5Bid and calcBid
+  // Only show MRR P25 preset if strictly cheaper than MRR P50
   const p25Bid =
-    p25Rounded !== null &&
-    (mrrP50 === null || p25Rounded < mrrP50) &&
-    (minus5Bid === null || Math.abs(p25Rounded - minus5Bid) >= 0.01) &&
-    (calcBid === null || Math.abs(p25Rounded - calcBid) >= 0.01)
-      ? p25Rounded
-      : null;
+    p25Rounded !== null && (mrrP50 === null || p25Rounded < mrrP50) ? p25Rounded : null;
 
   // Default trigger bid:
   // - If TideHash live fill <= MRR P50 (best market rate): TideHash market fill
@@ -269,13 +258,9 @@ export function OneClickTideHashBar({
   const activePresetBid =
     limitPreset === "custom"
       ? customBidParsed
-      : limitPreset === "calc" && calcBid !== null
-        ? calcBid
-        : limitPreset === "p25" && p25Bid !== null
-          ? p25Bid
-          : limitPreset === "minus5" && minus5Bid !== null
-            ? minus5Bid
-            : mrrP50 ?? defaultNonMarketBid;
+      : limitPreset === "p25" && p25Bid !== null
+        ? p25Bid
+        : mrrP50 ?? defaultNonMarketBid;
 
   const targetBid = forcedAboveMedian
     ? assessment.tidehashFillUsdThDay
@@ -356,7 +341,7 @@ export function OneClickTideHashBar({
 
   function handleOpenModal() {
     setForcedAboveMedian(false);
-    setLimitPreset(calcDiffersFromP50 ? "calc" : mrrP50 !== null ? "p50" : "calc");
+    setLimitPreset("p50");
     const initialBid = triggerBid;
     const rawCost =
       initialBid !== null
@@ -790,20 +775,6 @@ export function OneClickTideHashBar({
                           aria-label="Limit bid presets"
                           className="flex w-full flex-wrap items-center gap-1 rounded-xl border border-hairline bg-surface p-1"
                         >
-                          {calcDiffersFromP50 && calcBid !== null && (
-                            <button
-                              id="limit-preset-calc"
-                              type="button"
-                              onClick={() => setLimitPreset("calc")}
-                              className={`flex-1 whitespace-nowrap rounded-lg px-2 py-1.5 text-center font-mono text-[11px] font-medium tabular-nums transition-colors ${
-                                limitPreset === "calc"
-                                  ? "bg-surface-elevated text-ink shadow-subtle"
-                                  : "text-muted hover:text-ink"
-                              }`}
-                            >
-                              Calc (${calcBid.toFixed(2)})
-                            </button>
-                          )}
                           {p25Bid !== null && (
                             <button
                               id="limit-preset-p25"
@@ -830,20 +801,6 @@ export function OneClickTideHashBar({
                               }`}
                             >
                               MRR P50 (${mrrP50.toFixed(2)})
-                            </button>
-                          )}
-                          {minus5Bid !== null && (
-                            <button
-                              id="limit-preset-minus5"
-                              type="button"
-                              onClick={() => setLimitPreset("minus5")}
-                              className={`flex-1 whitespace-nowrap rounded-lg px-2 py-1.5 text-center font-mono text-[11px] font-medium tabular-nums transition-colors ${
-                                limitPreset === "minus5"
-                                  ? "bg-surface-elevated text-ink shadow-subtle"
-                                  : "text-muted hover:text-ink"
-                              }`}
-                            >
-                              -5% (${minus5Bid.toFixed(2)})
                             </button>
                           )}
                           <button
