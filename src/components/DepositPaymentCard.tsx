@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, Copy, ExternalLink, RefreshCw, X } from "lucide-react";
+import { Check, Copy, ExternalLink, RefreshCw, TriangleAlert, X } from "lucide-react";
 import {
   computeDepositAssetAmount,
-  isSafeHttpsUrl,
+  getAllowedTideHashCheckoutHosts,
   MAX_PREPAID_BALANCE_USD,
+  validateCheckoutUrl,
   WALLET_DEPOSIT_PRESETS_USD,
 } from "@/lib/execution-wallet";
 import { formatUtcTimestamp } from "@/lib/format";
@@ -762,7 +763,16 @@ export function TideHashTopupInvoiceCard({
     timerRef.current = window.setTimeout(() => setCopiedKey(null), 2000);
   }
 
-  const safeCheckoutUrl = isSafeHttpsUrl(invoice.payment_url) ? invoice.payment_url! : null;
+  const checkoutValidation = validateCheckoutUrl(
+    invoice.payment_url,
+    getAllowedTideHashCheckoutHosts()
+  );
+  const isCheckoutSuppressed =
+    Boolean(invoice.checkout_url_suppressed) || checkoutValidation.blocked;
+  const safeCheckoutUrl =
+    !isCheckoutSuppressed && checkoutValidation.safeUrl ? checkoutValidation.safeUrl : null;
+  const blockedHost =
+    invoice.suppressed_checkout_host ?? checkoutValidation.rejectedHost ?? "untrusted host";
 
   return (
     <div
@@ -822,6 +832,25 @@ export function TideHashTopupInvoiceCard({
           )}
         </div>
       </div>
+
+      {isCheckoutSuppressed && (
+        <div
+          id="tidehash-topup-checkout-warning"
+          role="alert"
+          className="flex items-start gap-2 rounded-lg border border-status-maturing/40 bg-status-maturing/10 px-3 py-2.5 text-xs text-status-maturing"
+        >
+          <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <div className="space-y-0.5">
+            <div className="font-semibold">
+              Checkout link blocked ({blockedHost})
+            </div>
+            <p className="opacity-95">
+              {invoice.warning ??
+                `The upstream checkout link (${blockedHost}) is not an approved TideHash host. Do not send funds to third-party payment terminals such as Infinity Hash; verify the direct deposit address and amount with TideHash before paying.`}
+            </p>
+          </div>
+        </div>
+      )}
 
       {invoice.payment_address && (
         <div className="flex items-center gap-2 rounded-lg border border-hairline bg-canvas px-3 py-2">

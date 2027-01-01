@@ -414,4 +414,68 @@ describe("TideHashPartnerClient", () => {
       referral_code: "arcxbt",
     });
   });
+
+  it("suppresses Infinity Hash checkout URLs in createTopup, preserves direct deposit fields, and omits raw payload", async () => {
+    const fetchImpl = vi.fn(async () =>
+      jsonResponse({
+        id: "top_ih_1",
+        amount_usd: 250,
+        currency: "USDC",
+        network: "base",
+        status: "pending",
+        payment_address: "0x1234567890abcdef1234567890abcdef12345678",
+        payment_amount: 250,
+        payment_url: "https://pay.infinity-hash.io/i/123",
+        expires_at: "2027-01-02T00:00:00.000Z",
+        internal_debug: "must-not-leak",
+      })
+    );
+
+    const client = new TideHashPartnerClient({ apiKey: "th_secret_topup", fetchImpl });
+    const topup = await client.createTopup({
+      amount_usd: 250,
+      currency: "USDC",
+      network: "base",
+    });
+
+    expect(topup.id).toBe("top_ih_1");
+    expect(topup.amount_usd).toBe(250);
+    expect(topup.currency).toBe("USDC");
+    expect(topup.network).toBe("base");
+    expect(topup.payment_address).toBe("0x1234567890abcdef1234567890abcdef12345678");
+    expect(topup.payment_amount).toBe(250);
+    expect(topup.payment_url).toBeNull();
+    expect(topup.checkout_url_suppressed).toBe(true);
+    expect(topup.suppressed_checkout_host).toBe("pay.infinity-hash.io");
+    expect(topup.warning).toBeTruthy();
+    expect(topup.warning).toContain("pay.infinity-hash.io");
+    expect(topup.warning).toContain("Infinity Hash");
+    expect("raw" in topup).toBe(false);
+  });
+
+  it("preserves approved TideHash checkout URLs in createTopup and omits raw payload", async () => {
+    const fetchImpl = vi.fn(async () =>
+      jsonResponse({
+        id: "top_th_1",
+        amount_usd: 100,
+        currency: "BTC",
+        status: "pending",
+        payment_address: "bc1qapprovedaddress123",
+        payment_amount: 0.0015,
+        payment_url: "https://tidehash.com/pay/123",
+        expires_at: "2027-01-02T00:00:00.000Z",
+      })
+    );
+
+    const client = new TideHashPartnerClient({ apiKey: "th_secret_topup", fetchImpl });
+    const topup = await client.createTopup({ amount_usd: 100, currency: "BTC" });
+
+    expect(topup.payment_url).toBe("https://tidehash.com/pay/123");
+    expect(topup.checkout_url_suppressed).toBe(false);
+    expect(topup.suppressed_checkout_host).toBeNull();
+    expect(topup.warning).toBeNull();
+    expect(topup.payment_address).toBe("bc1qapprovedaddress123");
+    expect(topup.payment_amount).toBe(0.0015);
+    expect("raw" in topup).toBe(false);
+  });
 });

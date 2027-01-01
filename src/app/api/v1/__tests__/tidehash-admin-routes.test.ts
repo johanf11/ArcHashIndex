@@ -4,6 +4,7 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { TideHashTopupInvoiceCard } from "@/components/DepositPaymentCard";
 import { TideHashRowAction, TideHashRowContextLine } from "@/components/ProRigScanner";
 import {
   resetTideHashAuthCircuitBreaker,
@@ -120,7 +121,20 @@ describe("Admin-only TideHash Partner API routes (/api/v1/admin/tidehash/*)", ()
     mockClient.getStats.mockResolvedValue({ available_ths: 0, capacity_ths: 200, allocated_ths: 200 });
     mockClient.getPricing.mockResolvedValue({ orders_open: true, min_order_usd: 10, btc_usd: 50000 });
     mockClient.getLedger.mockResolvedValue([{ id: "l1", type: "topup", amount_usd: 500 }]);
-    mockClient.createTopup.mockResolvedValue({ id: "top_1", amount_usd: 100, currency: "USDC", status: "pending" });
+    mockClient.createTopup.mockResolvedValue({
+      id: "top_1",
+      amount_usd: 100,
+      currency: "USDC",
+      network: null,
+      status: "pending",
+      payment_address: "0xabc123",
+      payment_amount: 100,
+      payment_url: "https://tidehash.com/pay/top_1",
+      checkout_url_suppressed: false,
+      suppressed_checkout_host: null,
+      warning: null,
+      expires_at: null,
+    });
     mockClient.createOrder.mockResolvedValue({ id: "ord_2", state: "queued", price_usd_th_day: 1.6, speed_ths: 25 });
     mockClient.getOrder.mockResolvedValue({ id: "ord_1", state: "running" });
     mockClient.extendOrder.mockResolvedValue({ id: "ord_1", state: "running", paid_th_days: 75 });
@@ -237,6 +251,10 @@ describe("Admin-only TideHash Partner API routes (/api/v1/admin/tidehash/*)", ()
       })
     );
     expect(topupRes.status).toBe(201);
+    const topupJson = await topupRes.json();
+    expect(topupJson.id).toBe("top_1");
+    expect(topupJson.raw).toBeUndefined();
+    expect("raw" in topupJson).toBe(false);
     expect(mockClient.createTopup).toHaveBeenCalledWith(
       { amount_usd: 100, currency: "USDC", network: undefined, reference: undefined },
       { idempotencyKey: "top_key_1" }
@@ -445,5 +463,127 @@ describe("Admin-only TideHash Partner API routes (/api/v1/admin/tidehash/*)", ()
     );
     expect(workspaceSrc).toContain('mode={isAdminSession ? "operator" : "pro"}');
     expect(workspaceSrc).toContain("<TideHashPartnerDesk");
+  });
+
+  it("logs server warning and omits raw payload when top-up checkout URL is suppressed", async () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      mockClient.createTopup.mockResolvedValueOnce({
+        id: "top_suppressed_1",
+        amount_usd: 200,
+        currency: "USDC",
+        network: "base",
+        status: "pending",
+        payment_address: "0xDirectAddress123",
+        payment_amount: 200,
+        payment_url: null,
+        checkout_url_suppressed: true,
+        suppressed_checkout_host: "pay.infinity-hash.io",
+        warning:
+          "Upstream checkout link (pay.infinity-hash.io) was blocked because it is not an approved TideHash checkout host.",
+        expires_at: null,
+      });
+
+      const res = await postTopup(
+        new NextRequest("http://localhost/api/v1/admin/tidehash/topup", {
+          method: "POST",
+          headers: adminHeaders({ "content-type": "application/json" }),
+          body: JSON.stringify({ amount_usd: 200, currency: "USDC", network: "base" }),
+        })
+      );
+      expect(res.status).toBe(201);
+      const body = await res.json();
+      expect(body.payment_url).toBeNull();
+      expect(body.checkout_url_suppressed).toBe(true);
+      expect(body.suppressed_checkout_host).toBe("pay.infinity-hash.io");
+      expect("raw" in body).toBe(false);
+      expect(warnSpy).toHaveBeenCalledTimes(1);
+      expect(warnSpy.mock.calls[0]?.[0]).toContain("pay.infinity-hash.io");
+      expect(warnSpy.mock.calls[0]?.[0]).toContain("top_suppressed_1");
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
+  it("TideHashTopupInvoiceCard suppresses Infinity Hash checkout links, renders warning banner, and keeps copyable deposit address", () => {
+    const suppressedHtml = renderToStaticMarkup(
+      React.createElement(TideHashTopupInvoiceCard, {
+        invoice: {
+          id: "top_ih_ui_1",
+          amount_usd: 150,
+          currency: "USDC",
+          network: "base",
+          status: "pending",
+          payment_address: "0xDirectDepositAddress999",
+          payment_amount: 150,
+          payment_url: "https://pay.infinity-hash.io/i/evil123",
+          checkout_url_suppressed: false,
+          suppressed_checkout_host: null,
+          warning: null,
+          expires_at: null,
+          created_at: "2027-01-01T12:00:00.000Z",
+        },
+        onCheckSettlement: () => {},
+        onDismiss: () => {},
+      })
+    );
+
+    expect(suppressedHtml).not.toContain("Open TideHash Checkout");
+    expect(suppressedHtml).not.toMatch(/href="[^"]*pay\.infinity-hash\.io/i);
+    expect(suppressedHtml).toContain("tidehash-topup-checkout-warning");
+    expect(suppressedHtml).toContain("pay.infinity-hash.io");
+    expect(suppressedHtml).toContain("Infinity Hash");
+    expect(suppressedHtml).toContain("0xDirectDepositAddress999");
+    expect(suppressedHtml).toContain("Check Settlement");
+
+    const serverSuppressedHtml = renderToStaticMarkup(
+      React.createElement(TideHashTopupInvoiceCard, {
+        invoice: {
+          id: "top_ih_ui_2",
+          amount_usd: 150,
+          currency: "USDC",
+          status: "pending",
+          payment_address: "0xServerSuppressedAddr",
+          payment_amount: 150,
+          payment_url: null,
+          checkout_url_suppressed: true,
+          suppressed_checkout_host: "pay.infinity-hash.io",
+          warning:
+            "Upstream checkout link (pay.infinity-hash.io) was blocked because it is not an approved TideHash checkout host. Do not send funds to third-party portals like Infinity Hash.",
+          expires_at: null,
+          created_at: "2027-01-01T12:00:00.000Z",
+        },
+        onCheckSettlement: () => {},
+      })
+    );
+
+    expect(serverSuppressedHtml).not.toContain("Open TideHash Checkout");
+    expect(serverSuppressedHtml).not.toMatch(/href="[^"]*pay\.infinity-hash\.io/i);
+    expect(serverSuppressedHtml).toContain("tidehash-topup-checkout-warning");
+    expect(serverSuppressedHtml).toContain("pay.infinity-hash.io");
+    expect(serverSuppressedHtml).toContain("0xServerSuppressedAddr");
+
+    const approvedHtml = renderToStaticMarkup(
+      React.createElement(TideHashTopupInvoiceCard, {
+        invoice: {
+          id: "top_th_ui_1",
+          amount_usd: 100,
+          currency: "BTC",
+          status: "pending",
+          payment_address: "bc1qvaliddepositaddress",
+          payment_amount: 0.002,
+          payment_url: "https://pay.tidehash.com/i/valid123",
+          checkout_url_suppressed: false,
+          suppressed_checkout_host: null,
+          warning: null,
+          expires_at: null,
+          created_at: "2027-01-01T12:00:00.000Z",
+        },
+      })
+    );
+
+    expect(approvedHtml).toContain("Open TideHash Checkout");
+    expect(approvedHtml).toContain('href="https://pay.tidehash.com/i/valid123"');
+    expect(approvedHtml).not.toContain("tidehash-topup-checkout-warning");
   });
 });

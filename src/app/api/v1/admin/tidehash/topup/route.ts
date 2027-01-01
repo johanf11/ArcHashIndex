@@ -51,6 +51,11 @@ export async function POST(request: NextRequest) {
       { amount_usd: amountUsd, currency, network, reference },
       { idempotencyKey: getOptionalIdempotencyKey(request) }
     );
+    if (result.checkout_url_suppressed) {
+      console.warn(
+        `[tidehash/topup] Suppressed untrusted checkout URL host=${result.suppressed_checkout_host ?? "unknown"} topup_id=${result.id ?? "unknown"}`
+      );
+    }
     return NextResponse.json(result, { status: 201, headers: NO_STORE_HEADERS });
   } catch (error) {
     return tideHashErrorResponse(error);

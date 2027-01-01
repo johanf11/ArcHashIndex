@@ -129,14 +129,24 @@ function normalizeAdminTopupInvoice(
     }
     return null;
   };
+  const boolVal = (keys: string[]): boolean => {
+    for (const k of keys) {
+      if (typeof raw[k] === "boolean") return raw[k] as boolean;
+    }
+    return false;
+  };
   return {
     id: str(["id", "topup_id", "invoice_id"]) ?? `topup_${Date.now()}`,
     amount_usd: num(["amount_usd", "usd_amount", "amount"]) ?? fallbackAmountUsd,
     currency: str(["currency", "asset", "pay_currency"]) ?? fallbackCurrency,
+    network: str(["network"]),
     status: str(["status", "state"]) ?? "pending",
     payment_address: str(["payment_address", "deposit_address", "pay_address", "address", "wallet_address"]),
     payment_amount: num(["payment_amount", "pay_amount", "crypto_amount", "expected_amount"]),
     payment_url: str(["payment_url", "checkout_url", "invoice_url", "url"]),
+    checkout_url_suppressed: boolVal(["checkout_url_suppressed"]),
+    suppressed_checkout_host: str(["suppressed_checkout_host"]),
+    warning: str(["warning"]),
     expires_at: str(["expires_at", "valid_until"]),
     created_at: str(["created_at"]) ?? new Date().toISOString(),
   };
@@ -757,14 +767,27 @@ export function ProCalculatorWorkspace({
         });
         return;
       }
-      setAdminTopupInvoice(
-        normalizeAdminTopupInvoice(body as Record<string, unknown>, amountUsd, currency)
+      const invoice = normalizeAdminTopupInvoice(
+        body as Record<string, unknown>,
+        amountUsd,
+        currency
       );
-      setDrawerNotice({
-        tone: "success",
-        title: `Master TideHash invoice created ($${amountUsd.toFixed(0)} ${currency})`,
-        detail: "Send payment to the deposit address below to fund your master execution balance.",
-      });
+      setAdminTopupInvoice(invoice);
+      if (invoice.checkout_url_suppressed) {
+        setDrawerNotice({
+          tone: "warn",
+          title: `Checkout link blocked (${invoice.suppressed_checkout_host ?? "untrusted host"})`,
+          detail:
+            invoice.warning ??
+            "Upstream checkout link was blocked because it is not an approved TideHash host. Do not send funds to third-party portals like Infinity Hash.",
+        });
+      } else {
+        setDrawerNotice({
+          tone: "success",
+          title: `Master TideHash invoice created ($${amountUsd.toFixed(0)} ${currency})`,
+          detail: "Send payment to the deposit address below to fund your master execution balance.",
+        });
+      }
       await refreshAdminOverview();
     } catch (err) {
       setDrawerNotice({

@@ -1,4 +1,8 @@
 import crypto from "node:crypto";
+import {
+  getAllowedTideHashCheckoutHosts,
+  validateCheckoutUrl,
+} from "./execution-wallet";
 import { buildTideHashMarketplaceUrl, TIDEHASH_REFERRAL_CODE } from "./mrr-links";
 import type {
   PartnerBalanceSummary,
@@ -370,12 +374,15 @@ export interface TideHashTopupResponse {
   id: string | null;
   amount_usd: number | null;
   currency: string | null;
+  network: string | null;
   status: string | null;
   payment_address: string | null;
   payment_amount: number | null;
   payment_url: string | null;
+  checkout_url_suppressed: boolean;
+  suppressed_checkout_host: string | null;
+  warning: string | null;
   expires_at: string | null;
-  raw: Record<string, unknown>;
 }
 
 export interface TideHashCreateOrderRequest {
@@ -1017,16 +1024,29 @@ export class TideHashPartnerClient {
       idempotencyKey: options.idempotencyKey,
     });
     const rec = asRecord(raw);
+    const rawCheckoutUrl = str(rec.payment_url) ?? str(rec.checkout_url);
+    const checkoutValidation = validateCheckoutUrl(
+      rawCheckoutUrl,
+      getAllowedTideHashCheckoutHosts()
+    );
+    const checkoutUrlSuppressed = rawCheckoutUrl !== null && checkoutValidation.blocked;
+    const suppressedHost = checkoutUrlSuppressed ? checkoutValidation.rejectedHost : null;
+
     return {
       id: str(rec.id) ?? str(rec.topup_id),
       amount_usd: num(rec.amount_usd) ?? input.amount_usd,
       currency: str(rec.currency) ?? input.currency ?? null,
+      network: str(rec.network) ?? input.network ?? null,
       status: str(rec.status),
       payment_address: str(rec.payment_address) ?? str(rec.address),
       payment_amount: num(rec.payment_amount) ?? num(rec.amount),
-      payment_url: str(rec.payment_url) ?? str(rec.checkout_url),
+      payment_url: checkoutUrlSuppressed ? null : checkoutValidation.safeUrl,
+      checkout_url_suppressed: checkoutUrlSuppressed,
+      suppressed_checkout_host: suppressedHost,
+      warning: checkoutUrlSuppressed
+        ? `Upstream checkout link (${suppressedHost ?? "untrusted host"}) was blocked because it is not an approved TideHash checkout host. Do not send funds to third-party portals like Infinity Hash; verify the direct deposit address and amount with TideHash before paying.`
+        : null,
       expires_at: str(rec.expires_at),
-      raw: rec,
     };
   }
 

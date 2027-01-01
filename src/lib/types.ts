@@ -627,10 +627,14 @@ export interface TideHashTopupInvoice {
   id: string | null;
   amount_usd: number | null;
   currency: string | null;
+  network?: string | null;
   status: string | null;
   payment_address: string | null;
   payment_amount: number | null;
   payment_url: string | null;
+  checkout_url_suppressed?: boolean;
+  suppressed_checkout_host?: string | null;
+  warning?: string | null;
   expires_at: string | null;
   created_at: string;
 }
