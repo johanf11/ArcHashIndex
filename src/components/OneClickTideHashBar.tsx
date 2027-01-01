@@ -804,6 +804,20 @@ export function OneClickTideHashBar({
                               Calc (${calcBid.toFixed(2)})
                             </button>
                           )}
+                          {p25Bid !== null && (
+                            <button
+                              id="limit-preset-p25"
+                              type="button"
+                              onClick={() => setLimitPreset("p25")}
+                              className={`flex-1 whitespace-nowrap rounded-lg px-2 py-1.5 text-center font-mono text-[11px] font-medium tabular-nums transition-colors ${
+                                limitPreset === "p25"
+                                  ? "bg-surface-elevated text-ink shadow-subtle"
+                                  : "text-muted hover:text-ink"
+                              }`}
+                            >
+                              MRR P25 (${p25Bid.toFixed(2)})
+                            </button>
+                          )}
                           {mrrP50 !== null && (
                             <button
                               id="limit-preset-p50"
@@ -830,20 +844,6 @@ export function OneClickTideHashBar({
                               }`}
                             >
                               -5% (${minus5Bid.toFixed(2)})
-                            </button>
-                          )}
-                          {p25Bid !== null && (
-                            <button
-                              id="limit-preset-p25"
-                              type="button"
-                              onClick={() => setLimitPreset("p25")}
-                              className={`flex-1 whitespace-nowrap rounded-lg px-2 py-1.5 text-center font-mono text-[11px] font-medium tabular-nums transition-colors ${
-                                limitPreset === "p25"
-                                  ? "bg-surface-elevated text-ink shadow-subtle"
-                                  : "text-muted hover:text-ink"
-                              }`}
-                            >
-                              MRR P25 (${p25Bid.toFixed(2)})
                             </button>
                           )}
                           <button
