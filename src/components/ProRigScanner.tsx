@@ -158,7 +158,9 @@ export function ArcPoolStrip({
   defaultExpanded?: boolean;
 }) {
   const [workerOpen, setWorkerOpen] = useState(defaultExpanded);
-  const [copiedField, setCopiedField] = useState<"stratum" | "worker" | "password" | null>(null);
+  const [copiedField, setCopiedField] = useState<"stratum" | "datum" | "worker" | "password" | null>(
+    null
+  );
   const timerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -169,7 +171,7 @@ export function ArcPoolStrip({
     };
   }, []);
 
-  async function handleCopy(field: "stratum" | "worker" | "password", value: string) {
+  async function handleCopy(field: "stratum" | "datum" | "worker" | "password", value: string) {
     try {
       await navigator.clipboard.writeText(value);
     } catch {
@@ -207,36 +209,74 @@ export function ArcPoolStrip({
           </span>
         </div>
 
-        {/* Middle: Monospace Stratum URL pill + 1-click Copy */}
-        <div className="flex min-w-0 items-center gap-1.5 rounded-lg border border-hairline bg-canvas px-2.5 py-1">
-          <code
-            id="arc-pool-stratum-url"
-            className="min-w-0 truncate font-mono text-[11px] font-medium text-ink"
-          >
-            {config.STRATUM_URL}
-          </code>
-          <button
-            id="copy-arc-pool-stratum-btn"
-            type="button"
-            onClick={() => void handleCopy("stratum", config.STRATUM_URL)}
-            className={`inline-flex shrink-0 items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold transition-colors ${
-              copiedField === "stratum"
-                ? "border-status-healthy/30 bg-status-healthy/10 text-status-healthy"
-                : "border-hairline bg-surface-elevated text-ink hover:border-baton hover:text-baton"
-            }`}
-          >
-            {copiedField === "stratum" ? (
-              <>
-                <Check className="h-3 w-3" aria-hidden="true" />
-                <span>Copied ✓</span>
-              </>
-            ) : (
-              <>
-                <Copy className="h-3 w-3" aria-hidden="true" />
-                <span>Copy</span>
-              </>
-            )}
-          </button>
+        {/* Middle: public Stratum and DATUM pointers + 1-click Copy */}
+        <div className="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:flex-wrap sm:items-center">
+          <div className="flex min-w-0 items-center gap-1.5 rounded-lg border border-hairline bg-canvas px-2.5 py-1">
+            <span className="shrink-0 font-mono text-[10px] font-semibold uppercase tracking-[0.04em] text-muted">
+              Stratum
+            </span>
+            <code
+              id="arc-pool-stratum-url"
+              className="min-w-0 truncate font-mono text-[11px] font-medium text-ink"
+            >
+              {config.STRATUM_URL}
+            </code>
+            <button
+              id="copy-arc-pool-stratum-btn"
+              type="button"
+              onClick={() => void handleCopy("stratum", config.STRATUM_URL)}
+              className={`inline-flex shrink-0 items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold transition-colors ${
+                copiedField === "stratum"
+                  ? "border-status-healthy/30 bg-status-healthy/10 text-status-healthy"
+                  : "border-hairline bg-surface-elevated text-ink hover:border-baton hover:text-baton"
+              }`}
+            >
+              {copiedField === "stratum" ? (
+                <>
+                  <Check className="h-3 w-3" aria-hidden="true" />
+                  <span>Copied ✓</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="h-3 w-3" aria-hidden="true" />
+                  <span>Copy</span>
+                </>
+              )}
+            </button>
+          </div>
+          <div className="flex min-w-0 items-center gap-1.5 rounded-lg border border-hairline bg-canvas px-2.5 py-1">
+            <span className="shrink-0 font-mono text-[10px] font-semibold uppercase tracking-[0.04em] text-muted">
+              DATUM
+            </span>
+            <code
+              id="arc-pool-datum-url"
+              className="min-w-0 truncate font-mono text-[11px] font-medium text-ink"
+            >
+              {config.DATUM_URL}
+            </code>
+            <button
+              id="copy-arc-pool-datum-btn"
+              type="button"
+              onClick={() => void handleCopy("datum", config.DATUM_URL)}
+              className={`inline-flex shrink-0 items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold transition-colors ${
+                copiedField === "datum"
+                  ? "border-status-healthy/30 bg-status-healthy/10 text-status-healthy"
+                  : "border-hairline bg-surface-elevated text-ink hover:border-baton hover:text-baton"
+              }`}
+            >
+              {copiedField === "datum" ? (
+                <>
+                  <Check className="h-3 w-3" aria-hidden="true" />
+                  <span>Copied ✓</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="h-3 w-3" aria-hidden="true" />
+                  <span>Copy</span>
+                </>
+              )}
+            </button>
+          </div>
         </div>
 
         {/* Right: Subtle Worker Format expand toggle */}
