@@ -2,7 +2,6 @@ import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   assessOneClickTideHashFill,
-  BLOCKED_CHECKOUT_HOSTS,
   computeDepositAssetAmount,
   computeMaxSpeedForBudget,
   computeOrderEstimatedCostUsd,
@@ -90,73 +89,53 @@ describe("Execution Wallet Cap Math & Conversion Helpers", () => {
     expect(xbt).toEqual({ assetAmount: 2, spotRateUsd: 175, decimals: 4 });
   });
 
-  it("strictly validates checkout URLs with HTTPS, permanent Infinity Hash blocklist, and exact host allowlist", () => {
-    expect(DEFAULT_ALLOWED_TIDEHASH_CHECKOUT_HOSTS).toEqual([
-      "tidehash.com",
-      "www.tidehash.com",
-      "pay.tidehash.com",
-    ]);
-    expect(BLOCKED_CHECKOUT_HOSTS).toEqual(["infinity-hash.io", "pay.infinity-hash.io"]);
+  it("strictly validates checkout URLs with HTTPS, exact host allowlist (pay.infinity-hash.io default), and env override", () => {
+    expect(DEFAULT_ALLOWED_TIDEHASH_CHECKOUT_HOSTS).toEqual(["pay.infinity-hash.io"]);
 
-    // Approved TideHash hosts pass
+    // TideHash's confirmed sister BTCPay checkout host passes by default
     expect(
       validateCheckoutUrl(
-        "https://tidehash.com/pay/abc123",
+        "https://pay.infinity-hash.io/i/VRes6SMjhp95geFQZwdXUc",
         DEFAULT_ALLOWED_TIDEHASH_CHECKOUT_HOSTS
       )
     ).toEqual({
-      safeUrl: "https://tidehash.com/pay/abc123",
+      safeUrl: "https://pay.infinity-hash.io/i/VRes6SMjhp95geFQZwdXUc",
       blocked: false,
       rejectedHost: null,
       reason: null,
     });
-    expect(isApprovedTideHashCheckoutUrl("https://tidehash.com/pay/abc123")).toBe(true);
-    expect(isApprovedTideHashCheckoutUrl("https://pay.tidehash.com/i/xyz")).toBe(true);
-    expect(isApprovedTideHashCheckoutUrl("https://www.tidehash.com/checkout/1")).toBe(true);
+    expect(
+      isApprovedTideHashCheckoutUrl("https://pay.infinity-hash.io/i/VRes6SMjhp95geFQZwdXUc")
+    ).toBe(true);
 
-    // Permanently blocks Infinity Hash apex and all subdomains EVEN IF passed in allowedHosts or env
-    const poisonedAllowlist = [
-      ...DEFAULT_ALLOWED_TIDEHASH_CHECKOUT_HOSTS,
-      "infinity-hash.io",
-      "pay.infinity-hash.io",
-      "foo.infinity-hash.io",
-    ];
-    for (const badUrl of [
-      "https://pay.infinity-hash.io/i/abc",
-      "https://infinity-hash.io",
-      "https://foo.infinity-hash.io/pay",
-    ]) {
-      const res = validateCheckoutUrl(badUrl, poisonedAllowlist);
-      expect(res.safeUrl).toBeNull();
-      expect(res.blocked).toBe(true);
-      expect(res.reason).toBe("blocked_host");
-      expect(isApprovedTideHashCheckoutUrl(badUrl, poisonedAllowlist)).toBe(false);
+    // Apex domain, sibling subdomains, unallowlisted TideHash hosts, and unknown hosts are ALL blocked
+    for (const [badUrl, expectedHost] of [
+      ["https://infinity-hash.io/i/abc", "infinity-hash.io"],
+      ["https://evil.infinity-hash.io/i/abc", "evil.infinity-hash.io"],
+      ["https://tidehash.com/pay/123", "tidehash.com"],
+      ["https://evil.example/pay", "evil.example"],
+    ] as const) {
+      expect(
+        validateCheckoutUrl(badUrl, DEFAULT_ALLOWED_TIDEHASH_CHECKOUT_HOSTS)
+      ).toEqual({
+        safeUrl: null,
+        blocked: true,
+        rejectedHost: expectedHost,
+        reason: "host_not_allowlisted",
+      });
+      expect(isApprovedTideHashCheckoutUrl(badUrl)).toBe(false);
     }
 
-    const poisonedEnvHosts = getAllowedTideHashCheckoutHosts({
-      TIDEHASH_ALLOWED_CHECKOUT_HOSTS:
-        "pay.infinity-hash.io, infinity-hash.io, foo.infinity-hash.io, pay.tidehash.com.",
-    });
-    expect(poisonedEnvHosts).toEqual(["pay.tidehash.com"]);
+    // Blocks non-HTTPS schemes, invalid URLs, and embedded credentials
     expect(
-      isApprovedTideHashCheckoutUrl("https://pay.infinity-hash.io/i/abc", poisonedEnvHosts)
-    ).toBe(false);
-
-    // Blocks non-allowlisted hosts, non-HTTPS schemes, invalid URLs, and credentials in URL
-    expect(
-      validateCheckoutUrl("https://evil.example/pay", DEFAULT_ALLOWED_TIDEHASH_CHECKOUT_HOSTS)
+      validateCheckoutUrl(
+        "http://pay.infinity-hash.io/i/abc",
+        DEFAULT_ALLOWED_TIDEHASH_CHECKOUT_HOSTS
+      )
     ).toEqual({
       safeUrl: null,
       blocked: true,
-      rejectedHost: "evil.example",
-      reason: "host_not_allowlisted",
-    });
-    expect(
-      validateCheckoutUrl("http://tidehash.com/pay", DEFAULT_ALLOWED_TIDEHASH_CHECKOUT_HOSTS)
-    ).toEqual({
-      safeUrl: null,
-      blocked: true,
-      rejectedHost: "tidehash.com",
+      rejectedHost: "pay.infinity-hash.io",
       reason: "non_https",
     });
     expect(
@@ -180,13 +159,13 @@ describe("Execution Wallet Cap Math & Conversion Helpers", () => {
     });
     expect(
       validateCheckoutUrl(
-        "https://user:pass@tidehash.com/pay",
+        "https://user:pass@pay.infinity-hash.io/i/abc",
         DEFAULT_ALLOWED_TIDEHASH_CHECKOUT_HOSTS
       )
     ).toEqual({
       safeUrl: null,
       blocked: true,
-      rejectedHost: "tidehash.com",
+      rejectedHost: "pay.infinity-hash.io",
       reason: "credentials_not_allowed",
     });
     expect(
@@ -212,20 +191,31 @@ describe("Execution Wallet Cap Math & Conversion Helpers", () => {
       reason: "empty",
     });
 
-    // parseAllowedHosts strips trailing dots, lowercases, drops wildcards/empty/Infinity Hash
+    // Custom TIDEHASH_ALLOWED_CHECKOUT_HOSTS env override works and rejects wildcards
+    const customEnvHosts = getAllowedTideHashCheckoutHosts({
+      TIDEHASH_ALLOWED_CHECKOUT_HOSTS:
+        " Pay.TideHash.com. , *.infinity-hash.io , pay.infinity-hash.io ",
+    });
+    expect(customEnvHosts).toEqual(["pay.tidehash.com", "pay.infinity-hash.io"]);
+    expect(
+      isApprovedTideHashCheckoutUrl("https://pay.tidehash.com/i/123", customEnvHosts)
+    ).toBe(true);
+    expect(
+      isApprovedTideHashCheckoutUrl("https://evil.infinity-hash.io/i/123", customEnvHosts)
+    ).toBe(false);
+
+    // parseAllowedHosts strips trailing dots, lowercases, and drops wildcards/empty
     expect(
       parseAllowedHosts(
-        " Pay.TideHash.com. , *.tidehash.com , , infinity-hash.io , sub.infinity-hash.io , tidehash.com ",
+        " Pay.Infinity-Hash.io. , *.tidehash.com , , tidehash.com ",
         DEFAULT_ALLOWED_TIDEHASH_CHECKOUT_HOSTS
       )
-    ).toEqual(["pay.tidehash.com", "tidehash.com"]);
-    expect(parseAllowedHosts("*.tidehash.com, *", DEFAULT_ALLOWED_TIDEHASH_CHECKOUT_HOSTS)).toEqual(
-      []
-    );
+    ).toEqual(["pay.infinity-hash.io", "tidehash.com"]);
+    expect(
+      parseAllowedHosts("*.infinity-hash.io, *", DEFAULT_ALLOWED_TIDEHASH_CHECKOUT_HOSTS)
+    ).toEqual([]);
     expect(parseAllowedHosts(undefined, DEFAULT_ALLOWED_TIDEHASH_CHECKOUT_HOSTS)).toEqual([
-      "tidehash.com",
-      "www.tidehash.com",
-      "pay.tidehash.com",
+      "pay.infinity-hash.io",
     ]);
 
     // BTCPay checkout host extraction and validation
@@ -237,13 +227,10 @@ describe("Execution Wallet Cap Math & Conversion Helpers", () => {
       getAllowedBtcPayCheckoutHosts({ NEXT_PUBLIC_BTCPAY_CHECKOUT_HOST: "pay.arcxbt.net." })
     ).toEqual(["pay.arcxbt.net"]);
     expect(
-      getAllowedBtcPayCheckoutHosts({ BTCPAY_SERVER_URL: "https://pay.infinity-hash.io" })
-    ).toEqual([]);
-    expect(
       isApprovedBtcPayCheckoutUrl("https://btcpay.arcxbt.net/i/abc", ["btcpay.arcxbt.net"])
     ).toBe(true);
     expect(
-      isApprovedBtcPayCheckoutUrl("https://pay.infinity-hash.io/i/abc", ["btcpay.arcxbt.net"])
+      isApprovedBtcPayCheckoutUrl("https://evil.example/i/abc", ["btcpay.arcxbt.net"])
     ).toBe(false);
     expect(isApprovedBtcPayCheckoutUrl("https://btcpay.arcxbt.net/i/abc", [])).toBe(false);
   });

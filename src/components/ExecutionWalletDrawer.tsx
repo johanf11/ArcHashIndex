@@ -7,7 +7,11 @@ import {
   PrepaidBalanceDepositCard,
   TideHashTopupInvoiceCard,
 } from "./DepositPaymentCard";
-import { MAX_PREPAID_BALANCE_USD } from "@/lib/execution-wallet";
+import {
+  MAX_PREPAID_BALANCE_USD,
+  TIDEHASH_TOPUP_MAX_USD,
+  TIDEHASH_TOPUP_MIN_USD,
+} from "@/lib/execution-wallet";
 import { formatUtcTimestamp } from "@/lib/format";
 import { ARC_POOL_CONFIG } from "@/lib/pool-config";
 import type {
@@ -66,7 +70,8 @@ export interface ExecutionWalletDrawerProps {
   adminOverview: PartnerDeskOverviewPayload | null;
   adminTopupInvoice: TideHashTopupInvoice | null;
   adminTopupBusy: boolean;
-  onRequestAdminTopup: (amountUsd: number, currency: string) => Promise<void>;
+  onRequestAdminTopup: (amountUsd: number, payMethod: string) => Promise<void>;
+  onCheckAdminTopupSettlement?: (invoiceId?: string | null) => Promise<unknown>;
   onRefreshAdminOverview: () => Promise<void>;
   onDismissAdminInvoice: () => void;
   drawerNotice: { tone: "info" | "success" | "warn" | "error"; title: string; detail?: string } | null;
@@ -100,6 +105,7 @@ export function ExecutionWalletDrawer({
   adminTopupInvoice,
   adminTopupBusy,
   onRequestAdminTopup,
+  onCheckAdminTopupSettlement,
   onRefreshAdminOverview,
   onDismissAdminInvoice,
   drawerNotice,
@@ -114,7 +120,8 @@ export function ExecutionWalletDrawer({
   const [defaultsSaved, setDefaultsSaved] = useState(false);
 
   const [adminAmount, setAdminAmount] = useState("100");
-  const [adminCurrency, setAdminCurrency] = useState("USDC");
+  const [adminPayMethod, setAdminPayMethod] = useState<"BTC" | "XBT">("BTC");
+  const [adminAmountError, setAdminAmountError] = useState<string | null>(null);
 
   useEffect(() => {
     if (open) {
@@ -650,9 +657,18 @@ export function ExecutionWalletDrawer({
                 onSubmit={(e) => {
                   e.preventDefault();
                   const amt = Number(adminAmount);
-                  if (Number.isFinite(amt) && amt > 0) {
-                    void onRequestAdminTopup(amt, adminCurrency);
+                  if (
+                    !Number.isFinite(amt) ||
+                    amt < TIDEHASH_TOPUP_MIN_USD ||
+                    amt > TIDEHASH_TOPUP_MAX_USD
+                  ) {
+                    setAdminAmountError(
+                      `Enter a top-up amount between $${TIDEHASH_TOPUP_MIN_USD} and $${TIDEHASH_TOPUP_MAX_USD.toLocaleString("en-US")}.`
+                    );
+                    return;
                   }
+                  setAdminAmountError(null);
+                  void onRequestAdminTopup(amt, adminPayMethod);
                 }}
                 className="space-y-4 rounded-xl border border-hairline bg-surface-elevated p-4"
               >
@@ -665,15 +681,19 @@ export function ExecutionWalletDrawer({
                       htmlFor="drawer-admin-topup-amount"
                       className="block text-xs font-medium text-muted"
                     >
-                      Top-Up Amount (USD)
+                      Top-Up Amount (USD · $5–$100k)
                     </label>
                     <input
                       id="drawer-admin-topup-amount"
                       type="number"
-                      min="1"
-                      step="1"
+                      min={TIDEHASH_TOPUP_MIN_USD}
+                      max={TIDEHASH_TOPUP_MAX_USD}
+                      step="0.01"
                       value={adminAmount}
-                      onChange={(e) => setAdminAmount(e.target.value)}
+                      onChange={(e) => {
+                        setAdminAmount(e.target.value);
+                        setAdminAmountError(null);
+                      }}
                       className="h-9 w-full rounded-lg border border-hairline bg-canvas px-3 font-mono text-xs text-ink tabular-nums focus:border-baton focus:bg-surface-elevated focus:outline-none"
                     />
                   </div>
@@ -682,20 +702,30 @@ export function ExecutionWalletDrawer({
                       htmlFor="drawer-admin-topup-currency"
                       className="block text-xs font-medium text-muted"
                     >
-                      Settlement Asset
+                      Pay Method (On-Chain)
                     </label>
                     <select
                       id="drawer-admin-topup-currency"
-                      value={adminCurrency}
-                      onChange={(e) => setAdminCurrency(e.target.value)}
+                      value={adminPayMethod}
+                      onChange={(e) =>
+                        setAdminPayMethod(e.target.value === "XBT" ? "XBT" : "BTC")
+                      }
                       className="h-9 w-full rounded-lg border border-hairline bg-canvas px-3 font-mono text-xs text-ink focus:border-baton focus:bg-surface-elevated focus:outline-none"
                     >
-                      <option value="USDC">USDC</option>
-                      <option value="BTC">BTC</option>
-                      <option value="XBT">XBT</option>
+                      <option value="BTC">BTC (On-Chain)</option>
+                      <option value="XBT">XBT (On-Chain)</option>
                     </select>
                   </div>
                 </div>
+                {adminAmountError && (
+                  <p role="alert" className="text-xs font-medium text-status-critical">
+                    {adminAmountError}
+                  </p>
+                )}
+                <p className="text-[11px] leading-relaxed text-muted">
+                  TideHash Partner API top-ups support on-chain BTC and XBT only (USDC is web-only
+                  on TideHash). Bounds: $5–$100,000; the $500/day cap applies to order spend only.
+                </p>
                 <button
                   type="submit"
                   disabled={adminTopupBusy || !adminOverview?.configured}
@@ -708,7 +738,13 @@ export function ExecutionWalletDrawer({
               {adminTopupInvoice && (
                 <TideHashTopupInvoiceCard
                   invoice={adminTopupInvoice}
-                  onCheckSettlement={() => void onRefreshAdminOverview()}
+                  onCheckSettlement={() =>
+                    void (onCheckAdminTopupSettlement
+                      ? onCheckAdminTopupSettlement(
+                          adminTopupInvoice.invoice_id ?? adminTopupInvoice.id
+                        )
+                      : onRefreshAdminOverview())
+                  }
                   onDismiss={onDismissAdminInvoice}
                 />
               )}

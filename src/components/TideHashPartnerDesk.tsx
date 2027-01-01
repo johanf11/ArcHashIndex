@@ -17,6 +17,8 @@ import {
   MAX_ORDER_USD,
   MAX_PREPAID_BALANCE_USD,
   OPERATOR_TOPUP_PRESETS_USD,
+  TIDEHASH_TOPUP_MAX_USD,
+  TIDEHASH_TOPUP_MIN_USD,
 } from "@/lib/execution-wallet";
 import { formatUtcTimestamp } from "@/lib/format";
 import { ARC_POOL_CONFIG } from "@/lib/pool-config";
@@ -92,7 +94,10 @@ export interface TideHashPartnerDeskProps {
   adminTopupInvoice: TideHashTopupInvoice | null;
   adminTopupBusy: boolean;
   onRefreshAdminOverview: () => Promise<void>;
-  onRequestAdminTopup: (amountUsd: number, currency: string) => Promise<void>;
+  onRequestAdminTopup: (amountUsd: number, payMethod: string) => Promise<void>;
+  onCheckAdminTopupSettlement?: (
+    invoiceId?: string | null
+  ) => Promise<{ settled: boolean; message: string } | null>;
   onDismissAdminInvoice: () => void;
 }
 
@@ -233,6 +238,7 @@ export function TideHashPartnerDesk({
   adminTopupBusy,
   onRefreshAdminOverview,
   onRequestAdminTopup,
+  onCheckAdminTopupSettlement,
   onDismissAdminInvoice,
 }: TideHashPartnerDeskProps) {
   const isOperator = mode === "operator" && Boolean(adminCodeSession);
@@ -267,7 +273,7 @@ export function TideHashPartnerDesk({
 
   // Operator master top-up form fields
   const [topupAmountUsd, setTopupAmountUsd] = useState("100");
-  const [topupCurrency, setTopupCurrency] = useState("USDC");
+  const [topupPayMethod, setTopupPayMethod] = useState<"BTC" | "XBT">("BTC");
 
   // Pro prepaid deposit submission busy indicator
   const [submittingProDeposit, setSubmittingProDeposit] = useState(false);
@@ -625,17 +631,43 @@ export function TideHashPartnerDesk({
   async function handleAdminTopupSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const amount = Number(topupAmountUsd);
-    if (!Number.isFinite(amount) || amount <= 0) {
+    if (
+      !Number.isFinite(amount) ||
+      amount < TIDEHASH_TOPUP_MIN_USD ||
+      amount > TIDEHASH_TOPUP_MAX_USD
+    ) {
       setNotice({
         tone: "warn",
         title: "Invalid top-up amount",
-        detail: "Enter a positive USD top-up amount.",
+        detail: `Enter a USD top-up amount between $${TIDEHASH_TOPUP_MIN_USD} and $${TIDEHASH_TOPUP_MAX_USD.toLocaleString("en-US")}.`,
       });
       return;
     }
     setNotice(null);
-    await onRequestAdminTopup(amount, topupCurrency);
+    await onRequestAdminTopup(amount, topupPayMethod);
     await fetchAdminLedger();
+  }
+
+  async function handleCheckTopupSettlement() {
+    if (!adminTopupInvoice) {
+      await handleRefreshAll();
+      return;
+    }
+    if (onCheckAdminTopupSettlement) {
+      const result = await onCheckAdminTopupSettlement(
+        adminTopupInvoice.invoice_id ?? adminTopupInvoice.id
+      );
+      if (result) {
+        setNotice({
+          tone: result.settled ? "success" : "info",
+          title: result.settled ? "Top-up settled" : "Awaiting settlement",
+          detail: result.message,
+        });
+      }
+      await fetchAdminLedger();
+      return;
+    }
+    await handleRefreshAll();
   }
 
   async function handleReviewInvoice(
@@ -1816,13 +1848,14 @@ export function TideHashPartnerDesk({
                                 htmlFor="th-topup-amount"
                                 className="block text-xs font-medium text-muted"
                               >
-                                Top-Up Amount (USD)
+                                Top-Up Amount (USD · $5–$100k)
                               </label>
                               <input
                                 id="th-topup-amount"
                                 type="number"
-                                min="1"
-                                step="1"
+                                min={TIDEHASH_TOPUP_MIN_USD}
+                                max={TIDEHASH_TOPUP_MAX_USD}
+                                step="0.01"
                                 value={topupAmountUsd}
                                 onChange={(e) => setTopupAmountUsd(e.target.value)}
                                 className="h-9 w-full rounded-lg border border-hairline bg-surface-elevated px-3 font-mono text-xs text-ink tabular-nums focus:border-baton focus:outline-none"
@@ -1834,17 +1867,18 @@ export function TideHashPartnerDesk({
                                 htmlFor="th-topup-currency"
                                 className="block text-xs font-medium text-muted"
                               >
-                                Settlement Asset
+                                Pay Method (On-Chain)
                               </label>
                               <select
                                 id="th-topup-currency"
-                                value={topupCurrency}
-                                onChange={(e) => setTopupCurrency(e.target.value)}
+                                value={topupPayMethod}
+                                onChange={(e) =>
+                                  setTopupPayMethod(e.target.value === "XBT" ? "XBT" : "BTC")
+                                }
                                 className="h-9 w-full rounded-lg border border-hairline bg-surface-elevated px-3 font-mono text-xs text-ink focus:border-baton focus:outline-none"
                               >
-                                <option value="USDC">USDC</option>
-                                <option value="BTC">BTC</option>
-                                <option value="XBT">XBT</option>
+                                <option value="BTC">BTC (On-Chain)</option>
+                                <option value="XBT">XBT (On-Chain)</option>
                               </select>
                             </div>
 
@@ -1867,12 +1901,17 @@ export function TideHashPartnerDesk({
                               </button>
                             </div>
                           </div>
+                          <p className="text-[11px] leading-relaxed text-muted">
+                            Partner API top-ups support on-chain BTC and XBT only (USDC is web-only
+                            on TideHash). Bounds: $5–$100,000; the $500/day cap applies to order
+                            spend only, not master balance top-ups.
+                          </p>
                         </form>
 
                         {adminTopupInvoice && (
                           <TideHashTopupInvoiceCard
                             invoice={adminTopupInvoice}
-                            onCheckSettlement={() => void handleRefreshAll()}
+                            onCheckSettlement={() => void handleCheckTopupSettlement()}
                             onDismiss={onDismissAdminInvoice}
                           />
                         )}

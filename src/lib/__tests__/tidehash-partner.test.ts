@@ -7,7 +7,9 @@ import {
   buildListingDeepLink,
 } from "@/lib/pro-queries";
 import {
+  findSettledTopupLedgerEntry,
   generateIdempotencyKey,
+  normalizeLedgerEntries,
   parseRetryAfterSeconds,
   resetTideHashAuthCircuitBreaker,
   TideHashPartnerClient,
@@ -185,14 +187,16 @@ describe("TideHashPartnerClient", () => {
     const c403Cap = mkClient(
       jsonResponse({ error: "Daily $500 spend cap exceeded for this partner key" }, 403)
     );
-    await expect(c403Cap.client.createTopup({ amount_usd: 100 })).rejects.toMatchObject({
+    await expect(
+      c403Cap.client.createOrder({ price_usd_th_day: 2.0, speed_ths: 100 })
+    ).rejects.toMatchObject({
       status: 403,
       code: "DAILY_CAP_REACHED",
       dailyCapResetUtc: "2026-12-31T00:00:00.000Z",
     });
     expect(c403Cap.fetchImpl).toHaveBeenCalledTimes(1);
 
-    const c403Other = mkClient(jsonResponse({ error: "Missing orders:write permission" }, 403));
+    const c403Other = mkClient(jsonResponse({ error: "Missing balance:topup permission" }, 403));
     await expect(c403Other.client.createTopup({ amount_usd: 100 })).rejects.toMatchObject({
       status: 403,
       code: "FORBIDDEN",
@@ -355,7 +359,19 @@ describe("TideHashPartnerClient", () => {
         });
       }
       if (url.endsWith("/api/v1/balance/topup")) {
-        return jsonResponse({ id: "top_1", amount_usd: 150, currency: "USDC", status: "pending" });
+        return jsonResponse(
+          {
+            ok: true,
+            invoice_id: "VRes6SMjhp95geFQZwdXUc",
+            checkout_url: "https://pay.infinity-hash.io/i/VRes6SMjhp95geFQZwdXUc",
+            amount_cents: 15000,
+            amount_usd: 150,
+            pay_method: "BTC",
+            status: "New",
+            created_at: "2027-01-01T15:30:00Z",
+          },
+          201
+        );
       }
       return jsonResponse({}, 404);
     });
@@ -383,16 +399,23 @@ describe("TideHashPartnerClient", () => {
     expect(cancelled.dry_run).toBe(false);
     expect(cancelled.state).toBe("cancelled");
 
-    const topup = await client.createTopup({ amount_usd: 150, currency: "USDC" });
-    expect(topup.id).toBe("top_1");
+    const topup = await client.createTopup({ amount_usd: 150, pay_method: "BTC" });
+    expect(topup.id).toBe("VRes6SMjhp95geFQZwdXUc");
+    expect(topup.invoice_id).toBe("VRes6SMjhp95geFQZwdXUc");
 
-    const postRequests = requests.filter((r) => r.method === "POST");
-    expect(postRequests).toHaveLength(5);
-    for (const req of postRequests) {
+    const orderPostRequests = requests.filter(
+      (r) => r.method === "POST" && !r.url.endsWith("/api/v1/balance/topup")
+    );
+    expect(orderPostRequests).toHaveLength(4);
+    for (const req of orderPostRequests) {
       expect(req.idempotencyKey).toBeTruthy();
       expect(req.idempotencyKey!.length).toBeLessThanOrEqual(128);
       expect(req.idempotencyKey).not.toMatch(/\s/);
     }
+    const topupRequest = requests.find((r) => r.url.endsWith("/api/v1/balance/topup"));
+    expect(topupRequest).toBeDefined();
+    expect(topupRequest!.idempotencyKey).toBeNull();
+    expect(topupRequest!.body).toEqual({ amount_cents: 15000, pay_method: "BTC" });
     expect(requests.some((r) => r.url.endsWith("/cancel?dry_run=1"))).toBe(true);
     expect(requests.some((r) => r.url.endsWith("/cancel"))).toBe(true);
   });
@@ -415,67 +438,158 @@ describe("TideHashPartnerClient", () => {
     });
   });
 
-  it("suppresses Infinity Hash checkout URLs in createTopup, preserves direct deposit fields, and omits raw payload", async () => {
+  it("sends confirmed { amount_cents, pay_method } top-up payload, parses TideHash 201 response, allows pay.infinity-hash.io, and omits raw", async () => {
+    let sentBody: unknown = null;
+    let sentIdempotencyHeader: string | null = null;
+    const fetchImpl = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const headers = new Headers(init?.headers);
+      sentIdempotencyHeader = headers.get("Idempotency-Key");
+      sentBody = init?.body ? JSON.parse(String(init.body)) : null;
+      return jsonResponse(
+        {
+          ok: true,
+          invoice_id: "VRes6SMjhp95geFQZwdXUc",
+          checkout_url: "https://pay.infinity-hash.io/i/VRes6SMjhp95geFQZwdXUc",
+          amount_cents: 10000,
+          amount_usd: 100,
+          pay_method: "BTC",
+          status: "New",
+          created_at: "2027-01-01T15:30:00Z",
+          internal_debug: "must-not-leak",
+        },
+        201
+      );
+    });
+
+    const client = new TideHashPartnerClient({ apiKey: "th_secret_topup", fetchImpl });
+    const topup = await client.createTopup({
+      amount_cents: 10000,
+      amount_usd: 999,
+      pay_method: "BTC",
+    });
+
+    expect(sentBody).toEqual({ amount_cents: 10000, pay_method: "BTC" });
+    expect(sentIdempotencyHeader).toBeNull();
+    expect(topup.id).toBe("VRes6SMjhp95geFQZwdXUc");
+    expect(topup.invoice_id).toBe("VRes6SMjhp95geFQZwdXUc");
+    expect(topup.amount_cents).toBe(10000);
+    expect(topup.amount_usd).toBe(100);
+    expect(topup.pay_method).toBe("BTC");
+    expect(topup.currency).toBe("BTC");
+    expect(topup.status).toBe("New");
+    expect(topup.payment_address).toBeNull();
+    expect(topup.payment_amount).toBeNull();
+    expect(topup.payment_url).toBe("https://pay.infinity-hash.io/i/VRes6SMjhp95geFQZwdXUc");
+    expect(topup.checkout_url).toBe("https://pay.infinity-hash.io/i/VRes6SMjhp95geFQZwdXUc");
+    expect(topup.checkout_url_suppressed).toBe(false);
+    expect(topup.suppressed_checkout_host).toBeNull();
+    expect(topup.warning).toBeNull();
+    expect(topup.created_at).toBe("2027-01-01T15:30:00Z");
+    expect(topup.expires_at).toBe("2027-01-01T16:30:00.000Z");
+    expect(topup.expires_at_estimated).toBe(true);
+    expect("raw" in topup).toBe(false);
+  });
+
+  it("validates top-up pay_method (rejects USDC) and amount bounds ($5-$100,000) before making network calls", async () => {
+    const fetchImpl = vi.fn();
+    const client = new TideHashPartnerClient({ apiKey: "th_secret_topup", fetchImpl });
+
+    await expect(client.createTopup({ amount_usd: 100, pay_method: "USDC" })).rejects.toThrow(
+      TideHashValidationError
+    );
+    await expect(client.createTopup({ amount_usd: 100, currency: "USDC" })).rejects.toThrow(
+      /USDC is not supported/i
+    );
+    await expect(client.createTopup({ amount_usd: 4.99, pay_method: "BTC" })).rejects.toThrow(
+      TideHashValidationError
+    );
+    await expect(client.createTopup({ amount_cents: 499, pay_method: "XBT" })).rejects.toThrow(
+      TideHashValidationError
+    );
+    await expect(
+      client.createTopup({ amount_cents: 10_000_001, pay_method: "BTC" })
+    ).rejects.toThrow(TideHashValidationError);
+    await expect(
+      client.createTopup({ amount_usd: 100_000.01, pay_method: "XBT-CHAIN" })
+    ).rejects.toThrow(TideHashValidationError);
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it("suppresses unallowlisted checkout URLs in createTopup and omits raw payload", async () => {
     const fetchImpl = vi.fn(async () =>
-      jsonResponse({
-        id: "top_ih_1",
-        amount_usd: 250,
-        currency: "USDC",
-        network: "base",
-        status: "pending",
-        payment_address: "0x1234567890abcdef1234567890abcdef12345678",
-        payment_amount: 250,
-        payment_url: "https://pay.infinity-hash.io/i/123",
-        expires_at: "2027-01-02T00:00:00.000Z",
-        internal_debug: "must-not-leak",
-      })
+      jsonResponse(
+        {
+          ok: true,
+          invoice_id: "inv_evil_1",
+          checkout_url: "https://evil.example/i/123",
+          amount_cents: 25000,
+          amount_usd: 250,
+          pay_method: "XBT",
+          status: "New",
+          created_at: "2027-01-01T15:30:00Z",
+          internal_debug: "must-not-leak",
+        },
+        201
+      )
     );
 
     const client = new TideHashPartnerClient({ apiKey: "th_secret_topup", fetchImpl });
     const topup = await client.createTopup({
       amount_usd: 250,
-      currency: "USDC",
-      network: "base",
+      pay_method: "XBT",
     });
 
-    expect(topup.id).toBe("top_ih_1");
+    expect(topup.invoice_id).toBe("inv_evil_1");
+    expect(topup.amount_cents).toBe(25000);
     expect(topup.amount_usd).toBe(250);
-    expect(topup.currency).toBe("USDC");
-    expect(topup.network).toBe("base");
-    expect(topup.payment_address).toBe("0x1234567890abcdef1234567890abcdef12345678");
-    expect(topup.payment_amount).toBe(250);
+    expect(topup.pay_method).toBe("XBT");
     expect(topup.payment_url).toBeNull();
+    expect(topup.checkout_url).toBeNull();
     expect(topup.checkout_url_suppressed).toBe(true);
-    expect(topup.suppressed_checkout_host).toBe("pay.infinity-hash.io");
+    expect(topup.suppressed_checkout_host).toBe("evil.example");
     expect(topup.warning).toBeTruthy();
-    expect(topup.warning).toContain("pay.infinity-hash.io");
-    expect(topup.warning).toContain("Infinity Hash");
+    expect(topup.warning).toContain("evil.example");
     expect("raw" in topup).toBe(false);
   });
 
-  it("preserves approved TideHash checkout URLs in createTopup and omits raw payload", async () => {
-    const fetchImpl = vi.fn(async () =>
-      jsonResponse({
-        id: "top_th_1",
-        amount_usd: 100,
-        currency: "BTC",
-        status: "pending",
-        payment_address: "bc1qapprovedaddress123",
-        payment_amount: 0.0015,
-        payment_url: "https://tidehash.com/pay/123",
-        expires_at: "2027-01-02T00:00:00.000Z",
-      })
-    );
+  it("matches settled partner top-up entries in normalized TideHash ledger responses", () => {
+    const entries = normalizeLedgerEntries({
+      entries: [
+        {
+          id: "led_1",
+          kind: "order_debit",
+          amount_cents: -5000,
+          balance_after_cents: 5000,
+          ref_type: "order",
+          ref_id: "ord_123",
+          created_at: "2027-01-01T15:45:00Z",
+        },
+        {
+          id: "led_2",
+          kind: "topup",
+          amount_cents: 10000,
+          balance_after_cents: 10000,
+          ref_type: "partner_topup",
+          ref_id: "VRes6SMjhp95geFQZwdXUc",
+          created_at: "2027-01-01T15:40:00Z",
+        },
+      ],
+    });
 
-    const client = new TideHashPartnerClient({ apiKey: "th_secret_topup", fetchImpl });
-    const topup = await client.createTopup({ amount_usd: 100, currency: "BTC" });
-
-    expect(topup.payment_url).toBe("https://tidehash.com/pay/123");
-    expect(topup.checkout_url_suppressed).toBe(false);
-    expect(topup.suppressed_checkout_host).toBeNull();
-    expect(topup.warning).toBeNull();
-    expect(topup.payment_address).toBe("bc1qapprovedaddress123");
-    expect(topup.payment_amount).toBe(0.0015);
-    expect("raw" in topup).toBe(false);
+    expect(entries).toHaveLength(2);
+    expect(entries[0]).toMatchObject({
+      kind: "order_debit",
+      amount_usd: -50,
+      order_id: "ord_123",
+    });
+    const matched = findSettledTopupLedgerEntry(entries, "VRes6SMjhp95geFQZwdXUc");
+    expect(matched).toMatchObject({
+      id: "led_2",
+      kind: "topup",
+      ref_type: "partner_topup",
+      ref_id: "VRes6SMjhp95geFQZwdXUc",
+      amount_usd: 100,
+    });
+    expect(findSettledTopupLedgerEntry(entries, "unknown_inv")).toBeNull();
   });
 });

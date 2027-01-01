@@ -1,6 +1,10 @@
 import crypto from "node:crypto";
 import {
   getAllowedTideHashCheckoutHosts,
+  TIDEHASH_TOPUP_EXPIRY_MINUTES,
+  TIDEHASH_TOPUP_MAX_CENTS,
+  TIDEHASH_TOPUP_MIN_CENTS,
+  TIDEHASH_TOPUP_PAY_METHODS,
   validateCheckoutUrl,
 } from "./execution-wallet";
 import { buildTideHashMarketplaceUrl, TIDEHASH_REFERRAL_CODE } from "./mrr-links";
@@ -12,6 +16,7 @@ import type {
   PartnerOrderSummary,
   PartnerReferralsSummary,
   TideHashPartnerOrderState,
+  TideHashTopupPayMethod,
 } from "./types";
 
 export const TIDEHASH_PARTNER_BASE_URL = "https://tidehash.com";
@@ -363,26 +368,131 @@ export interface TideHashStatusResponse {
   [key: string]: unknown;
 }
 
-export interface TideHashTopupRequest {
-  amount_usd: number;
+export interface TideHashTopupInput {
+  amount_cents?: number;
+  amount_usd?: number;
+  pay_method?: TideHashTopupPayMethod | string;
+  /** Legacy alias for pay_method (accepted for BTC/XBT; USDC is rejected). */
   currency?: string;
-  network?: string;
-  reference?: string;
 }
+
+export type TideHashTopupRequest = TideHashTopupInput;
 
 export interface TideHashTopupResponse {
   id: string | null;
+  invoice_id: string | null;
+  amount_cents: number | null;
   amount_usd: number | null;
+  pay_method: string | null;
   currency: string | null;
   network: string | null;
   status: string | null;
   payment_address: string | null;
   payment_amount: number | null;
   payment_url: string | null;
+  checkout_url: string | null;
   checkout_url_suppressed: boolean;
   suppressed_checkout_host: string | null;
   warning: string | null;
+  created_at: string | null;
   expires_at: string | null;
+  expires_at_estimated: boolean;
+}
+
+const VALID_TOPUP_PAY_METHODS = new Set<string>(TIDEHASH_TOPUP_PAY_METHODS);
+
+export function normalizeTideHashTopupPayMethod(
+  raw: string | null | undefined
+): TideHashTopupPayMethod {
+  if (raw === undefined || raw === null || raw.trim() === "") {
+    return "BTC";
+  }
+  const normalized = raw.trim().toUpperCase();
+  if (normalized === "USDC" || normalized.startsWith("USDC")) {
+    throw new TideHashValidationError(
+      "USDC is not supported on TideHash Partner API /api/v1/balance/topup (web orders only). Partner API top-ups support on-chain BTC (BTC / BTC-CHAIN) and XBT (XBT / XBT-CHAIN) only."
+    );
+  }
+  if (VALID_TOPUP_PAY_METHODS.has(normalized)) {
+    return normalized as TideHashTopupPayMethod;
+  }
+  throw new TideHashValidationError(
+    `Unsupported pay_method '${raw.trim()}'. TideHash Partner API top-ups support on-chain BTC, BTC-CHAIN, XBT, or XBT-CHAIN only.`
+  );
+}
+
+export function resolveTideHashTopupAmount(input: {
+  amount_cents?: number;
+  amount_usd?: number;
+}): { amountCents: number; amountUsd: number } {
+  let amountCents: number | null = null;
+
+  if (input.amount_cents !== undefined && input.amount_cents !== null) {
+    if (typeof input.amount_cents !== "number" || !Number.isFinite(input.amount_cents)) {
+      throw new TideHashValidationError(
+        "Top-up amount_cents must be a finite integer between 500 ($5.00) and 10,000,000 ($100,000.00)."
+      );
+    }
+    if (input.amount_cents > 0) {
+      if (!Number.isInteger(input.amount_cents)) {
+        throw new TideHashValidationError("Top-up amount_cents must be an integer number of cents.");
+      }
+      amountCents = input.amount_cents;
+    } else if (input.amount_usd === undefined || input.amount_usd === null) {
+      throw new TideHashValidationError(
+        "Top-up amount must be between $5.00 (500 cents) and $100,000.00 (10,000,000 cents)."
+      );
+    }
+  }
+
+  if (amountCents === null) {
+    if (input.amount_usd === undefined || input.amount_usd === null) {
+      throw new TideHashValidationError(
+        "Top-up requires amount_cents or amount_usd between $5.00 (500 cents) and $100,000.00 (10,000,000 cents)."
+      );
+    }
+    if (
+      typeof input.amount_usd !== "number" ||
+      !Number.isFinite(input.amount_usd) ||
+      input.amount_usd <= 0
+    ) {
+      throw new TideHashValidationError(
+        "Top-up amount_usd must be a positive number between $5.00 and $100,000.00."
+      );
+    }
+    amountCents = Math.round(input.amount_usd * 100);
+  }
+
+  if (amountCents < TIDEHASH_TOPUP_MIN_CENTS || amountCents > TIDEHASH_TOPUP_MAX_CENTS) {
+    throw new TideHashValidationError(
+      "Top-up amount must be between $5.00 (500 cents) and $100,000.00 (10,000,000 cents)."
+    );
+  }
+
+  return {
+    amountCents,
+    amountUsd: Number((amountCents / 100).toFixed(2)),
+  };
+}
+
+export function findSettledTopupLedgerEntry(
+  entries: readonly PartnerLedgerEntry[],
+  invoiceId: string
+): PartnerLedgerEntry | null {
+  const target = invoiceId.trim();
+  if (!target) return null;
+  return (
+    entries.find((entry) => {
+      const entryKind = (entry.kind ?? entry.type ?? "").toLowerCase();
+      const entryRefType = (entry.ref_type ?? "").toLowerCase();
+      const entryRefId = (entry.ref_id ?? entry.reference ?? "").trim();
+      return (
+        entryKind === "topup" &&
+        entryRefType === "partner_topup" &&
+        entryRefId === target
+      );
+    }) ?? null
+  );
 }
 
 export interface TideHashCreateOrderRequest {
@@ -422,24 +532,35 @@ export function normalizeBalanceSummary(
   const nested = asRecord(rec.balance ?? rec.account ?? rec.data);
   const src = Object.keys(nested).length > 0 ? { ...rec, ...nested } : rec;
 
+  const balanceCents = num(src.balance_cents) ?? num(src.available_cents);
   const balanceUsd =
     num(src.balance_usd) ??
     num(src.available_usd) ??
     num(src.prepaid_usd) ??
     num(src.available_balance_usd) ??
-    num(src.balance);
+    num(src.balance) ??
+    (balanceCents !== null ? Number((balanceCents / 100).toFixed(2)) : null);
 
+  const dailyCapCents = num(src.daily_cap_cents) ?? num(src.daily_limit_cents);
   const dailyCapUsd =
     num(src.daily_cap_usd) ??
     num(src.daily_limit_usd) ??
     num(src.spend_cap_usd) ??
-    TIDEHASH_DAILY_SPEND_CAP_USD;
+    (dailyCapCents !== null ? Number((dailyCapCents / 100).toFixed(2)) : TIDEHASH_DAILY_SPEND_CAP_USD);
 
+  const dailySpentCents = num(src.daily_spent_cents) ?? num(src.spent_today_cents);
   const dailySpentUsd =
-    num(src.daily_spent_usd) ?? num(src.spent_today_usd) ?? num(src.today_spent_usd);
+    num(src.daily_spent_usd) ??
+    num(src.spent_today_usd) ??
+    num(src.today_spent_usd) ??
+    (dailySpentCents !== null ? Number((dailySpentCents / 100).toFixed(2)) : null);
 
+  const explicitRemainingCents = num(src.daily_remaining_cents) ?? num(src.remaining_today_cents);
   const explicitRemaining =
-    num(src.daily_remaining_usd) ?? num(src.remaining_today_usd) ?? num(src.remaining_daily_usd);
+    num(src.daily_remaining_usd) ??
+    num(src.remaining_today_usd) ??
+    num(src.remaining_daily_usd) ??
+    (explicitRemainingCents !== null ? Number((explicitRemainingCents / 100).toFixed(2)) : null);
 
   const dailyRemainingUsd =
     explicitRemaining !== null
@@ -475,13 +596,30 @@ export function normalizeLedgerEntries(raw: unknown): PartnerLedgerEntry[] {
 
   return items.map((item, idx) => {
     const row = asRecord(item);
+    const kind = (str(row.kind) ?? str(row.type) ?? "entry").toLowerCase();
+    const refType = str(row.ref_type);
+    const refId = str(row.ref_id);
+    const amountCents = num(row.amount_cents);
+    const amountUsd =
+      num(row.amount_usd) ??
+      num(row.amount) ??
+      (amountCents !== null ? Number((amountCents / 100).toFixed(2)) : null);
+    const balanceAfterCents = num(row.balance_after_cents);
+    const balanceAfterUsd =
+      num(row.balance_after_usd) ??
+      num(row.balance_after) ??
+      (balanceAfterCents !== null ? Number((balanceAfterCents / 100).toFixed(2)) : null);
     return {
       id: str(row.id) ?? str(row.entry_id) ?? `ledger-${idx}`,
-      type: (str(row.type) ?? str(row.kind) ?? "entry").toLowerCase(),
-      amount_usd: num(row.amount_usd) ?? num(row.amount),
-      balance_after_usd: num(row.balance_after_usd) ?? num(row.balance_after),
-      order_id: str(row.order_id),
-      reference: str(row.reference) ?? str(row.note) ?? str(row.description),
+      type: kind,
+      kind,
+      amount_usd: amountUsd,
+      amount_cents: amountCents,
+      balance_after_usd: balanceAfterUsd,
+      order_id: str(row.order_id) ?? (refType?.toLowerCase() === "order" ? refId : null),
+      ref_type: refType,
+      ref_id: refId,
+      reference: str(row.reference) ?? refId ?? str(row.note) ?? str(row.description),
       created_at: str(row.created_at) ?? str(row.at) ?? str(row.timestamp),
     };
   });
@@ -678,6 +816,7 @@ export class TideHashPartnerClient {
       query?: Record<string, string | number | boolean | undefined | null>;
       body?: unknown;
       idempotencyKey?: string;
+      useIdempotencyKey?: boolean;
     }
   ): Promise<T> {
     assertServerOnly();
@@ -711,11 +850,13 @@ export class TideHashPartnerClient {
     };
 
     if (method === "POST") {
-      idempotencyKey =
-        options.idempotencyKey !== undefined
-          ? validateIdempotencyKey(options.idempotencyKey)
-          : generateIdempotencyKey("arc");
-      headers["Idempotency-Key"] = idempotencyKey;
+      if (options.useIdempotencyKey !== false) {
+        idempotencyKey =
+          options.idempotencyKey !== undefined
+            ? validateIdempotencyKey(options.idempotencyKey)
+            : generateIdempotencyKey("arc");
+        headers["Idempotency-Key"] = idempotencyKey;
+      }
       headers["Content-Type"] = "application/json";
     }
 
@@ -1007,46 +1148,72 @@ export class TideHashPartnerClient {
   }
 
   async createTopup(
-    input: TideHashTopupRequest,
-    options: TideHashMutationOptions = {}
+    input: TideHashTopupInput
   ): Promise<TideHashTopupResponse> {
-    if (!Number.isFinite(input.amount_usd) || input.amount_usd <= 0) {
-      throw new TideHashValidationError("Top-up amount_usd must be a positive number.");
-    }
+    const { amountCents, amountUsd } = resolveTideHashTopupAmount(input);
+    const payMethod = normalizeTideHashTopupPayMethod(input.pay_method ?? input.currency);
+
     const raw = await this.request<Record<string, unknown>>("POST", "/api/v1/balance/topup", {
       scope: ENDPOINT_REQUIRED_SCOPE.createTopup,
       body: {
-        amount_usd: input.amount_usd,
-        ...(input.currency ? { currency: input.currency } : {}),
-        ...(input.network ? { network: input.network } : {}),
-        ...(input.reference ? { reference: input.reference } : {}),
+        amount_cents: amountCents,
+        pay_method: payMethod,
       },
-      idempotencyKey: options.idempotencyKey,
+      useIdempotencyKey: false,
     });
     const rec = asRecord(raw);
-    const rawCheckoutUrl = str(rec.payment_url) ?? str(rec.checkout_url);
+    const invoiceId = str(rec.invoice_id) ?? str(rec.id) ?? str(rec.topup_id);
+    const rawCheckoutUrl = str(rec.checkout_url) ?? str(rec.payment_url);
     const checkoutValidation = validateCheckoutUrl(
       rawCheckoutUrl,
       getAllowedTideHashCheckoutHosts()
     );
     const checkoutUrlSuppressed = rawCheckoutUrl !== null && checkoutValidation.blocked;
     const suppressedHost = checkoutUrlSuppressed ? checkoutValidation.rejectedHost : null;
+    const safeCheckoutUrl = checkoutUrlSuppressed ? null : checkoutValidation.safeUrl;
+
+    const rawAmountUsd = num(rec.amount_usd);
+    const respAmountCents =
+      num(rec.amount_cents) ??
+      (rawAmountUsd !== null ? Math.round(rawAmountUsd * 100) : amountCents);
+    const respAmountUsd =
+      rawAmountUsd ?? Number((respAmountCents / 100).toFixed(2)) ?? amountUsd;
+    const respPayMethod = str(rec.pay_method) ?? str(rec.currency) ?? payMethod;
+    const createdAt = str(rec.created_at);
+    const explicitExpiresAt = str(rec.expires_at);
+    let expiresAt = explicitExpiresAt;
+    let expiresAtEstimated = false;
+    if (!expiresAt && createdAt) {
+      const createdMs = Date.parse(createdAt);
+      if (!Number.isNaN(createdMs)) {
+        expiresAt = new Date(
+          createdMs + TIDEHASH_TOPUP_EXPIRY_MINUTES * 60 * 1000
+        ).toISOString();
+        expiresAtEstimated = true;
+      }
+    }
 
     return {
-      id: str(rec.id) ?? str(rec.topup_id),
-      amount_usd: num(rec.amount_usd) ?? input.amount_usd,
-      currency: str(rec.currency) ?? input.currency ?? null,
-      network: str(rec.network) ?? input.network ?? null,
-      status: str(rec.status),
+      id: invoiceId,
+      invoice_id: invoiceId,
+      amount_cents: respAmountCents,
+      amount_usd: respAmountUsd,
+      pay_method: respPayMethod,
+      currency: respPayMethod,
+      network: str(rec.network),
+      status: str(rec.status) ?? "New",
       payment_address: str(rec.payment_address) ?? str(rec.address),
       payment_amount: num(rec.payment_amount) ?? num(rec.amount),
-      payment_url: checkoutUrlSuppressed ? null : checkoutValidation.safeUrl,
+      payment_url: safeCheckoutUrl,
+      checkout_url: safeCheckoutUrl,
       checkout_url_suppressed: checkoutUrlSuppressed,
       suppressed_checkout_host: suppressedHost,
       warning: checkoutUrlSuppressed
-        ? `Upstream checkout link (${suppressedHost ?? "untrusted host"}) was blocked because it is not an approved TideHash checkout host. Do not send funds to third-party portals like Infinity Hash; verify the direct deposit address and amount with TideHash before paying.`
+        ? `Upstream checkout link (${suppressedHost ?? "untrusted host"}) was blocked because it is not in the approved TideHash checkout host allowlist. Do not send funds to unapproved hosts; verify with TideHash before paying.`
         : null,
-      expires_at: str(rec.expires_at),
+      created_at: createdAt,
+      expires_at: expiresAt,
+      expires_at_estimated: expiresAtEstimated,
     };
   }
 

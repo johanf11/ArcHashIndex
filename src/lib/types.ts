@@ -486,9 +486,13 @@ export interface PartnerCancelPreview {
 export interface PartnerLedgerEntry {
   id: string;
   type: string;
+  kind?: string | null;
   amount_usd: number | null;
+  amount_cents?: number | null;
   balance_after_usd: number | null;
   order_id: string | null;
+  ref_type?: string | null;
+  ref_id?: string | null;
   reference: string | null;
   created_at: string | null;
 }
@@ -623,20 +627,33 @@ export interface ProExecutionOverviewPayload {
   warnings: string[];
 }
 
+export type TideHashTopupPayMethod = "BTC" | "BTC-CHAIN" | "XBT" | "XBT-CHAIN";
+
 export interface TideHashTopupInvoice {
   id: string | null;
+  invoice_id?: string | null;
+  amount_cents?: number | null;
   amount_usd: number | null;
+  pay_method?: string | null;
   currency: string | null;
   network?: string | null;
   status: string | null;
   payment_address: string | null;
   payment_amount: number | null;
   payment_url: string | null;
+  checkout_url?: string | null;
   checkout_url_suppressed?: boolean;
   suppressed_checkout_host?: string | null;
   warning?: string | null;
   expires_at: string | null;
+  expires_at_estimated?: boolean;
   created_at: string;
+}
+
+export interface TideHashTopupSettlementStatus {
+  invoice_id: string;
+  settled: boolean;
+  entry: PartnerLedgerEntry | null;
 }
 
 export interface OneClickFillAssessment {

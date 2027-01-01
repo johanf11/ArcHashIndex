@@ -8,6 +8,19 @@ export const WALLET_DEPOSIT_PRESETS_USD = [50, 100, 250, 500] as const;
 export const OPERATOR_TOPUP_PRESETS_USD = [50, 100, 250, 500] as const;
 export const DEFAULT_ONE_CLICK_DURATION_HOURS = 24;
 
+export const TIDEHASH_TOPUP_MIN_CENTS = 500;
+export const TIDEHASH_TOPUP_MAX_CENTS = 10_000_000;
+export const TIDEHASH_TOPUP_MIN_USD = 5;
+export const TIDEHASH_TOPUP_MAX_USD = 100_000;
+export const TIDEHASH_TOPUP_EXPIRY_MINUTES = 60;
+export const TIDEHASH_TOPUP_PAY_METHODS = [
+  "BTC",
+  "BTC-CHAIN",
+  "XBT",
+  "XBT-CHAIN",
+] as const;
+export const VERIFIED_TIDEHASH_SISTER_BTCPAY_HOST = "pay.infinity-hash.io";
+
 /**
  * Estimates exact total USD order cost: bid ($/TH/d) * speed (TH/s) * (durationHours / 24).
  */
@@ -217,14 +230,7 @@ export function assessOneClickTideHashFill(params: {
 }
 
 export const DEFAULT_ALLOWED_TIDEHASH_CHECKOUT_HOSTS = [
-  "tidehash.com",
-  "www.tidehash.com",
-  "pay.tidehash.com",
-] as const;
-
-export const BLOCKED_CHECKOUT_HOSTS = [
-  "infinity-hash.io",
-  "pay.infinity-hash.io",
+  VERIFIED_TIDEHASH_SISTER_BTCPAY_HOST,
 ] as const;
 
 export interface CheckoutUrlValidationResult {
@@ -236,20 +242,12 @@ export interface CheckoutUrlValidationResult {
     | "invalid_url"
     | "non_https"
     | "credentials_not_allowed"
-    | "blocked_host"
     | "host_not_allowlisted"
     | null;
 }
 
-function isBlockedCheckoutHost(host: string): boolean {
-  return BLOCKED_CHECKOUT_HOSTS.some(
-    (blocked) => host === blocked || host.endsWith(`.${blocked}`)
-  );
-}
-
 /**
- * Parses a comma-separated list of allowed hostnames, rejecting wildcards, empty entries,
- * and any host matching the permanently blocked Infinity Hash domain.
+ * Parses a comma-separated list of allowed hostnames, rejecting wildcards and empty entries.
  */
 export function parseAllowedHosts(
   raw: string | undefined,
@@ -260,9 +258,6 @@ export function parseAllowedHosts(
   for (const item of source) {
     const normalized = item.trim().toLowerCase().replace(/\.+$/, "");
     if (!normalized || normalized.includes("*")) {
-      continue;
-    }
-    if (isBlockedCheckoutHost(normalized)) {
       continue;
     }
     seen.add(normalized);
@@ -330,7 +325,7 @@ export function getAllowedBtcPayCheckoutHosts(
 
 /**
  * Strictly validates an external checkout URL against HTTPS, no embedded credentials,
- * permanent domain blocklist, and exact host allowlist membership.
+ * and exact host allowlist membership.
  */
 export function validateCheckoutUrl(
   raw: string | null | undefined,
@@ -377,19 +372,10 @@ export function validateCheckoutUrl(
     };
   }
 
-  if (isBlockedCheckoutHost(host)) {
-    return {
-      safeUrl: null,
-      blocked: true,
-      rejectedHost: host,
-      reason: "blocked_host",
-    };
-  }
-
   const normalizedAllowed = new Set<string>();
   for (const entry of allowedHosts) {
     const cleaned = entry.trim().toLowerCase().replace(/\.+$/, "");
-    if (!cleaned || cleaned.includes("*") || isBlockedCheckoutHost(cleaned)) {
+    if (!cleaned || cleaned.includes("*")) {
       continue;
     }
     normalizedAllowed.add(cleaned);

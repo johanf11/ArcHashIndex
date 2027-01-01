@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, Copy, ExternalLink, RefreshCw, TriangleAlert, X } from "lucide-react";
+import { Check, Copy, ExternalLink, RefreshCw, ShieldCheck, TriangleAlert, X } from "lucide-react";
 import {
   computeDepositAssetAmount,
   getAllowedTideHashCheckoutHosts,
   MAX_PREPAID_BALANCE_USD,
   validateCheckoutUrl,
+  VERIFIED_TIDEHASH_SISTER_BTCPAY_HOST,
   WALLET_DEPOSIT_PRESETS_USD,
 } from "@/lib/execution-wallet";
 import { formatUtcTimestamp } from "@/lib/format";
@@ -727,14 +728,14 @@ export interface TideHashTopupInvoiceCardProps {
 }
 
 /**
- * Payment Card for live Operator TideHash Master Top-Up Invoices (copyable address, amount, safe https:// link).
+ * Payment Card for live Operator TideHash Master Top-Up Invoices (copyable invoice ID, verified BTCPay link, strict host allowlist).
  */
 export function TideHashTopupInvoiceCard({
   invoice,
   onCheckSettlement,
   onDismiss,
 }: TideHashTopupInvoiceCardProps) {
-  const [copiedKey, setCopiedKey] = useState<"address" | "amount" | null>(null);
+  const [copiedKey, setCopiedKey] = useState<"address" | "amount" | "invoice" | null>(null);
   const timerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -745,7 +746,7 @@ export function TideHashTopupInvoiceCard({
     };
   }, []);
 
-  async function handleCopy(key: "address" | "amount", value: string) {
+  async function handleCopy(key: "address" | "amount" | "invoice", value: string) {
     try {
       await navigator.clipboard.writeText(value);
     } catch {
@@ -763,8 +764,11 @@ export function TideHashTopupInvoiceCard({
     timerRef.current = window.setTimeout(() => setCopiedKey(null), 2000);
   }
 
+  const invoiceId = invoice.invoice_id ?? invoice.id;
+  const displayPayMethod = invoice.pay_method ?? invoice.currency;
+  const rawCheckoutUrl = invoice.checkout_url ?? invoice.payment_url;
   const checkoutValidation = validateCheckoutUrl(
-    invoice.payment_url,
+    rawCheckoutUrl,
     getAllowedTideHashCheckoutHosts()
   );
   const isCheckoutSuppressed =
@@ -773,6 +777,18 @@ export function TideHashTopupInvoiceCard({
     !isCheckoutSuppressed && checkoutValidation.safeUrl ? checkoutValidation.safeUrl : null;
   const blockedHost =
     invoice.suppressed_checkout_host ?? checkoutValidation.rejectedHost ?? "untrusted host";
+
+  let safeCheckoutHost: string | null = null;
+  if (safeCheckoutUrl) {
+    try {
+      safeCheckoutHost = new URL(safeCheckoutUrl).hostname.toLowerCase();
+    } catch {
+      safeCheckoutHost = null;
+    }
+  }
+  const isVerifiedSisterBtcPayHost =
+    safeCheckoutHost === VERIFIED_TIDEHASH_SISTER_BTCPAY_HOST;
+  const isSettled = (invoice.status ?? "").toLowerCase() === "settled";
 
   return (
     <div
@@ -784,21 +800,26 @@ export function TideHashTopupInvoiceCard({
           <div className="flex items-center gap-2">
             <span className="text-xs font-semibold text-ink">TideHash Top-Up Invoice</span>
             {invoice.status && (
-              <span className="font-mono text-[11px] font-medium text-status-maturing uppercase">
+              <span
+                className={`font-mono text-[11px] font-medium uppercase ${
+                  isSettled ? "text-status-healthy" : "text-status-maturing"
+                }`}
+              >
                 · {invoice.status}
               </span>
             )}
           </div>
           <div className="mt-0.5 font-mono text-sm font-semibold text-ink tabular-nums">
             {invoice.payment_amount !== null
-              ? `${invoice.payment_amount} ${invoice.currency ?? ""}`.trim()
+              ? `${invoice.payment_amount} ${displayPayMethod ?? ""}`.trim()
               : invoice.amount_usd !== null
-                ? `$${invoice.amount_usd.toFixed(2)} ${invoice.currency ?? "USD"}`
+                ? `$${invoice.amount_usd.toFixed(2)} · ${displayPayMethod ?? "BTC"}`
                 : "Invoice Generated"}
           </div>
           {invoice.expires_at && (
             <div className="mt-0.5 font-mono text-[11px] text-muted tabular-nums">
               Expires {formatUtcTimestamp(invoice.expires_at)}
+              {invoice.expires_at_estimated ? " (~60m window)" : ""}
             </div>
           )}
         </div>
@@ -833,6 +854,54 @@ export function TideHashTopupInvoiceCard({
         </div>
       </div>
 
+      {invoiceId && (
+        <div
+          id="tidehash-topup-invoice-id"
+          className="flex items-center justify-between gap-2 rounded-lg border border-hairline bg-canvas px-3 py-2"
+        >
+          <div className="min-w-0">
+            <div className="text-[10px] font-medium text-muted">Invoice ID</div>
+            <code className="block truncate font-mono text-xs font-medium text-ink">
+              {invoiceId}
+            </code>
+          </div>
+          <button
+            id="copy-tidehash-invoice-id-btn"
+            type="button"
+            onClick={() => void handleCopy("invoice", invoiceId)}
+            className="inline-flex shrink-0 items-center gap-1 rounded-md border border-hairline bg-surface-elevated px-2.5 py-1 text-[11px] font-medium text-ink hover:border-baton hover:text-baton"
+          >
+            {copiedKey === "invoice" ? (
+              <span className="text-status-healthy">Copied ✓</span>
+            ) : (
+              <>
+                <Copy className="h-3 w-3" aria-hidden="true" />
+                <span>Copy ID</span>
+              </>
+            )}
+          </button>
+        </div>
+      )}
+
+      {isVerifiedSisterBtcPayHost && (
+        <div
+          id="tidehash-topup-verified-host-note"
+          className="flex items-start gap-2 rounded-lg border border-status-healthy/30 bg-status-healthy/10 px-3 py-2.5 text-xs text-ink"
+        >
+          <ShieldCheck
+            className="mt-0.5 h-3.5 w-3.5 shrink-0 text-status-healthy"
+            aria-hidden="true"
+          />
+          <p className="leading-relaxed text-muted">
+            <span className="font-semibold text-ink">Verified TideHash BTCPay checkout</span> (
+            <code className="font-mono text-[11px] text-ink">pay.infinity-hash.io</code> —
+            TideHash&apos;s sister BTCPay host). 1 confirmation (~60 min expiry). Send exact
+            invoice amount; expired, underpaid, or overpaid invoices require TideHash support with
+            the invoice ID above.
+          </p>
+        </div>
+      )}
+
       {isCheckoutSuppressed && (
         <div
           id="tidehash-topup-checkout-warning"
@@ -846,7 +915,7 @@ export function TideHashTopupInvoiceCard({
             </div>
             <p className="opacity-95">
               {invoice.warning ??
-                `The upstream checkout link (${blockedHost}) is not an approved TideHash host. Do not send funds to third-party payment terminals such as Infinity Hash; verify the direct deposit address and amount with TideHash before paying.`}
+                `The upstream checkout link (${blockedHost}) is not in the approved TideHash checkout host allowlist. Do not send funds to unapproved hosts; verify with TideHash before paying.`}
             </p>
           </div>
         </div>
@@ -887,7 +956,7 @@ export function TideHashTopupInvoiceCard({
           </a>
         ) : (
           <span className="font-mono text-[11px] text-muted">
-            {invoice.id ? `Ref #${invoice.id}` : "Send exact amount to address above"}
+            {invoiceId ? `Ref #${invoiceId}` : "Awaiting approved checkout host"}
           </span>
         )}
 
