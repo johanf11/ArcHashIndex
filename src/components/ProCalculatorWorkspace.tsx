@@ -113,7 +113,7 @@ function makeExecutionIdempotencyKey(prefix: string): string {
 function normalizeAdminTopupInvoice(
   raw: Record<string, unknown>,
   fallbackAmountUsd: number,
-  fallbackCurrency: string
+  fallbackPayMethod: string
 ): TideHashTopupInvoice {
   const str = (keys: string[]): string | null => {
     for (const k of keys) {
@@ -124,20 +124,44 @@ function normalizeAdminTopupInvoice(
   };
   const num = (keys: string[]): number | null => {
     for (const k of keys) {
-      const n = Number(raw[k]);
+      const v = raw[k];
+      if (v === null || v === undefined || v === "") continue;
+      const n = Number(v);
       if (Number.isFinite(n)) return n;
     }
     return null;
   };
+  const boolVal = (keys: string[]): boolean => {
+    for (const k of keys) {
+      if (typeof raw[k] === "boolean") return raw[k] as boolean;
+    }
+    return false;
+  };
+  const invoiceId = str(["invoice_id", "id", "topup_id"]) ?? `topup_${Date.now()}`;
+  const amountCents = num(["amount_cents"]);
+  const amountUsd =
+    num(["amount_usd", "usd_amount", "amount"]) ??
+    (amountCents !== null ? Number((amountCents / 100).toFixed(2)) : fallbackAmountUsd);
+  const payMethod = str(["pay_method", "currency", "asset", "pay_currency"]) ?? fallbackPayMethod;
+  const checkoutUrl = str(["checkout_url", "payment_url", "invoice_url", "url"]);
   return {
-    id: str(["id", "topup_id", "invoice_id"]) ?? `topup_${Date.now()}`,
-    amount_usd: num(["amount_usd", "usd_amount", "amount"]) ?? fallbackAmountUsd,
-    currency: str(["currency", "asset", "pay_currency"]) ?? fallbackCurrency,
-    status: str(["status", "state"]) ?? "pending",
+    id: invoiceId,
+    invoice_id: invoiceId,
+    amount_cents: amountCents ?? Math.round(amountUsd * 100),
+    amount_usd: amountUsd,
+    pay_method: payMethod,
+    currency: payMethod,
+    network: str(["network"]),
+    status: str(["status", "state"]) ?? "New",
     payment_address: str(["payment_address", "deposit_address", "pay_address", "address", "wallet_address"]),
     payment_amount: num(["payment_amount", "pay_amount", "crypto_amount", "expected_amount"]),
-    payment_url: str(["payment_url", "checkout_url", "invoice_url", "url"]),
+    payment_url: checkoutUrl,
+    checkout_url: checkoutUrl,
+    checkout_url_suppressed: boolVal(["checkout_url_suppressed"]),
+    suppressed_checkout_host: str(["suppressed_checkout_host"]),
+    warning: str(["warning"]),
     expires_at: str(["expires_at", "valid_until"]),
+    expires_at_estimated: boolVal(["expires_at_estimated"]),
     created_at: str(["created_at"]) ?? new Date().toISOString(),
   };
 }
@@ -733,19 +757,19 @@ export function ProCalculatorWorkspace({
     }
   }
 
-  async function handleRequestAdminTopup(amountUsd: number, currency: string): Promise<void> {
+  async function handleRequestAdminTopup(amountUsd: number, payMethod: string): Promise<void> {
     if (!isAdminSession || !adminCodeSession) return;
     setAdminTopupBusy(true);
     setDrawerNotice(null);
     try {
+      const amountCents = Math.round(amountUsd * 100);
       const res = await fetch("/api/v1/admin/tidehash/topup", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           "x-admin-code": adminCodeSession,
-          "Idempotency-Key": makeExecutionIdempotencyKey("th_topup"),
         },
-        body: JSON.stringify({ amount_usd: amountUsd, currency }),
+        body: JSON.stringify({ amount_cents: amountCents, pay_method: payMethod }),
         cache: "no-store",
       });
       const body = await res.json().catch(() => ({}));
@@ -757,14 +781,27 @@ export function ProCalculatorWorkspace({
         });
         return;
       }
-      setAdminTopupInvoice(
-        normalizeAdminTopupInvoice(body as Record<string, unknown>, amountUsd, currency)
+      const invoice = normalizeAdminTopupInvoice(
+        body as Record<string, unknown>,
+        amountUsd,
+        payMethod
       );
-      setDrawerNotice({
-        tone: "success",
-        title: `Master TideHash invoice created ($${amountUsd.toFixed(0)} ${currency})`,
-        detail: "Send payment to the deposit address below to fund your master execution balance.",
-      });
+      setAdminTopupInvoice(invoice);
+      if (invoice.checkout_url_suppressed) {
+        setDrawerNotice({
+          tone: "warn",
+          title: `Checkout link blocked (${invoice.suppressed_checkout_host ?? "untrusted host"})`,
+          detail:
+            invoice.warning ??
+            "Upstream checkout link was blocked because it is not in the approved TideHash checkout host allowlist.",
+        });
+      } else {
+        setDrawerNotice({
+          tone: "success",
+          title: `Master TideHash invoice created ($${(invoice.amount_usd ?? amountUsd).toFixed(2)} ${invoice.pay_method ?? payMethod})`,
+          detail: "Open the BTCPay checkout link below to pay on-chain (1 confirmation, 60-min window).",
+        });
+      }
       await refreshAdminOverview();
     } catch (err) {
       setDrawerNotice({
@@ -774,6 +811,71 @@ export function ProCalculatorWorkspace({
       });
     } finally {
       setAdminTopupBusy(false);
+    }
+  }
+
+  async function handleCheckAdminTopupSettlement(
+    invoiceId?: string | null
+  ): Promise<{ settled: boolean; message: string } | null> {
+    if (!isAdminSession || !adminCodeSession) return null;
+    const cleanInvoiceId = invoiceId?.trim() || null;
+    try {
+      const qs = cleanInvoiceId ? `?invoice_id=${encodeURIComponent(cleanInvoiceId)}` : "";
+      const res = await fetch(`/api/v1/admin/tidehash/balance${qs}`, {
+        headers: { "x-admin-code": adminCodeSession },
+        cache: "no-store",
+      });
+      const body = await res.json().catch(() => ({}));
+      await refreshAdminOverview();
+      if (!res.ok) {
+        const errDetail = body?.error ?? `HTTP ${res.status}`;
+        setDrawerNotice({
+          tone: "error",
+          title: "Settlement check failed",
+          detail: errDetail,
+        });
+        return { settled: false, message: errDetail };
+      }
+
+      const settlement = body?.topup_settlement as
+        | { invoice_id: string; settled: boolean; entry: { amount_usd?: number | null } | null }
+        | undefined;
+      if (settlement?.settled) {
+        setAdminTopupInvoice((prev) =>
+          prev && (prev.invoice_id === settlement.invoice_id || prev.id === settlement.invoice_id)
+            ? { ...prev, status: "Settled" }
+            : prev
+        );
+        const credited =
+          typeof settlement.entry?.amount_usd === "number"
+            ? ` (+$${settlement.entry.amount_usd.toFixed(2)})`
+            : "";
+        const msg = `Invoice ${settlement.invoice_id} settled${credited} — master balance updated.`;
+        setDrawerNotice({
+          tone: "success",
+          title: "Top-up settled",
+          detail: msg,
+        });
+        return { settled: true, message: msg };
+      }
+
+      const pendingMsg = cleanInvoiceId
+        ? `Invoice ${cleanInvoiceId} not settled yet — TideHash reconciles every ~2 min after 1 on-chain confirmation.`
+        : "Balance refreshed.";
+      setDrawerNotice({
+        tone: "info",
+        title: cleanInvoiceId ? "Awaiting settlement" : "Balance refreshed",
+        detail: pendingMsg,
+      });
+      return { settled: false, message: pendingMsg };
+    } catch (err) {
+      const errMsg = err instanceof Error ? err.message : "Network error";
+      setDrawerNotice({
+        tone: "error",
+        title: "Settlement check error",
+        detail: errMsg,
+      });
+      return { settled: false, message: errMsg };
     }
   }
 
@@ -2255,6 +2357,7 @@ export function ProCalculatorWorkspace({
                 adminTopupBusy={adminTopupBusy}
                 onRefreshAdminOverview={refreshAdminOverview}
                 onRequestAdminTopup={handleRequestAdminTopup}
+                onCheckAdminTopupSettlement={handleCheckAdminTopupSettlement}
                 onDismissAdminInvoice={() => setAdminTopupInvoice(null)}
               />
             )}
@@ -2291,6 +2394,7 @@ export function ProCalculatorWorkspace({
           adminTopupInvoice={adminTopupInvoice}
           adminTopupBusy={adminTopupBusy}
           onRequestAdminTopup={handleRequestAdminTopup}
+          onCheckAdminTopupSettlement={handleCheckAdminTopupSettlement}
           onRefreshAdminOverview={refreshAdminOverview}
           onDismissAdminInvoice={() => setAdminTopupInvoice(null)}
           drawerNotice={drawerNotice}

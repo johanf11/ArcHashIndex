@@ -133,17 +133,20 @@ describe("ProRigScanner combo filter (src/lib/rig-scanner.ts)", () => {
     expect(defaults).toEqual({
       POOL_NAME: "Arc Pool",
       POOL_FEE_LABEL: "1% DATUM",
-      STRATUM_URL: "stratum+tcp://pool.arcxbt.com:3333",
+      STRATUM_URL: "stratum+tcp://stratum.arcxbt.com:23334",
+      DATUM_URL: "datum.arcxbt.com:23335",
       WORKER_FORMAT: "YourXBTAddress.rig1",
       POOL_PASSWORD: "x",
       SETUP_GUIDE_URL: "#arc-pool-setup",
     });
 
     const custom = getArcPoolConfig({
-      NEXT_PUBLIC_ARC_POOL_STRATUM: "stratum+tcp://us.pool.arcxbt.com:4444",
+      NEXT_PUBLIC_ARC_POOL_STRATUM: "stratum+tcp://us.stratum.arcxbt.com:4444",
+      NEXT_PUBLIC_ARC_POOL_DATUM: "datum.example.test:23335",
       NEXT_PUBLIC_ARC_POOL_GUIDE_URL: "https://pool.arcxbt.com/guide",
     });
-    expect(custom.STRATUM_URL).toBe("stratum+tcp://us.pool.arcxbt.com:4444");
+    expect(custom.STRATUM_URL).toBe("stratum+tcp://us.stratum.arcxbt.com:4444");
+    expect(custom.DATUM_URL).toBe("datum.example.test:23335");
     expect(custom.SETUP_GUIDE_URL).toBe("https://pool.arcxbt.com/guide");
   });
 
@@ -151,8 +154,14 @@ describe("ProRigScanner combo filter (src/lib/rig-scanner.ts)", () => {
     const collapsedHtml = renderToStaticMarkup(React.createElement(ArcPoolStrip));
     expect(collapsedHtml).toContain("Where to point this hash?");
     expect(collapsedHtml).toContain("Arc Pool · 1% DATUM");
-    expect(collapsedHtml).toContain("stratum+tcp://pool.arcxbt.com:3333");
+    expect(collapsedHtml).toContain("stratum+tcp://stratum.arcxbt.com:23334");
+    expect(collapsedHtml).toContain("datum.arcxbt.com:23335");
     expect(collapsedHtml).toContain("copy-arc-pool-stratum-btn");
+    expect(collapsedHtml).toContain("copy-arc-pool-datum-btn");
+    expect(collapsedHtml).not.toContain("127.0.0.1:23336");
+    expect(collapsedHtml).not.toContain("23336");
+    expect(collapsedHtml).not.toContain("23337");
+    expect(collapsedHtml).not.toContain("pool.arcxbt.com:3333");
     expect(collapsedHtml).toContain("Worker Format");
     expect(collapsedHtml).not.toContain("YourXBTAddress.rig1");
 

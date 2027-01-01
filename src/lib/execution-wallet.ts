@@ -8,6 +8,19 @@ export const WALLET_DEPOSIT_PRESETS_USD = [50, 100, 250, 500] as const;
 export const OPERATOR_TOPUP_PRESETS_USD = [50, 100, 250, 500] as const;
 export const DEFAULT_ONE_CLICK_DURATION_HOURS = 24;
 
+export const TIDEHASH_TOPUP_MIN_CENTS = 500;
+export const TIDEHASH_TOPUP_MAX_CENTS = 10_000_000;
+export const TIDEHASH_TOPUP_MIN_USD = 5;
+export const TIDEHASH_TOPUP_MAX_USD = 100_000;
+export const TIDEHASH_TOPUP_EXPIRY_MINUTES = 60;
+export const TIDEHASH_TOPUP_PAY_METHODS = [
+  "BTC",
+  "BTC-CHAIN",
+  "XBT",
+  "XBT-CHAIN",
+] as const;
+export const VERIFIED_TIDEHASH_SISTER_BTCPAY_HOST = "pay.infinity-hash.io";
+
 /**
  * Estimates exact total USD order cost: bid ($/TH/d) * speed (TH/s) * (durationHours / 24).
  */
@@ -216,17 +229,187 @@ export function assessOneClickTideHashFill(params: {
   };
 }
 
+export const DEFAULT_ALLOWED_TIDEHASH_CHECKOUT_HOSTS = [
+  VERIFIED_TIDEHASH_SISTER_BTCPAY_HOST,
+] as const;
+
+export interface CheckoutUrlValidationResult {
+  safeUrl: string | null;
+  blocked: boolean;
+  rejectedHost: string | null;
+  reason:
+    | "empty"
+    | "invalid_url"
+    | "non_https"
+    | "credentials_not_allowed"
+    | "host_not_allowlisted"
+    | null;
+}
+
 /**
- * Strictly validates that an external checkout URL uses https:// before rendering as an anchor.
+ * Parses a comma-separated list of allowed hostnames, rejecting wildcards and empty entries.
  */
-export function isSafeHttpsUrl(raw: string | null | undefined): boolean {
-  if (!raw || typeof raw !== "string") return false;
-  try {
-    const parsed = new URL(raw.trim());
-    return parsed.protocol === "https:";
-  } catch {
-    return false;
+export function parseAllowedHosts(
+  raw: string | undefined,
+  fallback: readonly string[]
+): string[] {
+  const source = raw !== undefined && raw.trim().length > 0 ? raw.split(",") : fallback;
+  const seen = new Set<string>();
+  for (const item of source) {
+    const normalized = item.trim().toLowerCase().replace(/\.+$/, "");
+    if (!normalized || normalized.includes("*")) {
+      continue;
+    }
+    seen.add(normalized);
   }
+  return Array.from(seen);
+}
+
+/**
+ * Returns the allowlisted checkout hostnames for TideHash top-up invoices.
+ */
+export function getAllowedTideHashCheckoutHosts(
+  env?: Record<string, string | undefined>
+): string[] {
+  const raw = env
+    ? env.TIDEHASH_ALLOWED_CHECKOUT_HOSTS?.trim() ||
+      env.NEXT_PUBLIC_TIDEHASH_ALLOWED_CHECKOUT_HOSTS?.trim() ||
+      undefined
+    : process.env.TIDEHASH_ALLOWED_CHECKOUT_HOSTS?.trim() ||
+      process.env.NEXT_PUBLIC_TIDEHASH_ALLOWED_CHECKOUT_HOSTS?.trim() ||
+      undefined;
+  return parseAllowedHosts(raw, DEFAULT_ALLOWED_TIDEHASH_CHECKOUT_HOSTS);
+}
+
+function extractHostFromUrlOrHost(raw: string | undefined): string | undefined {
+  if (!raw || !raw.trim()) return undefined;
+  const trimmed = raw.trim();
+  if (trimmed.includes("://")) {
+    try {
+      const parsed = new URL(trimmed);
+      if (parsed.protocol !== "https:") {
+        return undefined;
+      }
+      return parsed.hostname;
+    } catch {
+      return undefined;
+    }
+  }
+  const hostOnly = trimmed.split("/")[0]?.split(":")[0]?.trim();
+  return hostOnly || undefined;
+}
+
+/**
+ * Returns the allowlisted checkout hostnames for self-hosted BTCPay Server, or empty when unset.
+ */
+export function getAllowedBtcPayCheckoutHosts(
+  env?: Record<string, string | undefined>
+): string[] {
+  const rawUrl = env ? env.BTCPAY_SERVER_URL : process.env.BTCPAY_SERVER_URL;
+  const rawPublicHost = env
+    ? env.NEXT_PUBLIC_BTCPAY_CHECKOUT_HOST
+    : process.env.NEXT_PUBLIC_BTCPAY_CHECKOUT_HOST;
+
+  const extracted: string[] = [];
+  for (const source of [rawUrl, rawPublicHost]) {
+    if (!source || !source.trim()) continue;
+    for (const part of source.split(",")) {
+      const host = extractHostFromUrlOrHost(part);
+      if (host) {
+        extracted.push(host);
+      }
+    }
+  }
+  return extracted.length > 0 ? parseAllowedHosts(extracted.join(","), []) : [];
+}
+
+/**
+ * Strictly validates an external checkout URL against HTTPS, no embedded credentials,
+ * and exact host allowlist membership.
+ */
+export function validateCheckoutUrl(
+  raw: string | null | undefined,
+  allowedHosts: readonly string[]
+): CheckoutUrlValidationResult {
+  if (typeof raw !== "string" || raw.trim().length === 0) {
+    return {
+      safeUrl: null,
+      blocked: false,
+      rejectedHost: null,
+      reason: "empty",
+    };
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(raw.trim());
+  } catch {
+    return {
+      safeUrl: null,
+      blocked: true,
+      rejectedHost: null,
+      reason: "invalid_url",
+    };
+  }
+
+  if (parsed.protocol !== "https:") {
+    return {
+      safeUrl: null,
+      blocked: true,
+      rejectedHost: parsed.hostname || null,
+      reason: "non_https",
+    };
+  }
+
+  const host = parsed.hostname.toLowerCase().replace(/\.+$/, "");
+
+  if (parsed.username || parsed.password) {
+    return {
+      safeUrl: null,
+      blocked: true,
+      rejectedHost: host || null,
+      reason: "credentials_not_allowed",
+    };
+  }
+
+  const normalizedAllowed = new Set<string>();
+  for (const entry of allowedHosts) {
+    const cleaned = entry.trim().toLowerCase().replace(/\.+$/, "");
+    if (!cleaned || cleaned.includes("*")) {
+      continue;
+    }
+    normalizedAllowed.add(cleaned);
+  }
+
+  if (!normalizedAllowed.has(host)) {
+    return {
+      safeUrl: null,
+      blocked: true,
+      rejectedHost: host || null,
+      reason: "host_not_allowlisted",
+    };
+  }
+
+  return {
+    safeUrl: parsed.toString(),
+    blocked: false,
+    rejectedHost: null,
+    reason: null,
+  };
+}
+
+export function isApprovedTideHashCheckoutUrl(
+  raw: string | null | undefined,
+  allowedHosts: readonly string[] = getAllowedTideHashCheckoutHosts()
+): boolean {
+  return validateCheckoutUrl(raw, allowedHosts).safeUrl !== null;
+}
+
+export function isApprovedBtcPayCheckoutUrl(
+  raw: string | null | undefined,
+  allowedHosts: readonly string[] = getAllowedBtcPayCheckoutHosts()
+): boolean {
+  return validateCheckoutUrl(raw, allowedHosts).safeUrl !== null;
 }
 
 /**
