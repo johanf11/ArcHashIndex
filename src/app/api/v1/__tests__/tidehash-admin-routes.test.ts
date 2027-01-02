@@ -495,9 +495,10 @@ describe("Admin-only TideHash Partner API routes (/api/v1/admin/tidehash/*)", ()
       path.resolve(process.cwd(), "src/components/ProCalculatorWorkspace.tsx"),
       "utf8"
     );
-    expect(workspaceSrc).toContain("const effectiveAdminMode = isAdminSession && !customerPreviewMode;");
-    expect(workspaceSrc).toContain('mode={effectiveAdminMode ? "operator" : "pro"}');
+    expect(workspaceSrc).toContain('mode={isAdminSession ? "operator" : "pro"}');
     expect(workspaceSrc).toContain("<TideHashPartnerDesk");
+    expect(workspaceSrc).not.toContain("ExecutionWalletDrawer");
+    expect(workspaceSrc).not.toContain("customerPreviewMode");
   });
 
   it("validates POST /api/v1/admin/tidehash/topup: rejects USDC and out-of-bounds amounts, accepts BTC/XBT within $5-$100,000", async () => {

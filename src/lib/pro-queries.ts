@@ -56,6 +56,85 @@ export function verifyAdminSecretCode(
   };
 }
 
+/**
+ * Returns the dedicated public XBT address bound to the Test Customer unlock code
+ * (`PRO_TEST_CUSTOMER_CODE`). Derived deterministically via SHA-256 from the secret
+ * unless `PRO_TEST_CUSTOMER_ADDRESS` is explicitly configured, so it is unguessable
+ * without knowing `PRO_TEST_CUSTOMER_CODE`.
+ */
+export function getTestCustomerAddress(): string | null {
+  const configured = process.env.PRO_TEST_CUSTOMER_CODE?.trim();
+  if (!configured) {
+    return null;
+  }
+  const explicit = normalizeXbtAddress(process.env.PRO_TEST_CUSTOMER_ADDRESS);
+  if (explicit) {
+    return explicit;
+  }
+  const hashHex = crypto
+    .createHash("sha256")
+    .update(`arc-test-customer-addr:${configured}`, "utf8")
+    .digest("hex")
+    .slice(0, 34);
+  return `bc1qtest${hashHex}`;
+}
+
+function buildTestCustomerSubscription(address: string): ProSubscriptionInfo {
+  return {
+    xbt_address: address,
+    tier: "pro",
+    expires_at: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString(),
+    chain_id: CHAIN_ID,
+  };
+}
+
+/**
+ * Constant-time verification of a server-side Test Customer unlock code (`PRO_TEST_CUSTOMER_CODE`).
+ * Always returns a standard `tier: "pro"` subscription (never `"admin"`), bound to the
+ * dedicated test customer XBT address so operators can test the real customer experience.
+ */
+export function verifyTestCustomerCode(
+  candidate: string | null | undefined
+): ProSubscriptionInfo | null {
+  const configured = process.env.PRO_TEST_CUSTOMER_CODE?.trim();
+  if (!configured || typeof candidate !== "string") {
+    return null;
+  }
+  const provided = candidate.trim();
+  if (!provided) {
+    return null;
+  }
+
+  const expectedDigest = crypto.createHash("sha256").update(configured, "utf8").digest();
+  const providedDigest = crypto.createHash("sha256").update(provided, "utf8").digest();
+  if (!crypto.timingSafeEqual(expectedDigest, providedDigest)) {
+    return null;
+  }
+
+  const testAddress = getTestCustomerAddress();
+  if (!testAddress) {
+    return null;
+  }
+  return buildTestCustomerSubscription(testAddress);
+}
+
+/**
+ * Constant-time check whether an XBT address is the configured Test Customer address.
+ */
+export function isTestCustomerAddress(candidate: string | null | undefined): boolean {
+  const expected = getTestCustomerAddress();
+  if (!expected || typeof candidate !== "string") {
+    return false;
+  }
+  const provided = candidate.trim();
+  if (!provided) {
+    return false;
+  }
+  const expectedDigest = crypto.createHash("sha256").update(expected, "utf8").digest();
+  const providedDigest = crypto.createHash("sha256").update(provided, "utf8").digest();
+  return crypto.timingSafeEqual(expectedDigest, providedDigest);
+}
+
 const PRO_LIVE_COLUMNS = [
   "id",
   "tenant_id",
@@ -173,6 +252,16 @@ export async function verifyProSubscription(
   xbtAddress: string,
   clientArg?: SupabaseClient
 ): Promise<ProVerificationResult> {
+  if (isTestCustomerAddress(xbtAddress)) {
+    const testAddress = getTestCustomerAddress();
+    if (testAddress) {
+      return {
+        status: "active",
+        subscription: buildTestCustomerSubscription(testAddress),
+      };
+    }
+  }
+
   const client = clientArg ?? getServiceRoleSupabaseClient();
 
   const { data, error } = await client

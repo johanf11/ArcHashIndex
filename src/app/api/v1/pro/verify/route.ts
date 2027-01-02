@@ -6,6 +6,7 @@ import {
   normalizeXbtAddress,
   verifyAdminSecretCode,
   verifyProSubscription,
+  verifyTestCustomerCode,
 } from "@/lib/pro-queries";
 import { SupabaseAdminConfigError } from "@/lib/supabase-admin";
 import type { ProLiveIndexPayload, ProVerifySuccessPayload } from "@/lib/types";
@@ -49,6 +50,32 @@ export async function POST(request: NextRequest) {
       authorized: true,
       chain_id: CHAIN_ID,
       subscription: adminSubscription,
+      live,
+    };
+
+    return NextResponse.json(payload, {
+      status: 200,
+      headers: NO_STORE_HEADERS,
+    });
+  }
+
+  // Check server-side Test Customer unlock code (returns a standard tier="pro" customer session)
+  const testCustomerSubscription = verifyTestCustomerCode(rawAddress);
+  if (testCustomerSubscription) {
+    let live: ProLiveIndexPayload | null = null;
+    try {
+      live = await fetchLiveProIndex(testCustomerSubscription);
+    } catch (error) {
+      if (!(error instanceof SupabaseAdminConfigError)) {
+        const message = error instanceof Error ? error.message : "Failed to fetch live Pro index";
+        return NextResponse.json({ error: message }, { status: 500, headers: NO_STORE_HEADERS });
+      }
+    }
+
+    const payload: ProVerifySuccessPayload = {
+      authorized: true,
+      chain_id: CHAIN_ID,
+      subscription: testCustomerSubscription,
       live,
     };
 

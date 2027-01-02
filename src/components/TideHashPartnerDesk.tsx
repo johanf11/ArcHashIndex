@@ -11,7 +11,11 @@ import {
   Wallet,
   XCircle,
 } from "lucide-react";
-import { PrepaidBalanceDepositCard, TideHashTopupInvoiceCard } from "./DepositPaymentCard";
+import {
+  OrderInvoicePaymentCard,
+  PrepaidBalanceDepositCard,
+  TideHashTopupInvoiceCard,
+} from "./DepositPaymentCard";
 import {
   computeOrderEstimatedCostUsd,
   MAX_ORDER_USD,
@@ -35,7 +39,7 @@ import type {
   WalletDepositAsset,
 } from "@/lib/types";
 
-type DeskTab = "orders" | "approvals" | "ledger";
+export type DeskTab = "orders" | "approvals" | "ledger";
 const ORDER_CURRENCY_OPTIONS: WalletDepositAsset[] = ["USDC", "BTC", "XBT"];
 
 export interface DeskActionNotice {
@@ -52,15 +56,22 @@ export interface TideHashPartnerDeskProps {
   xbtUsd: number | null;
   targetBidUsdThDay?: number | null;
   requiredHashrateThs?: number;
-  // Controlled expansion / prefill from OneClickTideHashBar
+  // Controlled expansion, tab focus & prefill from TopNavHeader / OneClickTideHashBar
   expanded: boolean;
   onExpandedChange: (expanded: boolean) => void;
+  requestedTab?: DeskTab;
+  requestedTabNonce?: number;
   newOrderOpen: boolean;
   onNewOrderOpenChange: (open: boolean) => void;
   prefillBidUsd?: number | null;
   prefillSpeedThs?: number | null;
   prefillAsset?: WalletDepositAsset;
   prefillNonce?: number;
+  prefundSuggestedUsd?: number | null;
+  preferredAsset?: WalletDepositAsset;
+  selectedInvoice: ProOrderInvoiceRecord | null;
+  onSelectInvoice: (invoice: ProOrderInvoiceRecord | null, preferredAsset?: WalletDepositAsset) => void;
+  externalNotice?: DeskActionNotice | null;
   // Shared Self-Serve Pro state & handlers
   proAuthStatus: {
     has_account: boolean;
@@ -70,7 +81,17 @@ export interface TideHashPartnerDeskProps {
   proExecutionToken: string | null;
   proOverview: ProExecutionOverviewPayload | null;
   proLoading: boolean;
+  proAuthBusy: boolean;
+  proAuthError: string | null;
+  onUnlockOrSetupPro: (passphrase: string, mode: "setup" | "unlock") => Promise<boolean>;
   onRefreshProOverview: () => Promise<void>;
+  onSubmitInvoicePayment: (payload: {
+    invoiceId: string;
+    asset: WalletDepositAsset;
+    expectedAssetAmount: number;
+    spotRateUsd: number;
+    txid: string;
+  }) => Promise<boolean>;
   onSubmitProDeposit: (payload: {
     asset: WalletDepositAsset;
     quotedUsd: number;
@@ -78,15 +99,6 @@ export interface TideHashPartnerDeskProps {
     spotRateUsd: number;
     txid: string;
   }) => Promise<boolean>;
-  onOpenWallet: (
-    tab: "invoice" | "prepaid",
-    suggestedUsd?: number | null,
-    preferredAsset?: WalletDepositAsset
-  ) => void;
-  onSelectInvoiceForCheckout: (
-    invoice: ProOrderInvoiceRecord,
-    preferredAsset?: WalletDepositAsset
-  ) => void;
   onCancelUnpaidInvoice: (invoiceId: string) => Promise<void>;
   // Shared Operator state & handlers
   adminOverview: PartnerDeskOverviewPayload | null;
@@ -217,20 +229,29 @@ export function TideHashPartnerDesk({
   requiredHashrateThs = 0,
   expanded,
   onExpandedChange,
+  requestedTab,
+  requestedTabNonce = 0,
   newOrderOpen,
   onNewOrderOpenChange,
   prefillBidUsd = null,
   prefillSpeedThs = null,
   prefillAsset = "USDC",
   prefillNonce = 0,
+  prefundSuggestedUsd = null,
+  preferredAsset = "USDC",
+  selectedInvoice,
+  onSelectInvoice,
+  externalNotice = null,
   proAuthStatus,
   proExecutionToken,
   proOverview,
   proLoading,
+  proAuthBusy,
+  proAuthError,
+  onUnlockOrSetupPro,
   onRefreshProOverview,
+  onSubmitInvoicePayment,
   onSubmitProDeposit,
-  onOpenWallet,
-  onSelectInvoiceForCheckout,
   onCancelUnpaidInvoice,
   adminOverview,
   adminLoading,
@@ -245,6 +266,10 @@ export function TideHashPartnerDesk({
 
   const [activeTab, setActiveTab] = useState<DeskTab>("orders");
   const [notice, setNotice] = useState<DeskActionNotice | null>(null);
+
+  // Inline Pro passphrase setup/unlock & invoice payment state
+  const [passphrase, setPassphrase] = useState("");
+  const [submittingInvoicePayment, setSubmittingInvoicePayment] = useState(false);
 
   // Operator lazy-loaded ledger & approval queues (both pay-per-order invoices + prepaid deposits)
   const [adminLedger, setAdminLedger] = useState<PartnerLedgerEntry[] | null>(null);
@@ -277,6 +302,25 @@ export function TideHashPartnerDesk({
 
   // Pro prepaid deposit submission busy indicator
   const [submittingProDeposit, setSubmittingProDeposit] = useState(false);
+
+  useEffect(() => {
+    if (requestedTabNonce > 0 && requestedTab) {
+      if (requestedTab === "approvals" && !isOperator) {
+        setActiveTab("orders");
+      } else {
+        setActiveTab(requestedTab);
+      }
+    }
+  }, [requestedTabNonce, requestedTab, isOperator]);
+
+  async function handlePassphraseSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const authMode = proAuthStatus?.has_account ? "unlock" : "setup";
+    const ok = await onUnlockOrSetupPro(passphrase, authMode);
+    if (ok) {
+      setPassphrase("");
+    }
+  }
 
   useEffect(() => {
     if (!isOperator && proOverview?.account) {
@@ -612,9 +656,9 @@ export function TideHashPartnerDesk({
           setNotice({
             tone: "info",
             title: `Pay-Per-Order invoice #${invoice.id.slice(0, 8)} locked (${formatMoney(invoice.total_usd)})`,
-            detail: `Complete ${orderCurrency} payment in the Checkout Drawer to dispatch.`,
+            detail: `Complete ${orderCurrency} payment below to dispatch.`,
           });
-          onSelectInvoiceForCheckout(invoice, orderCurrency);
+          onSelectInvoice(invoice, orderCurrency);
         }
       }
     } catch (err) {
@@ -905,21 +949,6 @@ export function TideHashPartnerDesk({
         </div>
 
         <div className="flex shrink-0 items-center gap-2">
-          {!isOperator && (
-            <button
-              type="button"
-              onClick={() => onOpenWallet(proUnpaidInvoices.length > 0 ? "invoice" : "prepaid")}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-hairline bg-canvas/60 px-3 py-2 text-xs font-medium whitespace-nowrap text-ink transition-colors hover:border-baton hover:text-baton"
-            >
-              <Wallet className="h-3.5 w-3.5 text-baton" aria-hidden="true" />
-              <span>
-                {proOverview
-                  ? `Wallet ${formatMoney(proOverview.account.balance_usd)}`
-                  : "Wallet & Checkout"}
-              </span>
-            </button>
-          )}
-
           {expanded && (
             <button
               id="partner-desk-refresh-btn"
@@ -981,35 +1010,71 @@ export function TideHashPartnerDesk({
           )}
 
           {needsProUnlock ? (
-            <div className="flex flex-col gap-3 px-5 py-6 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-              <div className="flex items-start gap-3">
-                <Lock className="mt-0.5 h-4 w-4 shrink-0 text-baton" aria-hidden="true" />
-                <div>
-                  <div className="text-xs font-semibold text-ink">
-                    {proAuthStatus?.has_account
-                      ? "Unlock your Execution Passphrase to manage TideHash orders"
-                      : "Set a short Execution Passphrase to activate TideHash execution"}
+            <form
+              id="wallet-passphrase-form"
+              onSubmit={handlePassphraseSubmit}
+              className="px-5 py-6 sm:px-6"
+            >
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+                <div className="flex items-start gap-3">
+                  <Lock className="mt-0.5 h-4 w-4 shrink-0 text-baton" aria-hidden="true" />
+                  <div>
+                    <div className="text-xs font-semibold text-ink">
+                      {proAuthStatus?.has_account
+                        ? "Unlock Execution Passphrase"
+                        : "Set Execution Passphrase"}
+                    </div>
+                    <p className="mt-0.5 text-xs text-muted">
+                      Bound to{" "}
+                      <span className="font-mono text-ink">
+                        {verifiedAddress
+                          ? `${verifiedAddress.slice(0, 12)}...${verifiedAddress.slice(-6)}`
+                          : "your Pro XBT wallet"}
+                      </span>
+                      . Pay per order or fund a prepaid balance (pre-launch max: ${MAX_ORDER_USD}/day).
+                    </p>
                   </div>
-                  <p className="mt-0.5 text-xs text-muted">
-                    Bound to{" "}
-                    <span className="font-mono text-ink">
-                      {verifiedAddress
-                        ? `${verifiedAddress.slice(0, 12)}...${verifiedAddress.slice(-6)}`
-                        : "your Pro XBT wallet"}
+                </div>
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+                  <div className="flex min-w-[220px] flex-col gap-1">
+                    <label
+                      htmlFor="execution-passphrase-input"
+                      className="sr-only"
+                    >
+                      Execution Passphrase
+                    </label>
+                    <input
+                      id="execution-passphrase-input"
+                      type="password"
+                      autoComplete={proAuthStatus?.has_account ? "current-password" : "new-password"}
+                      minLength={6}
+                      value={passphrase}
+                      onChange={(e) => setPassphrase(e.target.value)}
+                      placeholder="Passphrase (6+ characters)"
+                      className="h-9 w-full rounded-lg border border-hairline bg-canvas px-3 text-xs text-ink focus:border-baton focus:bg-surface-elevated focus:outline-none"
+                    />
+                  </div>
+                  <button
+                    id="execution-passphrase-submit-btn"
+                    type="submit"
+                    disabled={proAuthBusy || passphrase.trim().length < 6}
+                    className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-baton px-4 text-xs font-semibold whitespace-nowrap text-white transition-colors hover:bg-baton-hover disabled:opacity-50"
+                  >
+                    <Wallet className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>
+                      {proAuthBusy
+                        ? "Verifying..."
+                        : proAuthStatus?.has_account
+                          ? "Unlock"
+                          : "Activate"}
                     </span>
-                    . Pay per order or use a prepaid balance (pre-launch max: ${MAX_ORDER_USD}/day).
-                  </p>
+                  </button>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => onOpenWallet("invoice")}
-                className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-baton px-4 text-xs font-semibold whitespace-nowrap text-white transition-colors hover:bg-baton-hover"
-              >
-                <Wallet className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{proAuthStatus?.has_account ? "Unlock" : "Activate"}</span>
-              </button>
-            </div>
+              {proAuthError && (
+                <p className="mt-2.5 text-xs font-medium text-status-critical">{proAuthError}</p>
+              )}
+            </form>
           ) : (
             <>
               {/* Flat 4-Column Hairline Metric Strip */}
@@ -1098,15 +1163,20 @@ export function TideHashPartnerDesk({
               </div>
 
               <div className="p-5 sm:p-6">
-                {notice && (
-                  <div
-                    role="alert"
-                    className={`mb-4 rounded-lg border px-3.5 py-2.5 text-xs ${noticeClassName(notice.tone)}`}
-                  >
-                    <span className="font-semibold">{notice.title}</span>
-                    {notice.detail && <span className="ml-1.5 opacity-90">{notice.detail}</span>}
-                  </div>
-                )}
+                {(notice ?? externalNotice) && (() => {
+                  const activeNotice = notice ?? externalNotice!;
+                  return (
+                    <div
+                      role="alert"
+                      className={`mb-4 rounded-lg border px-3.5 py-2.5 text-xs ${noticeClassName(activeNotice.tone)}`}
+                    >
+                      <span className="font-semibold">{activeNotice.title}</span>
+                      {activeNotice.detail && (
+                        <span className="ml-1.5 opacity-90">{activeNotice.detail}</span>
+                      )}
+                    </div>
+                  );
+                })()}
 
                 {/* Segmented Tabs + New Order Trigger */}
                 <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1405,51 +1475,95 @@ export function TideHashPartnerDesk({
                       </form>
                     )}
 
-                    {/* Pro Pending Pay-Per-Order Invoices Strip */}
-                    {!isOperator && proUnpaidInvoices.length > 0 && (
-                      <div className="rounded-xl border border-hairline bg-canvas/60 p-3.5 space-y-2">
-                        <div className="text-xs font-semibold text-ink">
-                          Pending Pay-Per-Order Invoices
-                        </div>
-                        <div className="divide-y divide-hairline">
-                          {proUnpaidInvoices.map((inv) => (
-                            <div
-                              key={inv.id}
-                              className="flex flex-wrap items-center justify-between gap-2 py-2 text-xs"
-                            >
-                              <div className="font-mono text-[11px] tabular-nums">
-                                <span className="font-semibold text-ink">
-                                  #{inv.id.slice(0, 8)}
-                                </span>{" "}
-                                · {formatMoney(inv.total_usd)} ({inv.speed_ths} TH/s @ $
-                                {inv.price_usd_th_day.toFixed(2)}/TH/d · {inv.duration_hours}h)
-                                <span className="ml-2 capitalize text-status-maturing">
-                                  · {inv.status.replace(/_/g, " ")}
-                                </span>
-                              </div>
-                              <div className="flex items-center gap-2">
-                                <button
-                                  type="button"
-                                  onClick={() => onSelectInvoiceForCheckout(inv)}
-                                  className="rounded-md bg-baton px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-baton-hover"
-                                >
-                                  {inv.status === "awaiting_payment" ? "Pay Now" : "View TXID"}
-                                </button>
-                                {inv.status === "awaiting_payment" && (
-                                  <button
-                                    type="button"
-                                    onClick={() => void onCancelUnpaidInvoice(inv.id)}
-                                    className="rounded-md border border-hairline bg-surface-elevated px-2 py-1 text-[11px] text-muted hover:text-status-critical"
-                                  >
-                                    Void
-                                  </button>
-                                )}
-                              </div>
+                    {/* Pro Pending Pay-Per-Order Invoices Strip & Inline Checkout */}
+                    {!isOperator && proUnpaidInvoices.length > 0 && (() => {
+                      const activeInvoice =
+                        (selectedInvoice &&
+                          (proOverview?.invoices ?? []).find((i) => i.id === selectedInvoice.id)) ||
+                        selectedInvoice ||
+                        proUnpaidInvoices.find((i) => i.status === "awaiting_payment") ||
+                        null;
+                      return (
+                        <div className="space-y-3">
+                          <div className="rounded-xl border border-hairline bg-canvas/60 p-3.5 space-y-2">
+                            <div className="text-xs font-semibold text-ink">
+                              Pending Pay-Per-Order Invoices
                             </div>
-                          ))}
+                            <div className="divide-y divide-hairline">
+                              {proUnpaidInvoices.map((inv) => (
+                                <div
+                                  key={inv.id}
+                                  className="flex flex-wrap items-center justify-between gap-2 py-2 text-xs"
+                                >
+                                  <div className="font-mono text-[11px] tabular-nums">
+                                    <span className="font-semibold text-ink">
+                                      #{inv.id.slice(0, 8)}
+                                    </span>{" "}
+                                    · {formatMoney(inv.total_usd)} ({inv.speed_ths} TH/s @ $
+                                    {inv.price_usd_th_day.toFixed(2)}/TH/d · {inv.duration_hours}h)
+                                    <span className="ml-2 capitalize text-status-maturing">
+                                      · {inv.status.replace(/_/g, " ")}
+                                    </span>
+                                  </div>
+                                  <div className="flex items-center gap-2">
+                                    <button
+                                      type="button"
+                                      onClick={() => onSelectInvoice(inv)}
+                                      className="rounded-md bg-baton px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-baton-hover"
+                                    >
+                                      {inv.status === "awaiting_payment" ? "Pay Now" : "View TXID"}
+                                    </button>
+                                    {inv.status === "awaiting_payment" && (
+                                      <button
+                                        type="button"
+                                        onClick={() => void onCancelUnpaidInvoice(inv.id)}
+                                        className="rounded-md border border-hairline bg-surface-elevated px-2 py-1 text-[11px] text-muted hover:text-status-critical"
+                                      >
+                                        Void
+                                      </button>
+                                    )}
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+
+                          {activeInvoice && (
+                            <OrderInvoicePaymentCard
+                              invoice={activeInvoice}
+                              btcUsd={btcUsd}
+                              xbtUsd={xbtUsd}
+                              defaultAsset={preferredAsset}
+                              depositAddresses={
+                                proOverview?.deposit_addresses ?? {
+                                  BTC: null,
+                                  XBT: null,
+                                  USDC: null,
+                                  USDC_NETWORK: "Base / Ethereum / Solana",
+                                }
+                              }
+                              submitting={submittingInvoicePayment}
+                              onSubmitPaymentTxid={async (payload) => {
+                                setSubmittingInvoicePayment(true);
+                                try {
+                                  return await onSubmitInvoicePayment(payload);
+                                } finally {
+                                  setSubmittingInvoicePayment(false);
+                                }
+                              }}
+                              onCancelInvoice={
+                                activeInvoice.status === "awaiting_payment"
+                                  ? async (id) => {
+                                      await onCancelUnpaidInvoice(id);
+                                      onSelectInvoice(null);
+                                    }
+                                  : undefined
+                              }
+                            />
+                          )}
                         </div>
-                      </div>
-                    )}
+                      );
+                    })()}
 
                     {/* Dispatched / Active TideHash Orders Table */}
                     {isLoading && orders.length === 0 ? (
@@ -1920,32 +2034,75 @@ export function TideHashPartnerDesk({
                         )}
                       </>
                     ) : (
-                      <div className="rounded-xl border border-hairline bg-canvas/60 p-4">
-                        <PrepaidBalanceDepositCard
-                          btcUsd={btcUsd}
-                          xbtUsd={xbtUsd}
-                          remainingRoomUsd={
-                            proOverview?.account?.remaining_prefund_room_usd ??
-                            MAX_PREPAID_BALANCE_USD
-                          }
-                          depositAddresses={
-                            proOverview?.deposit_addresses ?? {
-                              BTC: null,
-                              XBT: null,
-                              USDC: null,
-                              USDC_NETWORK: "Base / Ethereum / Solana",
+                      <div className="space-y-4">
+                        <div className="rounded-xl border border-hairline bg-canvas/60 p-4">
+                          <PrepaidBalanceDepositCard
+                            btcUsd={btcUsd}
+                            xbtUsd={xbtUsd}
+                            remainingRoomUsd={
+                              proOverview?.account?.remaining_prefund_room_usd ??
+                              MAX_PREPAID_BALANCE_USD
                             }
-                          }
-                          submitting={submittingProDeposit}
-                          onSubmitDeposit={async (payload) => {
-                            setSubmittingProDeposit(true);
-                            try {
-                              return await onSubmitProDeposit(payload);
-                            } finally {
-                              setSubmittingProDeposit(false);
+                            depositAddresses={
+                              proOverview?.deposit_addresses ?? {
+                                BTC: null,
+                                XBT: null,
+                                USDC: null,
+                                USDC_NETWORK: "Base / Ethereum / Solana",
+                              }
                             }
-                          }}
-                        />
+                            initialAmountUsd={prefundSuggestedUsd}
+                            defaultAsset={preferredAsset}
+                            submitting={submittingProDeposit}
+                            onSubmitDeposit={async (payload) => {
+                              setSubmittingProDeposit(true);
+                              try {
+                                return await onSubmitProDeposit(payload);
+                              } finally {
+                                setSubmittingProDeposit(false);
+                              }
+                            }}
+                          />
+                        </div>
+
+                        {(proOverview?.deposits?.length ?? 0) > 0 && (
+                          <div>
+                            <div className="mb-2 text-xs font-semibold text-ink">
+                              Recent Pre-Fund Deposits
+                            </div>
+                            <div className="divide-y divide-hairline border-y border-hairline">
+                              {(proOverview?.deposits ?? []).slice(0, 6).map((dep) => (
+                                <div
+                                  key={dep.id}
+                                  className="flex items-center justify-between gap-3 py-2.5 text-xs"
+                                >
+                                  <div className="min-w-0">
+                                    <div className="font-mono font-medium text-ink tabular-nums">
+                                      ${dep.quoted_usd.toFixed(2)}{" "}
+                                      <span className="text-muted">
+                                        ({dep.expected_asset_amount} {dep.asset})
+                                      </span>
+                                    </div>
+                                    <div className="truncate font-mono text-[10px] text-muted">
+                                      {dep.txid.slice(0, 18)}… · {formatUtcTimestamp(dep.created_at)}
+                                    </div>
+                                  </div>
+                                  <span
+                                    className={`shrink-0 font-mono text-[11px] font-semibold capitalize ${
+                                      dep.status === "credited"
+                                        ? "text-status-healthy"
+                                        : dep.status === "rejected"
+                                          ? "text-status-critical"
+                                          : "text-status-maturing"
+                                    }`}
+                                  >
+                                    {dep.status}
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
                       </div>
                     )}
 
