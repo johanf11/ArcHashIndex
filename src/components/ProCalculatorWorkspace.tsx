@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  AlertTriangle,
   Check,
   CheckCircle2,
   Copy,
@@ -26,7 +27,9 @@ import {
   isPlaceholderPaymentValue,
   MAX_EFFICIENCY_PCT,
   MIN_EFFICIENCY_PCT,
+  PLACEHOLDER_BTC_PAYMENT_ADDRESS,
   SATS_PER_BTC,
+  type SatPassPaymentAsset,
 } from "@/lib/constants";
 import {
   formatBtc,
@@ -68,6 +71,7 @@ interface ProCalculatorWorkspaceProps {
   siteUrl: string;
   googleSheetUrl: string;
   xbtPaymentAddress: string;
+  btcPaymentAddress?: string;
   mrrMarketplaceUrl: string;
   hasMrrReferral: boolean;
 }
@@ -174,6 +178,7 @@ export function ProCalculatorWorkspace({
   siteUrl,
   googleSheetUrl,
   xbtPaymentAddress,
+  btcPaymentAddress = PLACEHOLDER_BTC_PAYMENT_ADDRESS,
   mrrMarketplaceUrl,
   hasMrrReferral,
 }: ProCalculatorWorkspaceProps) {
@@ -258,7 +263,9 @@ export function ProCalculatorWorkspace({
   }>({ bidUsd: null, speedThs: null, asset: "USDC", nonce: 0 });
 
   // Payment rail & instant TXID claim state
+  const [paymentAsset, setPaymentAsset] = useState<SatPassPaymentAsset>("XBT");
   const [copiedPaymentAddr, setCopiedPaymentAddr] = useState(false);
+  const [copiedTierAmountId, setCopiedTierAmountId] = useState<string | null>(null);
   const [claimAddress, setClaimAddress] = useState("");
   const [claimTxid, setClaimTxid] = useState("");
   const [claiming, setClaiming] = useState(false);
@@ -1143,12 +1150,39 @@ export function ProCalculatorWorkspace({
     window.setTimeout(() => setCopiedPaymentAddr(false), 2000);
   }
 
+  async function handleCopyTierAmount(tierId: string, satsValue: number) {
+    const text = String(satsValue);
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const input = document.createElement("input");
+      input.value = text;
+      document.body.appendChild(input);
+      input.select();
+      document.execCommand("copy");
+      document.body.removeChild(input);
+    }
+    setCopiedTierAmountId(tierId);
+    window.setTimeout(() => {
+      setCopiedTierAmountId((prev) => (prev === tierId ? null : prev));
+    }, 2000);
+  }
+
   async function handleClaimPayment(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const addr = claimAddress.trim();
     const txid = claimTxid.trim();
     if (!addr || !txid) {
-      setClaimError("Enter both your public XBT wallet address and 64-character payment TXID.");
+      setClaimError(
+        `Enter both your public XBT address to unlock and your 64-character ${paymentAsset} payment TXID.`
+      );
+      return;
+    }
+
+    if (paymentAsset === "BTC" && hasAddressReuseConflict) {
+      setClaimError(
+        "BTC treasury address cannot match the XBT treasury address. Use XBT or configure a distinct BTC receiving address."
+      );
       return;
     }
 
@@ -1159,7 +1193,7 @@ export function ProCalculatorWorkspace({
       const response = await fetch("/api/v1/pro/claim", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ xbt_address: addr, txid }),
+        body: JSON.stringify({ xbt_address: addr, txid, payment_asset: paymentAsset }),
         cache: "no-store",
       });
       const body = await response.json();
@@ -1197,10 +1231,22 @@ export function ProCalculatorWorkspace({
   const refXbtUsdFormatted = Math.round(
     initialPricing.reference_xbt_usd_30d ?? initialPricing.reference_btc_usd_30d
   ).toLocaleString("en-US");
+  const refBtcSpotFormatted = Math.round(
+    initialPricing.reference_btc_spot_usd ?? activeBtcUsd
+  ).toLocaleString("en-US");
   const p2OneMonth = phase2Tiers.find((t) => t.id === "1_month");
   const p2ThreeMonths = phase2Tiers.find((t) => t.id === "3_months");
   const p2SixMonths = phase2Tiers.find((t) => t.id === "6_months");
-  const activePayAddress = xbtPaymentAddress;
+  const hasAddressReuseConflict =
+    !isPlaceholderPaymentValue(xbtPaymentAddress) &&
+    !isPlaceholderPaymentValue(btcPaymentAddress) &&
+    xbtPaymentAddress.trim().toLowerCase() === btcPaymentAddress.trim().toLowerCase();
+  const activePayAddress =
+    paymentAsset === "BTC"
+      ? hasAddressReuseConflict
+        ? PLACEHOLDER_BTC_PAYMENT_ADDRESS
+        : btcPaymentAddress
+      : xbtPaymentAddress;
   const activePayIsPlaceholder = isPlaceholderPaymentValue(activePayAddress);
 
   const activeSpotSummary = useMemo(
@@ -1393,7 +1439,7 @@ export function ProCalculatorWorkspace({
 
             {/* Locked Monthly Sat Pass Tiers */}
             <section aria-label="Sat Pass Access Tiers" className="pt-2">
-              <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+              <div className="flex flex-wrap items-center justify-between gap-3 px-1">
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
                     <h2 className="text-base font-semibold tracking-[-0.015em] text-ink">
@@ -1413,16 +1459,47 @@ export function ProCalculatorWorkspace({
                     )}
                   </div>
                   <p className="mt-0.5 text-xs text-muted">
-                    Pay in XBT sats to activate instant wallet-bound access — zero recurring billing.
+                    Pay in XBT (Blake2b) or BTC sats to activate instant wallet-bound access —
+                    zero recurring billing.
                   </p>
                 </div>
-                <span className="text-xs text-muted">
-                  Locked{" "}
-                  <span className="font-mono text-ink tabular-nums">
-                    {initialPricing.reset_cycle.locked_month}
-                  </span>{" "}
-                  · {isFoundingPhase ? "1-Month · 3-Month" : "1-Month · 3-Month · 6-Month"}
-                </span>
+
+                <div
+                  role="group"
+                  aria-label="Sat Pass payment rail"
+                  className="inline-flex items-center rounded-full border border-[#E2DFD7] bg-[#F8F7F4] p-0.5 dark:border-hairline dark:bg-surface"
+                >
+                  <button
+                    id="satpass-rail-xbt"
+                    type="button"
+                    onClick={() => {
+                      setPaymentAsset("XBT");
+                      setClaimError(null);
+                    }}
+                    className={`rounded-full px-3.5 py-1 font-mono text-xs font-medium transition-colors ${
+                      paymentAsset === "XBT"
+                        ? "bg-surface-elevated text-ink shadow-subtle"
+                        : "text-muted hover:text-ink"
+                    }`}
+                  >
+                    XBT
+                  </button>
+                  <button
+                    id="satpass-rail-btc"
+                    type="button"
+                    onClick={() => {
+                      setPaymentAsset("BTC");
+                      setClaimError(null);
+                    }}
+                    className={`rounded-full px-3.5 py-1 font-mono text-xs font-medium transition-colors ${
+                      paymentAsset === "BTC"
+                        ? "bg-surface-elevated text-ink shadow-subtle"
+                        : "text-muted hover:text-ink"
+                    }`}
+                  >
+                    BTC
+                  </button>
+                </div>
               </div>
 
               <div
@@ -1432,13 +1509,21 @@ export function ProCalculatorWorkspace({
               >
                 {activePricingTiers.map((tier) => {
                   const isBestValue = tier.badge === "Best Value";
+                  const displaySats =
+                    paymentAsset === "BTC" ? tier.btc_price_sats : tier.price_sats;
+                  const displayCoins =
+                    paymentAsset === "BTC"
+                      ? tier.btc_price_btc
+                      : tier.price_xbt ?? tier.price_btc;
+                  const satsPerMonthDisplay = Math.round(displaySats / tier.months);
+                  const isTierCopied = copiedTierAmountId === tier.id;
                   return (
                     <div
                       key={tier.id}
                       className={`flex flex-col justify-between rounded-2xl border p-6 shadow-subtle transition-colors ${
                         isBestValue
                           ? "border-baton bg-surface-elevated"
-                          : "border-hairline bg-surface-elevated"
+                          : "border-[#E2DFD7] bg-surface-elevated dark:border-hairline"
                       }`}
                     >
                       <div>
@@ -1448,19 +1533,44 @@ export function ProCalculatorWorkspace({
                             <span
                               className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
                                 isBestValue
-                                  ? "bg-baton text-white"
-                                  : "border border-hairline bg-surface text-ink"
+                                  ? "bg-[#FF5700] text-white"
+                                  : "border border-[#E2DFD7] bg-[#F8F7F4] text-ink dark:border-hairline dark:bg-surface"
                               }`}
                             >
                               {tier.badge}
                             </span>
                           )}
                         </div>
-                        <div className="mt-3 flex items-baseline gap-1.5">
-                          <span className="font-mono text-2xl font-semibold tracking-tight text-baton tabular-nums">
-                            {tier.price_sats.toLocaleString("en-US")}
-                          </span>
-                          <span className="text-xs font-medium text-muted">XBT sats</span>
+                        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-baseline gap-1.5">
+                            <span className="font-mono text-2xl font-semibold tracking-tight text-[#FF5700] tabular-nums">
+                              {displaySats.toLocaleString("en-US")}
+                            </span>
+                            <span className="text-xs font-medium text-muted">
+                              {paymentAsset} sats
+                            </span>
+                          </div>
+                          <button
+                            id={`copy-tier-amount-${tier.id}`}
+                            type="button"
+                            onClick={() => handleCopyTierAmount(tier.id, displaySats)}
+                            className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#E2DFD7] bg-[#F8F7F4] px-2.5 py-1 text-[11px] font-medium text-ink transition-colors hover:border-[#FF5700] hover:text-[#FF5700] dark:border-hairline dark:bg-surface"
+                          >
+                            {isTierCopied ? (
+                              <>
+                                <Check
+                                  className="h-3 w-3 text-status-healthy"
+                                  aria-hidden="true"
+                                />
+                                <span className="text-status-healthy">Copied</span>
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="h-3 w-3" aria-hidden="true" />
+                                <span>Copy</span>
+                              </>
+                            )}
+                          </button>
                         </div>
                         <div className="mt-1 font-mono text-[11px] text-muted tabular-nums">
                           {tier.months === 1 ? (
@@ -1471,18 +1581,17 @@ export function ProCalculatorWorkspace({
                           ) : (
                             <>
                               ~${tier.usd_anchor} total · ~
-                              {tier.sats_per_month.toLocaleString("en-US")} XBT sats/mo
+                              {satsPerMonthDisplay.toLocaleString("en-US")} {paymentAsset} sats/mo
                             </>
                           )}
                         </div>
                         <div className="mt-0.5 font-mono text-[11px] text-muted tabular-nums">
-                          {(tier.price_xbt ?? tier.price_btc).toFixed(5)} XBT ·{" "}
-                          {tier.duration_days} days
+                          {displayCoins.toFixed(5)} {paymentAsset} · {tier.duration_days} days
                         </div>
                         <p className="mt-3 text-xs leading-relaxed text-muted">{tier.summary}</p>
                       </div>
 
-                      <div className="mt-5 border-t border-hairline pt-4">
+                      <div className="mt-5 border-t border-[#E2DFD7] pt-4 dark:border-hairline">
                         <ul className="space-y-2 text-xs text-ink">
                           <li className="flex items-center gap-2">
                             <CheckCircle2
@@ -1496,14 +1605,21 @@ export function ProCalculatorWorkspace({
                               className="h-3.5 w-3.5 shrink-0 text-status-healthy"
                               aria-hidden="true"
                             />
-                            <span>Pro Rig Scanner &amp; 1-click MRR deep links</span>
+                            <span>1-click TideHash quick orders &amp; Partner Desk</span>
                           </li>
                           <li className="flex items-center gap-2">
                             <CheckCircle2
                               className="h-3.5 w-3.5 shrink-0 text-status-healthy"
                               aria-hidden="true"
                             />
-                            <span>Pro Google Sheet &amp; API access</span>
+                            <span>Pro Rig Scanner &amp; MRR deep links</span>
+                          </li>
+                          <li className="flex items-center gap-2">
+                            <CheckCircle2
+                              className="h-3.5 w-3.5 shrink-0 text-status-healthy"
+                              aria-hidden="true"
+                            />
+                            <span>Pro Google Sheet &amp; live API access</span>
                           </li>
                         </ul>
                       </div>
@@ -1515,38 +1631,16 @@ export function ProCalculatorWorkspace({
               {/* Quiet Centered Monthly Reset Caption */}
               <p
                 id="pricing-reset-note"
-                className="mt-4 text-center text-xs leading-relaxed text-muted"
+                className="mt-4 text-center text-xs text-muted"
               >
-                XBT sat prices are locked for the calendar month and reset on the 1st using the
-                30-day trailing avg XBT/USD from Arc Hash Index (currently{" "}
-                <span className="font-mono font-medium text-ink tabular-nums">
-                  ~${refXbtUsdFormatted}
-                </span>
-                ).{" "}
-                {isFoundingPhase && p2OneMonth && p2ThreeMonths && p2SixMonths && (
-                  <>
-                    Founding Miner rates lock in early access ahead of standard pricing (
-                    <span className="font-mono font-medium text-ink tabular-nums">
-                      {p2OneMonth.price_sats.toLocaleString("en-US")} XBT sats/mo
-                    </span>{" "}
-                    ·{" "}
-                    <span className="font-mono font-medium text-ink tabular-nums">
-                      {p2ThreeMonths.price_sats.toLocaleString("en-US")} XBT sats/3 mo
-                    </span>{" "}
-                    ·{" "}
-                    <span className="font-mono font-medium text-ink tabular-nums">
-                      {p2SixMonths.price_sats.toLocaleString("en-US")} XBT sats/6 mo
-                    </span>
-                    ).
-                  </>
-                )}
+                Sat tiers lock monthly on the 1st · Instant wallet-bound access · Zero recurring billing.
               </p>
             </section>
 
-            {/* Pay & Activate Pass Section (XBT On-Chain) */}
+            {/* Pay & Activate Pass Section (Dual Rail: XBT Blake2b or BTC Bitcoin) */}
             <section
               aria-label="Pay and Activate Pass"
-              className="rounded-2xl border border-hairline bg-surface-elevated p-6 shadow-subtle sm:p-8"
+              className="rounded-2xl border border-[#E2DFD7] bg-surface-elevated p-6 shadow-subtle dark:border-hairline sm:p-8"
             >
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
@@ -1554,41 +1648,76 @@ export function ProCalculatorWorkspace({
                     Pay &amp; Activate Pass
                   </h2>
                   <p className="mt-0.5 text-xs text-muted">
-                    Send the locked XBT sat tier amount below (add a unique sat suffix, e.g. +1 to
-                    +99 sats, if desired for unambiguous on-chain TXID matching), then paste your
-                    TXID for instant unlock.
+                    Send the {paymentAsset} sat tier amount above, then paste your TXID for instant
+                    unlock.
                   </p>
                 </div>
 
-                <span className="inline-flex shrink-0 items-center rounded-full border border-hairline bg-surface px-3 py-1 text-xs font-medium text-ink">
-                  XBT (Blake2b) On-Chain
+                <span
+                  id="active-payment-rail-badge"
+                  className="inline-flex shrink-0 items-center rounded-full border border-[#E2DFD7] bg-[#F8F7F4] px-3 py-1 text-xs font-medium text-ink dark:border-hairline dark:bg-surface"
+                >
+                  {paymentAsset === "BTC" ? "BTC On-Chain" : "XBT (Blake2b) On-Chain"}
                 </span>
               </div>
 
+              {/* Critical Cross-Chain Safety Warning (3px Baton Orange left bar) */}
+              <div
+                id="cross-chain-safety-warning"
+                role="note"
+                className="mt-4 flex items-start gap-2.5 rounded-r-xl border border-[#E2DFD7] border-l-[3px] border-l-[#FF5700] bg-[#F8F7F4] px-4 py-3 text-xs leading-relaxed text-ink dark:border-hairline dark:border-l-[#FF5700] dark:bg-surface"
+              >
+                <AlertTriangle
+                  className="mt-0.5 h-4 w-4 shrink-0 text-[#FF5700]"
+                  aria-hidden="true"
+                />
+                <div>
+                  <span className="font-semibold">
+                    Verify network before sending (
+                    {paymentAsset === "BTC" ? "BTC" : "XBT (Blake2b)"}):
+                  </span>{" "}
+                  XBT and BTC share identical address formats (
+                  <span className="font-mono">bc1q...</span>,{" "}
+                  <span className="font-mono">bc1p...</span>,{" "}
+                  <span className="font-mono">1...</span>,{" "}
+                  <span className="font-mono">3...</span>). Do{" "}
+                  <span className="font-semibold">not</span> send BTC to an XBT address or XBT to a
+                  BTC address — cross-chain sends can result in lost funds.
+                </div>
+              </div>
+
               {/* Copyable Public Receiving Address Pill */}
-              <div className="mt-4 rounded-xl border border-hairline bg-canvas p-4">
+              <div className="mt-4 rounded-xl border border-[#E2DFD7] bg-[#F8F7F4] p-4 dark:border-hairline dark:bg-canvas">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-medium text-muted">
-                    Public XBT (Blake2b) Treasury Address
+                    {paymentAsset === "BTC"
+                      ? "Public BTC Treasury Address"
+                      : "Public XBT (Blake2b) Treasury Address"}
                   </span>
-                  {activePayIsPlaceholder && (
+                  {paymentAsset === "BTC" && hasAddressReuseConflict ? (
+                    <span className="rounded-full border border-status-critical/30 bg-status-critical/10 px-2.5 py-0.5 text-[11px] font-medium text-status-critical">
+                      Separate BTC Address Required
+                    </span>
+                  ) : activePayIsPlaceholder ? (
                     <span className="rounded-full border border-status-maturing/30 bg-status-maturing/10 px-2.5 py-0.5 text-[11px] font-medium text-status-maturing">
                       Placeholder · Pending Live Address
                     </span>
-                  )}
+                  ) : null}
                 </div>
 
-                <div className="mt-2.5 flex items-center gap-2 rounded-xl border border-hairline bg-surface-elevated px-3.5 py-2.5">
+                <div className="mt-2.5 flex items-center gap-2 rounded-xl border border-[#E2DFD7] bg-surface-elevated px-3.5 py-2.5 dark:border-hairline">
                   <code
                     id="pro-payment-address-text"
-                    className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap font-mono text-xs font-medium text-ink"
+                    className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap font-mono text-xs font-medium text-ink tabular-nums"
                   >
                     {activePayAddress}
                   </code>
                   <button
+                    id="copy-payment-address-btn"
                     type="button"
+                    disabled={paymentAsset === "BTC" && hasAddressReuseConflict}
                     onClick={() => handleCopyPaymentAddress(activePayAddress)}
-                    className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-hairline bg-surface px-3 py-1 text-xs font-medium text-ink transition-colors hover:border-baton hover:text-baton"
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[#E2DFD7] bg-[#F8F7F4] px-3 py-1 text-xs font-medium text-ink transition-colors hover:border-[#FF5700] hover:text-[#FF5700] disabled:opacity-40 dark:border-hairline dark:bg-surface"
                   >
                     {copiedPaymentAddr ? (
                       <>
@@ -1604,13 +1733,17 @@ export function ProCalculatorWorkspace({
                   </button>
                 </div>
 
-                <form onSubmit={handleClaimPayment} className="mt-4 border-t border-hairline pt-4">
+                <form
+                  onSubmit={handleClaimPayment}
+                  className="mt-4 border-t border-[#E2DFD7] pt-4 dark:border-hairline"
+                >
                   <div className="text-xs font-semibold text-ink">
-                    Already sent XBT? Verify TXID for instant unlock
+                    Already sent {paymentAsset}? Verify TXID for instant unlock
                   </div>
                   <p className="mt-0.5 text-xs text-muted">
-                    Checks the XBT (Blake2b) chain immediately and whitelists your wallet based on
-                    the locked monthly sat tier sent.
+                    Checks the{" "}
+                    {paymentAsset === "BTC" ? "Bitcoin (BTC)" : "XBT (Blake2b)"} chain
+                    immediately and activates your Sat Pass for the submitted public XBT address.
                   </p>
                   <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <input
@@ -1618,38 +1751,40 @@ export function ProCalculatorWorkspace({
                       type="text"
                       value={claimAddress}
                       onChange={(e) => setClaimAddress(e.target.value)}
-                      placeholder="Your public XBT address to whitelist"
+                      placeholder="Your public XBT address to unlock"
                       autoComplete="off"
                       spellCheck={false}
-                      className="w-full rounded-xl border border-hairline bg-surface-elevated px-3.5 py-2.5 font-mono text-xs text-ink placeholder:text-muted focus:border-baton focus:ring-2 focus:ring-baton/20 focus:outline-none"
+                      className="w-full rounded-xl border border-[#E2DFD7] bg-surface-elevated px-3.5 py-2.5 font-mono text-xs text-ink tabular-nums placeholder:text-muted focus:border-[#FF5700] focus:ring-2 focus:ring-[#FF5700]/20 focus:outline-none dark:border-hairline"
                     />
                     <input
                       id="claim-xbt-txid"
                       type="text"
                       value={claimTxid}
                       onChange={(e) => setClaimTxid(e.target.value)}
-                      placeholder="64-character XBT transaction ID (TXID)"
+                      placeholder={`64-character ${paymentAsset} transaction ID (TXID)`}
                       autoComplete="off"
                       spellCheck={false}
-                      className="w-full rounded-xl border border-hairline bg-surface-elevated px-3.5 py-2.5 font-mono text-xs text-ink placeholder:text-muted focus:border-baton focus:ring-2 focus:ring-baton/20 focus:outline-none"
+                      className="w-full rounded-xl border border-[#E2DFD7] bg-surface-elevated px-3.5 py-2.5 font-mono text-xs text-ink tabular-nums placeholder:text-muted focus:border-[#FF5700] focus:ring-2 focus:ring-[#FF5700]/20 focus:outline-none dark:border-hairline"
                     />
                   </div>
                   <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
                     <span className="font-mono text-[11px] text-muted tabular-nums">
                       {activePricingTiers
-                        .map(
-                          (t) =>
-                            `${t.price_sats.toLocaleString("en-US")} sats = ${t.duration_days}d`
-                        )
+                        .map((t) => {
+                          const s = paymentAsset === "BTC" ? t.btc_price_sats : t.price_sats;
+                          return `${s.toLocaleString("en-US")} ${paymentAsset} sats = ${t.duration_days}d`;
+                        })
                         .join(" · ")}
                     </span>
                     <button
                       id="verify-payment-claim-btn"
                       type="submit"
-                      disabled={claiming}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-ink px-5 py-2 text-xs font-semibold text-canvas transition-colors hover:bg-baton hover:text-white disabled:opacity-50"
+                      disabled={claiming || (paymentAsset === "BTC" && hasAddressReuseConflict)}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-[#FF5700] px-5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#E04D00] disabled:opacity-50"
                     >
-                      <span>{claiming ? "Verifying On-Chain..." : "Verify Payment & Unlock"}</span>
+                      <span>
+                        {claiming ? "Verifying On-Chain..." : "Verify Payment & Unlock"}
+                      </span>
                     </button>
                   </div>
                   {claimError && (
