@@ -1657,9 +1657,8 @@ export function ProCalculatorWorkspace({
                     Pay &amp; Activate Pass
                   </h2>
                   <p className="mt-0.5 text-xs text-muted">
-                    Send the {paymentAsset} sat tier amount above (add a unique sat suffix, e.g. +1
-                    to +99 sats, if desired for unambiguous on-chain TXID matching), then paste
-                    your TXID for instant unlock.
+                    Send the {paymentAsset} sat tier amount above, then paste your TXID for instant
+                    unlock.
                   </p>
                 </div>
 
