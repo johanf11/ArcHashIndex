@@ -252,6 +252,8 @@ export interface ProSubscriptionRow {
   tier: string;
   expires_at: string;
   payment_txid: string;
+  payment_asset?: "XBT" | "BTC" | null;
+  payment_amount_sats?: number | null;
   is_active: boolean;
 }
 
@@ -260,6 +262,8 @@ export interface ProSubscriptionInfo {
   tier: string;
   expires_at: string;
   chain_id: string;
+  payment_asset?: "XBT" | "BTC" | null;
+  payment_amount_sats?: number | null;
 }
 
 export interface ProLiveIndexRow {

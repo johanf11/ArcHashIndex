@@ -3,6 +3,7 @@ import { ProCalculatorWorkspace } from "@/components/ProCalculatorWorkspace";
 import {
   DEFAULT_PRO_GOOGLE_SHEET_URL,
   DEFAULT_SITE_URL,
+  PLACEHOLDER_BTC_PAYMENT_ADDRESS,
   PLACEHOLDER_XBT_PAYMENT_ADDRESS,
 } from "@/lib/constants";
 import { buildMrrMarketplaceUrl } from "@/lib/mrr-links";
@@ -29,6 +30,10 @@ export default async function CalculatorPage() {
     DEFAULT_PRO_GOOGLE_SHEET_URL;
   const xbtPaymentAddress =
     process.env.NEXT_PUBLIC_PRO_PAYMENT_XBT_ADDRESS?.trim() || PLACEHOLDER_XBT_PAYMENT_ADDRESS;
+  const btcPaymentAddress =
+    process.env.NEXT_PUBLIC_PRO_PAYMENT_BTC_ADDRESS?.trim() ||
+    process.env.NEXT_PUBLIC_DEPOSIT_BTC_ADDRESS?.trim() ||
+    PLACEHOLDER_BTC_PAYMENT_ADDRESS;
   const mrrReferralCode =
     process.env.MRR_REFERRAL_CODE?.trim() ||
     process.env.NEXT_PUBLIC_MRR_REFERRAL_PARAM?.trim() ||
@@ -44,6 +49,7 @@ export default async function CalculatorPage() {
       siteUrl={siteUrl}
       googleSheetUrl={googleSheetUrl}
       xbtPaymentAddress={xbtPaymentAddress}
+      btcPaymentAddress={btcPaymentAddress}
       mrrMarketplaceUrl={mrrMarketplaceUrl}
       hasMrrReferral={Boolean(mrrReferralCode)}
     />
