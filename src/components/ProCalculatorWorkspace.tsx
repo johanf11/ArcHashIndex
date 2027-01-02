@@ -1464,50 +1464,41 @@ export function ProCalculatorWorkspace({
                   </p>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-3">
-                  <div
-                    role="group"
-                    aria-label="Sat Pass payment rail"
-                    className="inline-flex items-center rounded-full border border-[#E2DFD7] bg-[#F8F7F4] p-0.5 dark:border-hairline dark:bg-surface"
+                <div
+                  role="group"
+                  aria-label="Sat Pass payment rail"
+                  className="inline-flex items-center rounded-full border border-[#E2DFD7] bg-[#F8F7F4] p-0.5 dark:border-hairline dark:bg-surface"
+                >
+                  <button
+                    id="satpass-rail-xbt"
+                    type="button"
+                    onClick={() => {
+                      setPaymentAsset("XBT");
+                      setClaimError(null);
+                    }}
+                    className={`rounded-full px-3.5 py-1 font-mono text-xs font-medium transition-colors ${
+                      paymentAsset === "XBT"
+                        ? "bg-surface-elevated text-ink shadow-subtle"
+                        : "text-muted hover:text-ink"
+                    }`}
                   >
-                    <button
-                      id="satpass-rail-xbt"
-                      type="button"
-                      onClick={() => {
-                        setPaymentAsset("XBT");
-                        setClaimError(null);
-                      }}
-                      className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
-                        paymentAsset === "XBT"
-                          ? "bg-surface-elevated text-ink shadow-subtle"
-                          : "text-muted hover:text-ink"
-                      }`}
-                    >
-                      XBT (Blake2b)
-                    </button>
-                    <button
-                      id="satpass-rail-btc"
-                      type="button"
-                      onClick={() => {
-                        setPaymentAsset("BTC");
-                        setClaimError(null);
-                      }}
-                      className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
-                        paymentAsset === "BTC"
-                          ? "bg-surface-elevated text-ink shadow-subtle"
-                          : "text-muted hover:text-ink"
-                      }`}
-                    >
-                      BTC
-                    </button>
-                  </div>
-                  <span className="text-xs text-muted">
-                    Locked{" "}
-                    <span className="font-mono text-ink tabular-nums">
-                      {initialPricing.reset_cycle.locked_month}
-                    </span>{" "}
-                    · {isFoundingPhase ? "1-Month · 3-Month" : "1-Month · 3-Month · 6-Month"}
-                  </span>
+                    XBT
+                  </button>
+                  <button
+                    id="satpass-rail-btc"
+                    type="button"
+                    onClick={() => {
+                      setPaymentAsset("BTC");
+                      setClaimError(null);
+                    }}
+                    className={`rounded-full px-3.5 py-1 font-mono text-xs font-medium transition-colors ${
+                      paymentAsset === "BTC"
+                        ? "bg-surface-elevated text-ink shadow-subtle"
+                        : "text-muted hover:text-ink"
+                    }`}
+                  >
+                    BTC
+                  </button>
                 </div>
               </div>
 
