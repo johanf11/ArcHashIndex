@@ -1459,8 +1459,8 @@ export function ProCalculatorWorkspace({
                     )}
                   </div>
                   <p className="mt-0.5 text-xs text-muted">
-                    Pay in XBT (Bitcoin Blake2b) or BTC (Bitcoin) sats to activate instant
-                    wallet-bound access — zero recurring billing.
+                    Pay in XBT (Blake2b) or BTC sats to activate instant wallet-bound access —
+                    zero recurring billing.
                   </p>
                 </div>
 
@@ -1483,7 +1483,7 @@ export function ProCalculatorWorkspace({
                           : "text-muted hover:text-ink"
                       }`}
                     >
-                      XBT (Bitcoin Blake2b)
+                      XBT (Blake2b)
                     </button>
                     <button
                       id="satpass-rail-btc"
@@ -1498,7 +1498,7 @@ export function ProCalculatorWorkspace({
                           : "text-muted hover:text-ink"
                       }`}
                     >
-                      BTC (Bitcoin)
+                      BTC
                     </button>
                   </div>
                   <span className="text-xs text-muted">
@@ -1666,7 +1666,7 @@ export function ProCalculatorWorkspace({
                   id="active-payment-rail-badge"
                   className="inline-flex shrink-0 items-center rounded-full border border-[#E2DFD7] bg-[#F8F7F4] px-3 py-1 text-xs font-medium text-ink dark:border-hairline dark:bg-surface"
                 >
-                  {paymentAsset === "BTC" ? "BTC (Bitcoin) On-Chain" : "XBT (Blake2b) On-Chain"}
+                  {paymentAsset === "BTC" ? "BTC On-Chain" : "XBT (Blake2b) On-Chain"}
                 </span>
               </div>
 
@@ -1683,7 +1683,7 @@ export function ProCalculatorWorkspace({
                 <div>
                   <span className="font-semibold">
                     Verify network before sending (
-                    {paymentAsset === "BTC" ? "BTC — Bitcoin" : "XBT — Bitcoin Blake2b"}):
+                    {paymentAsset === "BTC" ? "BTC" : "XBT (Blake2b)"}):
                   </span>{" "}
                   XBT and BTC share identical address formats (
                   <span className="font-mono">bc1q...</span>,{" "}
@@ -1700,7 +1700,7 @@ export function ProCalculatorWorkspace({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-medium text-muted">
                     {paymentAsset === "BTC"
-                      ? "Public BTC (Bitcoin) Treasury Address"
+                      ? "Public BTC Treasury Address"
                       : "Public XBT (Blake2b) Treasury Address"}
                   </span>
                   {paymentAsset === "BTC" && hasAddressReuseConflict ? (

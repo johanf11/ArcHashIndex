@@ -234,8 +234,8 @@ describe("Pro XBT & BTC payment helpers", () => {
       path.resolve(process.cwd(), "src/components/ProCalculatorWorkspace.tsx"),
       "utf8"
     );
-    expect(workspace).toContain("XBT (Bitcoin Blake2b)");
-    expect(workspace).toContain("BTC (Bitcoin)");
+    expect(workspace).toContain("XBT (Blake2b)");
+    expect(workspace).toContain("BTC");
     expect(workspace).toContain("border-l-[3px] border-l-[#FF5700]");
     expect(workspace).toContain("cross-chain-safety-warning");
     expect(workspace).toContain("Copied");
