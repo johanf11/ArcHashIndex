@@ -1614,14 +1614,21 @@ export function ProCalculatorWorkspace({
                               className="h-3.5 w-3.5 shrink-0 text-status-healthy"
                               aria-hidden="true"
                             />
-                            <span>Pro Rig Scanner &amp; 1-click MRR deep links</span>
+                            <span>1-click TideHash quick orders &amp; Partner Desk</span>
                           </li>
                           <li className="flex items-center gap-2">
                             <CheckCircle2
                               className="h-3.5 w-3.5 shrink-0 text-status-healthy"
                               aria-hidden="true"
                             />
-                            <span>Pro Google Sheet &amp; API access</span>
+                            <span>Pro Rig Scanner &amp; MRR deep links</span>
+                          </li>
+                          <li className="flex items-center gap-2">
+                            <CheckCircle2
+                              className="h-3.5 w-3.5 shrink-0 text-status-healthy"
+                              aria-hidden="true"
+                            />
+                            <span>Pro Google Sheet &amp; live API access</span>
                           </li>
                         </ul>
                       </div>
@@ -1633,55 +1640,9 @@ export function ProCalculatorWorkspace({
               {/* Quiet Centered Monthly Reset Caption */}
               <p
                 id="pricing-reset-note"
-                className="mt-4 text-center text-xs leading-relaxed text-muted"
+                className="mt-4 text-center text-xs text-muted"
               >
-                {paymentAsset === "BTC" ? (
-                  <>
-                    BTC sat tiers are derived from the USD pass anchor at current BTC spot (
-                    <span className="font-mono font-medium text-ink tabular-nums">
-                      ~${refBtcSpotFormatted}
-                    </span>
-                    ).
-                  </>
-                ) : (
-                  <>
-                    XBT sat prices are locked for the calendar month and reset on the 1st using the
-                    30-day trailing avg XBT/USD from Arc Hash Index (currently{" "}
-                    <span className="font-mono font-medium text-ink tabular-nums">
-                      ~${refXbtUsdFormatted}
-                    </span>
-                    ).
-                  </>
-                )}{" "}
-                {isFoundingPhase && p2OneMonth && p2ThreeMonths && p2SixMonths && (
-                  <>
-                    Founding Miner rates lock in early access ahead of standard pricing (
-                    <span className="font-mono font-medium text-ink tabular-nums">
-                      {(paymentAsset === "BTC"
-                        ? p2OneMonth.btc_price_sats
-                        : p2OneMonth.price_sats
-                      ).toLocaleString("en-US")}{" "}
-                      {paymentAsset} sats/mo
-                    </span>{" "}
-                    ·{" "}
-                    <span className="font-mono font-medium text-ink tabular-nums">
-                      {(paymentAsset === "BTC"
-                        ? p2ThreeMonths.btc_price_sats
-                        : p2ThreeMonths.price_sats
-                      ).toLocaleString("en-US")}{" "}
-                      {paymentAsset} sats/3 mo
-                    </span>{" "}
-                    ·{" "}
-                    <span className="font-mono font-medium text-ink tabular-nums">
-                      {(paymentAsset === "BTC"
-                        ? p2SixMonths.btc_price_sats
-                        : p2SixMonths.price_sats
-                      ).toLocaleString("en-US")}{" "}
-                      {paymentAsset} sats/6 mo
-                    </span>
-                    ).
-                  </>
-                )}
+                Sat tiers lock monthly on the 1st · Instant wallet-bound access · Zero recurring billing.
               </p>
             </section>
 
