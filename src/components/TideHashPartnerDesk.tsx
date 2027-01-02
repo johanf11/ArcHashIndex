@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Check,
   ChevronDown,
@@ -291,7 +291,7 @@ export function TideHashPartnerDesk({
   const [orderCurrency, setOrderCurrency] = useState<WalletDepositAsset>("USDC");
   const [orderSpeedThs, setOrderSpeedThs] = useState("");
   const [orderDurationHours, setOrderDurationHours] = useState("24");
-  const [orderPoolUrl, setOrderPoolUrl] = useState(ARC_POOL_CONFIG.STRATUM_URL);
+  const [orderPoolUrl, setOrderPoolUrl] = useState(ARC_POOL_CONFIG.DATUM_STRATUM_URL);
   const [orderWorker, setOrderWorker] = useState("");
   const [orderPaymentMode, setOrderPaymentMode] = useState<ProPaymentMode>("pay_per_order");
   const [submittingOrder, setSubmittingOrder] = useState(false);
@@ -302,6 +302,19 @@ export function TideHashPartnerDesk({
 
   // Pro prepaid deposit submission busy indicator
   const [submittingProDeposit, setSubmittingProDeposit] = useState(false);
+
+  // One-shot auto-fetch guards so failed/unconfigured (503) responses never trigger an infinite flicker loop
+  const adminOverviewAttemptedRef = useRef(false);
+  const adminApprovalsAttemptedRef = useRef(false);
+  const adminLedgerAttemptedRef = useRef(false);
+  const proOverviewAttemptedRef = useRef(false);
+
+  useEffect(() => {
+    adminOverviewAttemptedRef.current = false;
+    adminApprovalsAttemptedRef.current = false;
+    adminLedgerAttemptedRef.current = false;
+    proOverviewAttemptedRef.current = false;
+  }, [isOperator, adminCodeSession, proExecutionToken]);
 
   useEffect(() => {
     if (requestedTabNonce > 0 && requestedTab) {
@@ -417,13 +430,16 @@ export function TideHashPartnerDesk({
   useEffect(() => {
     if (!expanded) return;
     if (isOperator) {
-      if (!adminOverview && !adminLoading) {
+      if (!adminOverview && !adminLoading && !adminOverviewAttemptedRef.current) {
+        adminOverviewAttemptedRef.current = true;
         void onRefreshAdminOverview();
       }
-      if (adminInvoices === null && !approvalsLoading) {
+      if (adminInvoices === null && !approvalsLoading && !adminApprovalsAttemptedRef.current) {
+        adminApprovalsAttemptedRef.current = true;
         void fetchAdminApprovals();
       }
-    } else if (proExecutionToken && !proOverview && !proLoading) {
+    } else if (proExecutionToken && !proOverview && !proLoading && !proOverviewAttemptedRef.current) {
+      proOverviewAttemptedRef.current = true;
       void onRefreshProOverview();
     }
   }, [
@@ -442,7 +458,15 @@ export function TideHashPartnerDesk({
   ]);
 
   useEffect(() => {
-    if (expanded && isOperator && activeTab === "ledger" && adminLedger === null && !adminLedgerLoading) {
+    if (
+      expanded &&
+      isOperator &&
+      activeTab === "ledger" &&
+      adminLedger === null &&
+      !adminLedgerLoading &&
+      !adminLedgerAttemptedRef.current
+    ) {
+      adminLedgerAttemptedRef.current = true;
       void fetchAdminLedger();
     }
   }, [expanded, isOperator, activeTab, adminLedger, adminLedgerLoading, fetchAdminLedger]);
@@ -1367,7 +1391,7 @@ export function TideHashPartnerDesk({
                               htmlFor="th-order-pool"
                               className="block text-xs font-medium text-muted"
                             >
-                              Pool Stratum URL
+                              Pool URL (DATUM)
                             </label>
                             <input
                               id="th-order-pool"
@@ -1953,13 +1977,13 @@ export function TideHashPartnerDesk({
                             </div>
                           </div>
 
-                          <div className="grid grid-cols-1 gap-4 sm:grid-cols-12 sm:items-end">
-                            <div className="flex flex-col gap-1.5 sm:col-span-4">
+                          <div className="flex flex-wrap items-end gap-3">
+                            <div className="flex w-full flex-col gap-1.5 sm:w-44">
                               <label
                                 htmlFor="th-topup-amount"
                                 className="block text-xs font-medium text-muted"
                               >
-                                Top-Up Amount (USD · $5–$100k)
+                                Amount (USD · $5–$100k)
                               </label>
                               <input
                                 id="th-topup-amount"
@@ -1973,7 +1997,7 @@ export function TideHashPartnerDesk({
                               />
                             </div>
 
-                            <div className="flex flex-col gap-1.5 sm:col-span-3">
+                            <div className="flex w-full flex-col gap-1.5 sm:w-44">
                               <label
                                 htmlFor="th-topup-currency"
                                 className="block text-xs font-medium text-muted"
@@ -1993,24 +2017,14 @@ export function TideHashPartnerDesk({
                               </select>
                             </div>
 
-                            <div className="flex flex-wrap items-center gap-2 sm:col-span-5 sm:justify-end">
-                              <button
-                                id="partner-topup-submit-btn"
-                                type="submit"
-                                disabled={adminTopupBusy || apiConfigured === false}
-                                className="inline-flex h-9 items-center justify-center rounded-lg bg-baton px-4 text-xs font-semibold whitespace-nowrap text-white transition-colors hover:bg-baton-hover disabled:opacity-50"
-                              >
-                                {adminTopupBusy ? "Requesting..." : "Request Top-Up"}
-                              </button>
-                              <button
-                                type="button"
-                                disabled={adminLedgerLoading}
-                                onClick={() => void fetchAdminLedger()}
-                                className="inline-flex h-9 items-center justify-center rounded-lg border border-hairline bg-surface-elevated px-3 text-xs font-medium whitespace-nowrap text-ink transition-colors hover:border-baton hover:text-baton disabled:opacity-50"
-                              >
-                                Reload Ledger
-                              </button>
-                            </div>
+                            <button
+                              id="partner-topup-submit-btn"
+                              type="submit"
+                              disabled={adminTopupBusy || apiConfigured === false}
+                              className="inline-flex h-9 shrink-0 items-center justify-center rounded-lg bg-baton px-4 text-xs font-semibold whitespace-nowrap text-white transition-colors hover:bg-baton-hover disabled:opacity-50"
+                            >
+                              {adminTopupBusy ? "Requesting..." : "Request Top-Up"}
+                            </button>
                           </div>
                           <p className="text-[11px] leading-relaxed text-muted">
                             Partner API top-ups support on-chain BTC and XBT only (USDC is web-only

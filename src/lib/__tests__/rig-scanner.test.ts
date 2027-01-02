@@ -135,6 +135,7 @@ describe("ProRigScanner combo filter (src/lib/rig-scanner.ts)", () => {
       POOL_FEE_LABEL: "1% DATUM",
       STRATUM_URL: "stratum+tcp://stratum.arcxbt.com:23334",
       DATUM_URL: "datum.arcxbt.com:23335",
+      DATUM_STRATUM_URL: "stratum+tcp://datum.arcxbt.com:23335",
       WORKER_FORMAT: "YourXBTAddress.rig1",
       POOL_PASSWORD: "x",
       SETUP_GUIDE_URL: "#arc-pool-setup",
@@ -147,6 +148,7 @@ describe("ProRigScanner combo filter (src/lib/rig-scanner.ts)", () => {
     });
     expect(custom.STRATUM_URL).toBe("stratum+tcp://us.stratum.arcxbt.com:4444");
     expect(custom.DATUM_URL).toBe("datum.example.test:23335");
+    expect(custom.DATUM_STRATUM_URL).toBe("stratum+tcp://datum.example.test:23335");
     expect(custom.SETUP_GUIDE_URL).toBe("https://pool.arcxbt.com/guide");
   });
 

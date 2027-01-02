@@ -199,7 +199,7 @@ export function OneClickTideHashBar({
     prepaidBalanceUsd,
   });
 
-  const poolUrl = defaultPoolUrl?.trim() || ARC_POOL_CONFIG.STRATUM_URL;
+  const poolUrl = defaultPoolUrl?.trim() || ARC_POOL_CONFIG.DATUM_STRATUM_URL;
   const worker = defaultWorker?.trim() || "";
   const poolHost = poolUrl.replace(/^stratum\+tcp:\/\//i, "").split("/")[0];
 
