@@ -284,6 +284,10 @@ export function ProCalculatorWorkspace({
 
   const isProUnlocked = subscription !== null;
   const isAdminSession = subscription?.tier === "admin";
+  const [customerPreviewMode, setCustomerPreviewMode] = useState(false);
+  const effectiveAdminMode = isAdminSession && !customerPreviewMode;
+  const effectiveVerifiedAddress =
+    verifiedAddress ?? (customerPreviewMode ? "bc1qcustomerpreview00000000000000000" : null);
 
   // Market telemetry source: live Pro when unlocked, delayed fallback if awaiting first live snapshot
   const activeBtcUsd = proLive?.btc_usd ?? initialDelayed.btc_usd ?? 50000;
@@ -1307,19 +1311,19 @@ export function ProCalculatorWorkspace({
         }
         walletBalanceUsd={
           isProUnlocked
-            ? isAdminSession
+            ? effectiveAdminMode
               ? (adminOverview?.balance?.balance_usd ?? null)
               : (proOverview?.account?.balance_usd ?? null)
             : null
         }
         walletLabel={
-          isProUnlocked && !isAdminSession
+          isProUnlocked && !effectiveAdminMode
             ? proOverview
               ? `$${proOverview.account.balance_usd.toFixed(2)}`
               : "Wallet"
             : undefined
         }
-        walletBadgeCount={isProUnlocked && !isAdminSession ? proUnpaidCount : 0}
+        walletBadgeCount={isProUnlocked && !effectiveAdminMode ? proUnpaidCount : 0}
       />
       <SpotPriceUtilityBar summary={activeSpotSummary} locale={locale} />
 
@@ -1861,6 +1865,38 @@ export function ProCalculatorWorkspace({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
+                  {isAdminSession && (
+                    <div
+                      role="group"
+                      aria-label="Workspace view mode"
+                      className="inline-flex items-center rounded-full border border-[#E2DFD7] bg-[#F8F7F4] p-0.5 dark:border-hairline dark:bg-surface"
+                    >
+                      <button
+                        id="view-mode-operator-btn"
+                        type="button"
+                        onClick={() => setCustomerPreviewMode(false)}
+                        className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                          !customerPreviewMode
+                            ? "bg-surface-elevated text-ink shadow-subtle"
+                            : "text-muted hover:text-ink"
+                        }`}
+                      >
+                        Operator
+                      </button>
+                      <button
+                        id="view-mode-customer-btn"
+                        type="button"
+                        onClick={() => setCustomerPreviewMode(true)}
+                        className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                          customerPreviewMode
+                            ? "bg-surface-elevated text-ink shadow-subtle"
+                            : "text-muted hover:text-ink"
+                        }`}
+                      >
+                        Customer Preview
+                      </button>
+                    </div>
+                  )}
                   <button
                     id="open-importdata-modal-btn"
                     type="button"
@@ -2386,19 +2422,19 @@ export function ProCalculatorWorkspace({
                       xbtUsd={activeXbtUsd}
                       requiredHashrateThs={outputs.requiredHashrateThs}
                       remainingCapUsd={
-                        isAdminSession
+                        effectiveAdminMode
                           ? (adminOverview?.balance?.daily_remaining_usd ?? null)
                           : (proOverview?.account?.daily_remaining_usd ?? null)
                       }
                       prepaidBalanceUsd={
-                        isAdminSession
+                        effectiveAdminMode
                           ? (adminOverview?.balance?.balance_usd ?? 0)
                           : (proOverview?.account?.balance_usd ?? 0)
                       }
-                      isAdminSession={isAdminSession}
-                      walletUnlocked={isAdminSession || Boolean(proExecutionToken)}
+                      isAdminSession={effectiveAdminMode}
+                      walletUnlocked={effectiveAdminMode || Boolean(proExecutionToken)}
                       apiConfigured={
-                        isAdminSession
+                        effectiveAdminMode
                           ? (adminOverview?.configured ?? null)
                           : (proOverview?.configured ?? proAuthStatus?.tidehash_configured ?? null)
                       }
@@ -2451,11 +2487,11 @@ export function ProCalculatorWorkspace({
               onTideHashTickerChange={setTideHashTicker}
             />
 
-            {((isAdminSession && adminCodeSession) || verifiedAddress) && (
+            {((effectiveAdminMode && adminCodeSession) || effectiveVerifiedAddress) && (
               <TideHashPartnerDesk
-                mode={isAdminSession ? "operator" : "pro"}
-                adminCodeSession={adminCodeSession}
-                verifiedAddress={verifiedAddress}
+                mode={effectiveAdminMode ? "operator" : "pro"}
+                adminCodeSession={effectiveAdminMode ? adminCodeSession : null}
+                verifiedAddress={effectiveVerifiedAddress}
                 btcUsd={activeBtcUsd}
                 xbtUsd={activeXbtUsd}
                 targetBidUsdThDay={calculatorTargetBidUsdThDay}
@@ -2505,8 +2541,16 @@ export function ProCalculatorWorkspace({
           open={walletDrawerOpen}
           initialTab={walletDrawerTab}
           onClose={() => setWalletDrawerOpen(false)}
-          isAdminSession={isAdminSession}
-          verifiedAddress={verifiedAddress}
+          isAdminSession={effectiveAdminMode}
+          isCustomerPreview={customerPreviewMode}
+          onJumpToDeskLedger={() => {
+            setWalletDrawerOpen(false);
+            setDeskExpanded(true);
+            document
+              .getElementById("partner-execution-desk")
+              ?.scrollIntoView({ behavior: "smooth", block: "start" });
+          }}
+          verifiedAddress={effectiveVerifiedAddress}
           btcUsd={activeBtcUsd}
           xbtUsd={activeXbtUsd}
           prefundSuggestedUsd={prefundSuggestedUsd}

@@ -900,7 +900,7 @@ export function TideHashPartnerDesk({
           <p className="mt-1 text-xs text-muted">
             {isOperator
               ? "Master TideHash balance, $500/day spend cap, Pro payment & deposit approvals, and dry-run cancel previews."
-              : "Book custom or queued limit TideHash orders using either Pay-Per-Order BTC/XBT/USDC invoices or a $500-capped prepaid balance."}
+              : "Book custom or queued limit TideHash orders using Pay-Per-Order BTC/XBT/USDC invoices or a prepaid balance."}
           </p>
         </div>
 
@@ -976,7 +976,7 @@ export function TideHashPartnerDesk({
             >
               <span className="font-semibold">Database migration pending:</span> Apply{" "}
               <code className="font-mono">011_pro_execution_wallet.sql</code> in Supabase to enable
-              self-serve Pro invoices and capped prepaid wallets.
+              self-serve Pro invoices and prepaid wallets.
             </div>
           )}
 
@@ -997,8 +997,7 @@ export function TideHashPartnerDesk({
                         ? `${verifiedAddress.slice(0, 12)}...${verifiedAddress.slice(-6)}`
                         : "your Pro XBT wallet"}
                     </span>
-                    . Choose Pay-Per-Order exact invoices or a ${MAX_PREPAID_BALANCE_USD}-max
-                    prepaid balance.
+                    . Pay per order or use a prepaid balance (pre-launch max: ${MAX_ORDER_USD}/day).
                   </p>
                 </div>
               </div>
@@ -1017,9 +1016,7 @@ export function TideHashPartnerDesk({
               <div className="grid grid-cols-2 divide-y divide-hairline border-b border-hairline bg-canvas/40 sm:divide-y-0 sm:divide-x lg:grid-cols-4">
                 <div className="px-5 py-4 sm:px-6">
                   <div className="text-xs font-medium text-muted">
-                    {isOperator
-                      ? "Master Balance"
-                      : `Prepaid Balance ($${MAX_PREPAID_BALANCE_USD} max)`}
+                    {isOperator ? "Master Balance" : "Prepaid Balance"}
                   </div>
                   <div className="mt-1 font-mono text-xl font-semibold text-ink tabular-nums">
                     {isOperator
@@ -1031,7 +1028,7 @@ export function TideHashPartnerDesk({
                       ? `${adminOverview?.balance?.currency ?? "USD"} prepaid account`
                       : proOverview && proOverview.account.pending_deposits_usd > 0
                         ? `${formatMoney(proOverview.account.pending_deposits_usd)} pending`
-                        : `${formatMoney(proOverview?.account?.remaining_prefund_room_usd)} room left`}
+                        : "Ready for instant orders"}
                   </div>
                 </div>
 
@@ -1062,12 +1059,12 @@ export function TideHashPartnerDesk({
                     </>
                   ) : (
                     <>
-                      <div className="text-xs font-medium text-muted">24h Order Cap Left</div>
+                      <div className="text-xs font-medium text-muted">Available Today</div>
                       <div className="mt-1 font-mono text-xl font-semibold text-ink tabular-nums">
                         {formatMoney(proOverview?.account?.daily_remaining_usd)}
                       </div>
                       <div className="mt-0.5 font-mono text-[11px] text-muted tabular-nums">
-                        ${MAX_ORDER_USD} max per order / 24h
+                        Pre-launch max: ${MAX_ORDER_USD}/day
                       </div>
                     </>
                   )}

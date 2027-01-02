@@ -29,6 +29,8 @@ export interface ExecutionWalletDrawerProps {
   initialTab?: WalletDrawerTab;
   onClose: () => void;
   isAdminSession: boolean;
+  isCustomerPreview?: boolean;
+  onJumpToDeskLedger?: () => void;
   verifiedAddress: string | null;
   btcUsd: number | null;
   xbtUsd: number | null;
@@ -82,6 +84,8 @@ export function ExecutionWalletDrawer({
   initialTab = "invoice",
   onClose,
   isAdminSession,
+  isCustomerPreview = false,
+  onJumpToDeskLedger,
   verifiedAddress,
   btcUsd,
   xbtUsd,
@@ -203,10 +207,10 @@ export function ExecutionWalletDrawer({
               </h2>
               <p className="font-mono text-[11px] text-muted">
                 {isAdminSession
-                  ? "TideHash Partner Balance · Direct Top-Up"
+                  ? "TideHash Partner Balance"
                   : verifiedAddress
-                    ? `${verifiedAddress.slice(0, 12)}...${verifiedAddress.slice(-6)} · $${MAX_PREPAID_BALANCE_USD} Max Cap`
-                    : `Pay-Per-Order or $${MAX_PREPAID_BALANCE_USD} Max Prepaid`}
+                    ? `${verifiedAddress.slice(0, 12)}...${verifiedAddress.slice(-6)}`
+                    : "Pay-Per-Order or Prepaid Balance"}
               </p>
             </div>
           </div>
@@ -240,43 +244,58 @@ export function ExecutionWalletDrawer({
 
         {/* Scrollable Body */}
         <div className="flex-1 space-y-5 overflow-y-auto px-5 py-5">
+          {isCustomerPreview && (
+            <div
+              id="drawer-customer-preview-banner"
+              className="rounded-lg border border-[#E2DFD7] border-l-[3px] border-l-[#FF5700] bg-surface-elevated px-3.5 py-2.5 text-xs text-muted dark:border-hairline dark:border-l-[#FF5700]"
+            >
+              <span className="font-semibold text-ink">Customer Preview</span> — viewing the
+              regular Pro customer wallet &amp; checkout drawer.
+            </div>
+          )}
+
           {/* Flat Readout Strip */}
-          <div className="grid grid-cols-2 divide-x divide-hairline border-y border-hairline py-3.5">
-            <div className="pr-4">
-              <div className="text-[11px] font-medium text-muted">
-                {isAdminSession
-                  ? "Master Balance"
-                  : `Prepaid Balance ($${MAX_PREPAID_BALANCE_USD} max)`}
+          <div>
+            <div className="grid grid-cols-2 divide-x divide-hairline border-y border-hairline py-3.5">
+              <div className="pr-4">
+                <div className="text-[11px] font-medium text-muted">
+                  {isAdminSession ? "Master Balance" : "Prepaid Balance"}
+                </div>
+                <div className="mt-1 font-mono text-xl font-semibold text-ink tabular-nums">
+                  {isAdminSession
+                    ? adminOverview?.balance?.balance_usd !== null &&
+                      adminOverview?.balance?.balance_usd !== undefined
+                      ? `$${adminOverview.balance.balance_usd.toLocaleString("en-US", {
+                          minimumFractionDigits: 2,
+                          maximumFractionDigits: 2,
+                        })}`
+                      : "—"
+                    : proOverview
+                      ? `$${proOverview.account.balance_usd.toFixed(2)}`
+                      : "$0.00"}
+                </div>
               </div>
-              <div className="mt-1 font-mono text-xl font-semibold text-ink tabular-nums">
-                {isAdminSession
-                  ? adminOverview?.balance?.balance_usd !== null &&
-                    adminOverview?.balance?.balance_usd !== undefined
-                    ? `$${adminOverview.balance.balance_usd.toLocaleString("en-US", {
-                        minimumFractionDigits: 2,
-                        maximumFractionDigits: 2,
-                      })}`
-                    : "—"
-                  : proOverview
-                    ? `$${proOverview.account.balance_usd.toFixed(2)}`
-                    : "—"}
+              <div className="pl-4">
+                <div className="text-[11px] font-medium text-muted">
+                  {isAdminSession ? "Daily Cap Left" : "Available Today"}
+                </div>
+                <div className="mt-1 font-mono text-xl font-semibold text-ink tabular-nums">
+                  {isAdminSession
+                    ? adminOverview?.balance?.daily_remaining_usd !== null &&
+                      adminOverview?.balance?.daily_remaining_usd !== undefined
+                      ? `$${adminOverview.balance.daily_remaining_usd.toFixed(2)}`
+                      : "—"
+                    : proOverview
+                      ? `$${proOverview.account.daily_remaining_usd.toFixed(2)}`
+                      : `$${MAX_PREPAID_BALANCE_USD}.00`}
+                </div>
               </div>
             </div>
-            <div className="pl-4">
-              <div className="text-[11px] font-medium text-muted">
-                {isAdminSession ? "Daily Cap Left" : "24h Cap Left ($500)"}
-              </div>
-              <div className="mt-1 font-mono text-xl font-semibold text-ink tabular-nums">
-                {isAdminSession
-                  ? adminOverview?.balance?.daily_remaining_usd !== null &&
-                    adminOverview?.balance?.daily_remaining_usd !== undefined
-                    ? `$${adminOverview.balance.daily_remaining_usd.toFixed(2)}`
-                    : "—"
-                  : proOverview
-                    ? `$${proOverview.account.daily_remaining_usd.toFixed(2)}`
-                    : "—"}
-              </div>
-            </div>
+            {!isAdminSession && (
+              <p className="mt-2 text-[11px] text-muted">
+                Pre-launch early access max: ${MAX_PREPAID_BALANCE_USD}/day per account.
+              </p>
+            )}
           </div>
 
           {drawerNotice && (
@@ -305,7 +324,7 @@ export function ExecutionWalletDrawer({
                   <div className="font-semibold">Execution tables not migrated yet</div>
                   <p className="mt-1 leading-relaxed opacity-90">
                     Apply migration <code className="font-mono">011_pro_execution_wallet.sql</code>{" "}
-                    in Supabase to enable pay-per-order invoices and capped prepaid balances.
+                    in Supabase to enable pay-per-order invoices and prepaid balances.
                   </p>
                 </div>
               ) : !proExecutionToken ? (
@@ -324,8 +343,8 @@ export function ExecutionWalletDrawer({
                   </div>
                   <p className="mt-1 text-xs leading-relaxed text-muted">
                     {proAuthStatus?.has_account
-                      ? "Enter your passphrase to pay order invoices, pre-fund up to $500, or dispatch TideHash orders."
-                      : "Set a short passphrase (6+ characters) bound to your Pro XBT address. Choose pay-per-order or a $500-capped prepaid balance."}
+                      ? "Enter your passphrase to pay order invoices, fund your prepaid balance, or dispatch TideHash orders."
+                      : "Set a short passphrase (6+ characters) bound to your Pro XBT address to pay order invoices or use a prepaid balance."}
                   </p>
                   <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-end">
                     <div className="flex min-w-0 flex-1 flex-col gap-1.5">
@@ -371,7 +390,7 @@ export function ExecutionWalletDrawer({
                     </div>
                   )}
 
-                  {/* Dual Mode Switcher: Pay Order Invoice vs. Prepaid Balance ($500 max) */}
+                  {/* Dual Mode Switcher: Pay Order Invoice vs. Prepaid Balance */}
                   <div
                     role="tablist"
                     aria-label="Funding mode"
@@ -403,7 +422,7 @@ export function ExecutionWalletDrawer({
                           : "text-muted hover:text-ink"
                       }`}
                     >
-                      Prepaid (${MAX_PREPAID_BALANCE_USD} max)
+                      Prepaid Balance
                     </button>
                   </div>
 
@@ -653,87 +672,25 @@ export function ExecutionWalletDrawer({
                 </div>
               )}
 
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const amt = Number(adminAmount);
-                  if (
-                    !Number.isFinite(amt) ||
-                    amt < TIDEHASH_TOPUP_MIN_USD ||
-                    amt > TIDEHASH_TOPUP_MAX_USD
-                  ) {
-                    setAdminAmountError(
-                      `Enter a top-up amount between $${TIDEHASH_TOPUP_MIN_USD} and $${TIDEHASH_TOPUP_MAX_USD.toLocaleString("en-US")}.`
-                    );
-                    return;
-                  }
-                  setAdminAmountError(null);
-                  void onRequestAdminTopup(amt, adminPayMethod);
-                }}
-                className="space-y-4 rounded-xl border border-hairline bg-surface-elevated p-4"
-              >
+              <div className="space-y-3 rounded-xl border border-hairline bg-surface-elevated p-4">
                 <div className="text-xs font-semibold text-ink">
-                  Fund Master TideHash Partner Balance
+                  Manage Master Balance &amp; Top-Ups
                 </div>
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <div className="flex flex-col gap-1.5">
-                    <label
-                      htmlFor="drawer-admin-topup-amount"
-                      className="block text-xs font-medium text-muted"
-                    >
-                      Top-Up Amount (USD · $5–$100k)
-                    </label>
-                    <input
-                      id="drawer-admin-topup-amount"
-                      type="number"
-                      min={TIDEHASH_TOPUP_MIN_USD}
-                      max={TIDEHASH_TOPUP_MAX_USD}
-                      step="0.01"
-                      value={adminAmount}
-                      onChange={(e) => {
-                        setAdminAmount(e.target.value);
-                        setAdminAmountError(null);
-                      }}
-                      className="h-9 w-full rounded-lg border border-hairline bg-canvas px-3 font-mono text-xs text-ink tabular-nums focus:border-baton focus:bg-surface-elevated focus:outline-none"
-                    />
-                  </div>
-                  <div className="flex flex-col gap-1.5">
-                    <label
-                      htmlFor="drawer-admin-topup-currency"
-                      className="block text-xs font-medium text-muted"
-                    >
-                      Pay Method (On-Chain)
-                    </label>
-                    <select
-                      id="drawer-admin-topup-currency"
-                      value={adminPayMethod}
-                      onChange={(e) =>
-                        setAdminPayMethod(e.target.value === "XBT" ? "XBT" : "BTC")
-                      }
-                      className="h-9 w-full rounded-lg border border-hairline bg-canvas px-3 font-mono text-xs text-ink focus:border-baton focus:bg-surface-elevated focus:outline-none"
-                    >
-                      <option value="BTC">BTC (On-Chain)</option>
-                      <option value="XBT">XBT (On-Chain)</option>
-                    </select>
-                  </div>
-                </div>
-                {adminAmountError && (
-                  <p role="alert" className="text-xs font-medium text-status-critical">
-                    {adminAmountError}
-                  </p>
-                )}
-                <p className="text-[11px] leading-relaxed text-muted">
-                  TideHash Partner API top-ups support on-chain BTC and XBT only (USDC is web-only
-                  on TideHash). Bounds: $5–$100,000; the $500/day cap applies to order spend only.
+                <p className="text-xs leading-relaxed text-muted">
+                  Top up your TideHash working float (BTC or XBT on-chain), review customer
+                  approvals, and inspect ledger entries from the Execution Desk below.
                 </p>
-                <button
-                  type="submit"
-                  disabled={adminTopupBusy || !adminOverview?.configured}
-                  className="inline-flex h-9 w-full items-center justify-center rounded-lg bg-baton px-4 text-xs font-semibold text-white transition-colors hover:bg-baton-hover disabled:opacity-50"
-                >
-                  {adminTopupBusy ? "Requesting Invoice..." : "Generate TideHash Top-Up Invoice"}
-                </button>
-              </form>
+                {onJumpToDeskLedger && (
+                  <button
+                    id="drawer-open-desk-ledger-btn"
+                    type="button"
+                    onClick={onJumpToDeskLedger}
+                    className="inline-flex h-9 w-full items-center justify-center rounded-full bg-baton px-4 text-xs font-semibold text-white transition-colors hover:bg-baton-hover"
+                  >
+                    Open Execution Desk →
+                  </button>
+                )}
+              </div>
 
               {adminTopupInvoice && (
                 <TideHashTopupInvoiceCard
