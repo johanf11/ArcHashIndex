@@ -57,11 +57,10 @@ import type {
   TideHashTopupInvoice,
   WalletDepositAsset,
 } from "@/lib/types";
-import { ExecutionWalletDrawer, type WalletDrawerTab } from "./ExecutionWalletDrawer";
 import { ImportDataModal } from "./ImportDataModal";
 import { OneClickTideHashBar, type OneClickOrderParams } from "./OneClickTideHashBar";
 import { ProRigScanner } from "./ProRigScanner";
-import { TideHashPartnerDesk } from "./TideHashPartnerDesk";
+import { TideHashPartnerDesk, type DeskTab } from "./TideHashPartnerDesk";
 
 interface ProCalculatorWorkspaceProps {
   initialDelayed: LatestIndexPayload;
@@ -221,8 +220,8 @@ export function ProCalculatorWorkspace({
 
   // Dual-mode execution wallet, one-click TideHash bar, and streamlined desk state
   // Pro execution bearer token is kept strictly in React memory (never persisted to storage)
-  const [walletDrawerOpen, setWalletDrawerOpen] = useState(false);
-  const [walletDrawerTab, setWalletDrawerTab] = useState<WalletDrawerTab>("invoice");
+  const [deskRequestedTab, setDeskRequestedTab] = useState<DeskTab>("orders");
+  const [deskRequestedTabNonce, setDeskRequestedTabNonce] = useState(0);
   const [walletPreferredAsset, setWalletPreferredAsset] = useState<WalletDepositAsset>("USDC");
   const [prefundSuggestedUsd, setPrefundSuggestedUsd] = useState<number | null>(null);
   const [selectedInvoice, setSelectedInvoice] = useState<ProOrderInvoiceRecord | null>(null);
@@ -439,8 +438,7 @@ export function ProCalculatorWorkspace({
   }
 
   const clearExecutionState = useCallback(() => {
-    setWalletDrawerOpen(false);
-    setWalletDrawerTab("invoice");
+    setDeskRequestedTab("orders");
     setPrefundSuggestedUsd(null);
     setSelectedInvoice(null);
     setProAuthStatus(null);
@@ -925,8 +923,7 @@ export function ProCalculatorWorkspace({
       }
 
       if (!proExecutionToken) {
-        setWalletDrawerTab("prepaid");
-        setWalletDrawerOpen(true);
+        focusExecutionDesk("orders");
         return false;
       }
 
@@ -972,11 +969,10 @@ export function ProCalculatorWorkspace({
         const asset = params.preferredAsset ?? "USDC";
         setWalletPreferredAsset(asset);
         setSelectedInvoice(inv);
-        setWalletDrawerTab("invoice");
-        setWalletDrawerOpen(true);
+        focusExecutionDesk("orders", undefined, asset);
         setOneClickResult({
           tone: "success",
-          message: `Order invoice locked ($${inv.total_usd.toFixed(2)}). Complete ${asset} payment in the Wallet drawer to dispatch.`,
+          message: `Order invoice locked ($${inv.total_usd.toFixed(2)}). Complete ${asset} payment in the Execution Desk below to dispatch.`,
         });
         await refreshProOverview();
         return true;
@@ -1072,19 +1068,25 @@ export function ProCalculatorWorkspace({
     }
   }
 
-  function handleOpenWallet(
-    tab: WalletDrawerTab,
+  function focusExecutionDesk(
+    tab: DeskTab,
     suggestedUsd?: number | null,
     preferredAsset?: WalletDepositAsset
   ) {
-    setWalletDrawerTab(tab);
     if (suggestedUsd !== undefined) {
       setPrefundSuggestedUsd(suggestedUsd);
     }
     if (preferredAsset) {
       setWalletPreferredAsset(preferredAsset);
     }
-    setWalletDrawerOpen(true);
+    setDeskExpanded(true);
+    setDeskRequestedTab(tab);
+    setDeskRequestedTabNonce((n) => n + 1);
+    window.setTimeout(() => {
+      document
+        .getElementById("partner-execution-desk")
+        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 80);
   }
 
   function handleCustomizeFromOneClick(
@@ -1300,26 +1302,14 @@ export function ProCalculatorWorkspace({
         showProButton={false}
         isProActive={isProUnlocked}
         onLockSession={isProUnlocked ? handleLockSession : undefined}
-        onOpenWallet={
-          isProUnlocked
-            ? () => handleOpenWallet(proUnpaidCount > 0 ? "invoice" : "prepaid")
-            : undefined
-        }
+        onOpenWallet={isProUnlocked ? () => focusExecutionDesk("ledger") : undefined}
         walletBalanceUsd={
           isProUnlocked
             ? isAdminSession
-              ? (adminOverview?.balance?.balance_usd ?? null)
-              : (proOverview?.account?.balance_usd ?? null)
+              ? (adminOverview?.balance?.balance_usd ?? 0)
+              : (proOverview?.account?.balance_usd ?? 0)
             : null
         }
-        walletLabel={
-          isProUnlocked && !isAdminSession
-            ? proOverview
-              ? `$${proOverview.account.balance_usd.toFixed(2)}`
-              : "Wallet"
-            : undefined
-        }
-        walletBadgeCount={isProUnlocked && !isAdminSession ? proUnpaidCount : 0}
       />
       <SpotPriceUtilityBar summary={activeSpotSummary} locale={locale} />
 
@@ -2409,7 +2399,11 @@ export function ProCalculatorWorkspace({
                       lastResult={oneClickResult}
                       onExecuteOrder={handleOneClickExecute}
                       onOpenWallet={(tab, suggestedUsd, preferredAsset) =>
-                        handleOpenWallet(tab, suggestedUsd, preferredAsset)
+                        focusExecutionDesk(
+                          tab === "prepaid" ? "ledger" : "orders",
+                          suggestedUsd,
+                          preferredAsset
+                        )
                       }
                       onCustomizeOrder={handleCustomizeFromOneClick}
                       onPreviewCancelOrder={handleInlinePreviewCancel}
@@ -2454,7 +2448,7 @@ export function ProCalculatorWorkspace({
             {((isAdminSession && adminCodeSession) || verifiedAddress) && (
               <TideHashPartnerDesk
                 mode={isAdminSession ? "operator" : "pro"}
-                adminCodeSession={adminCodeSession}
+                adminCodeSession={isAdminSession ? adminCodeSession : null}
                 verifiedAddress={verifiedAddress}
                 btcUsd={activeBtcUsd}
                 xbtUsd={activeXbtUsd}
@@ -2462,29 +2456,34 @@ export function ProCalculatorWorkspace({
                 requiredHashrateThs={outputs.requiredHashrateThs}
                 expanded={deskExpanded}
                 onExpandedChange={setDeskExpanded}
+                requestedTab={deskRequestedTab}
+                requestedTabNonce={deskRequestedTabNonce}
                 newOrderOpen={deskNewOrderOpen}
                 onNewOrderOpenChange={setDeskNewOrderOpen}
                 prefillBidUsd={deskPrefill.bidUsd}
                 prefillSpeedThs={deskPrefill.speedThs}
                 prefillAsset={deskPrefill.asset}
                 prefillNonce={deskPrefill.nonce}
-                proAuthStatus={proAuthStatus}
-                proExecutionToken={proExecutionToken}
-                proOverview={proOverview}
-                proLoading={proLoading}
-                onRefreshProOverview={() => refreshProOverview()}
-                onSubmitProDeposit={handleSubmitPrepaidDeposit}
-                onOpenWallet={(tab, suggestedUsd, preferredAsset) =>
-                  handleOpenWallet(tab, suggestedUsd, preferredAsset)
-                }
-                onSelectInvoiceForCheckout={(inv, preferredAsset) => {
+                prefundSuggestedUsd={prefundSuggestedUsd}
+                preferredAsset={walletPreferredAsset}
+                selectedInvoice={selectedInvoice}
+                onSelectInvoice={(inv, preferredAsset) => {
                   if (preferredAsset) {
                     setWalletPreferredAsset(preferredAsset);
                   }
                   setSelectedInvoice(inv);
-                  setWalletDrawerTab("invoice");
-                  setWalletDrawerOpen(true);
                 }}
+                externalNotice={drawerNotice}
+                proAuthStatus={proAuthStatus}
+                proExecutionToken={proExecutionToken}
+                proOverview={proOverview}
+                proLoading={proLoading}
+                proAuthBusy={proAuthBusy}
+                proAuthError={proAuthError}
+                onUnlockOrSetupPro={handleUnlockOrSetupPro}
+                onRefreshProOverview={() => refreshProOverview()}
+                onSubmitInvoicePayment={handleSubmitInvoicePayment}
+                onSubmitProDeposit={handleSubmitPrepaidDeposit}
                 onCancelUnpaidInvoice={handleCancelUnpaidInvoice}
                 adminOverview={adminOverview}
                 adminLoading={adminLoading}
@@ -2499,42 +2498,6 @@ export function ProCalculatorWorkspace({
           </>
         )}
       </div>
-
-      {isProUnlocked && (
-        <ExecutionWalletDrawer
-          open={walletDrawerOpen}
-          initialTab={walletDrawerTab}
-          onClose={() => setWalletDrawerOpen(false)}
-          isAdminSession={isAdminSession}
-          verifiedAddress={verifiedAddress}
-          btcUsd={activeBtcUsd}
-          xbtUsd={activeXbtUsd}
-          prefundSuggestedUsd={prefundSuggestedUsd}
-          preferredAsset={walletPreferredAsset}
-          selectedInvoice={selectedInvoice}
-          onSelectInvoice={setSelectedInvoice}
-          proAuthStatus={proAuthStatus}
-          proExecutionToken={proExecutionToken}
-          proOverview={proOverview}
-          proLoading={proLoading}
-          proAuthBusy={proAuthBusy}
-          proAuthError={proAuthError}
-          onUnlockOrSetupPro={handleUnlockOrSetupPro}
-          onRefreshProOverview={() => refreshProOverview()}
-          onSubmitInvoicePayment={handleSubmitInvoicePayment}
-          onCancelUnpaidInvoice={handleCancelUnpaidInvoice}
-          onSubmitPrepaidDeposit={handleSubmitPrepaidDeposit}
-          onSavePoolDefaults={handleSavePoolDefaults}
-          adminOverview={adminOverview}
-          adminTopupInvoice={adminTopupInvoice}
-          adminTopupBusy={adminTopupBusy}
-          onRequestAdminTopup={handleRequestAdminTopup}
-          onCheckAdminTopupSettlement={handleCheckAdminTopupSettlement}
-          onRefreshAdminOverview={refreshAdminOverview}
-          onDismissAdminInvoice={() => setAdminTopupInvoice(null)}
-          drawerNotice={drawerNotice}
-        />
-      )}
 
       {isProUnlocked && (
         <ImportDataModal

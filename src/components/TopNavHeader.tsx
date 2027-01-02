@@ -133,25 +133,21 @@ export function TopNavHeader({
               id="header-wallet-btn"
               type="button"
               onClick={onOpenWallet}
-              aria-label="Open TideHash Order Checkout Drawer"
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-hairline bg-surface-elevated px-2.5 py-1.5 text-xs font-medium whitespace-nowrap text-ink transition-colors hover:border-baton hover:text-baton focus:outline-none focus-visible:ring-2 focus-visible:ring-baton/30"
+              aria-label="Prepaid balance — jump to Execution Desk funding"
+              title="Jump to Execution Desk funding & ledger"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-hairline bg-surface-elevated px-2.5 py-1.5 text-xs font-medium whitespace-nowrap text-muted transition-colors hover:border-baton hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-baton/30"
             >
               <Wallet className="h-3.5 w-3.5 shrink-0 text-baton" aria-hidden="true" />
-              <span className="font-mono text-[11px] font-semibold tabular-nums">
+              <span className="font-mono text-[11px] font-medium text-ink tabular-nums">
                 {walletLabel
-                  ? walletLabel
+                  ? `(${walletLabel})`
                   : walletBalanceUsd !== null && Number.isFinite(walletBalanceUsd)
-                    ? `$${walletBalanceUsd.toLocaleString("en-US", {
+                    ? `($${walletBalanceUsd.toLocaleString("en-US", {
                         minimumFractionDigits: 2,
                         maximumFractionDigits: 2,
-                      })}`
-                    : "Checkout"}
+                      })})`
+                    : "($0.00)"}
               </span>
-              {walletBadgeCount > 0 && (
-                <span className="font-mono text-[10px] font-semibold text-baton tabular-nums">
-                  ({walletBadgeCount})
-                </span>
-              )}
             </button>
           )}
 

@@ -265,7 +265,7 @@ function normalizeInvoiceRow(row: Record<string, unknown>): ProOrderInvoiceRecor
     price_usd_th_day: toNumber(row.price_usd_th_day, 0),
     speed_ths: toNumber(row.speed_ths, 0),
     duration_hours: Math.max(1, Math.round(toNumber(row.duration_hours, 24))),
-    pool_url: String(row.pool_url ?? ARC_POOL_CONFIG.STRATUM_URL),
+    pool_url: String(row.pool_url ?? ARC_POOL_CONFIG.DATUM_STRATUM_URL),
     worker: String(row.worker ?? ""),
     total_usd: toNumber(row.total_usd, 0),
     asset,
@@ -396,7 +396,7 @@ export async function setupOrUnlockProExecutionAccount(params: {
     xbt_address: xbtAddress,
     passphrase_hash: passphraseHash,
     balance_usd: 0,
-    default_pool_url: ARC_POOL_CONFIG.STRATUM_URL,
+    default_pool_url: ARC_POOL_CONFIG.DATUM_STRATUM_URL,
     default_worker: `${xbtAddress.slice(0, 12)}.rig1`,
   });
 
@@ -425,7 +425,7 @@ export async function updateProExecutionDefaults(params: {
   defaultWorker: string;
 }): Promise<{ default_pool_url: string; default_worker: string }> {
   const supabase = getAdminClientOrThrow();
-  const poolUrl = params.defaultPoolUrl.trim() || ARC_POOL_CONFIG.STRATUM_URL;
+  const poolUrl = params.defaultPoolUrl.trim() || ARC_POOL_CONFIG.DATUM_STRATUM_URL;
   const worker = params.defaultWorker.trim().slice(0, 160);
 
   if (poolUrl.length > 240) {
@@ -643,7 +643,7 @@ export async function getProExecutionOverview(
     pending_verification_count: pendingVerificationCount,
     dispatched_count: dispatchedInvoices.length,
     refund_owed_usd: refundOwedUsd,
-    default_pool_url: String(acctRes.data.default_pool_url ?? ARC_POOL_CONFIG.STRATUM_URL),
+    default_pool_url: String(acctRes.data.default_pool_url ?? ARC_POOL_CONFIG.DATUM_STRATUM_URL),
     default_worker: String(acctRes.data.default_worker ?? ""),
     updated_at: String(acctRes.data.updated_at ?? new Date().toISOString()),
   };
@@ -861,7 +861,7 @@ export async function placeOrInvoiceProOrder(params: {
   }
 
   const poolUrl =
-    params.poolUrl?.trim() || String(acct.default_pool_url ?? ARC_POOL_CONFIG.STRATUM_URL);
+    params.poolUrl?.trim() || String(acct.default_pool_url ?? ARC_POOL_CONFIG.DATUM_STRATUM_URL);
   const worker = (params.worker?.trim() ?? String(acct.default_worker ?? "")).slice(0, 160);
   const dispatchIdempotencyKey =
     params.idempotencyKey?.trim().slice(0, 120) || `inv_${crypto.randomUUID()}`;

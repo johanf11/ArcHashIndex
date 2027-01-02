@@ -659,6 +659,9 @@ describe("Pro Wallet-Gated API routes (/api/v1/pro/*)", () => {
           "SUPABASE_SERVICE_ROLE_KEY"
         );
         expect(content, `PRO_ADMIN_SECRET leaked in ${file}`).not.toContain("PRO_ADMIN_SECRET");
+        expect(content, `PRO_TEST_CUSTOMER_CODE leaked in ${file}`).not.toContain(
+          "PRO_TEST_CUSTOMER_CODE"
+        );
         expect(content, `supabase-admin imported in ${file}`).not.toContain("supabase-admin");
         expect(content, `pro-queries imported in ${file}`).not.toContain("pro-queries");
       }
@@ -668,6 +671,40 @@ describe("Pro Wallet-Gated API routes (/api/v1/pro/*)", () => {
         );
         expect(content, `tidehash-partner imported in ${file}`).not.toContain("tidehash-partner");
       }
+    }
+  });
+
+  it("unlocks a standard tier=pro customer session with PRO_TEST_CUSTOMER_CODE (never admin)", async () => {
+    const prevCode = process.env.PRO_TEST_CUSTOMER_CODE;
+    const prevAddr = process.env.PRO_TEST_CUSTOMER_ADDRESS;
+    process.env.PRO_TEST_CUSTOMER_CODE = "test-customer-secret-2027";
+    delete process.env.PRO_TEST_CUSTOMER_ADDRESS;
+    try {
+      const res = await postProVerify(
+        new NextRequest("http://localhost/api/v1/pro/verify", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ xbt_address: "test-customer-secret-2027" }),
+        })
+      );
+      expect(res.status).toBe(200);
+      const json = await res.json();
+      expect(json.authorized).toBe(true);
+      expect(json.subscription.tier).toBe("pro");
+      expect(json.subscription.xbt_address).toMatch(/^bc1qtest[0-9a-f]{34}$/);
+
+      // Subsequent Pro index fetch with the derived address works cleanly as a regular Pro customer
+      const idxRes = await getProIndex(
+        new NextRequest(
+          `http://localhost/api/v1/pro/index?xbt_address=${encodeURIComponent(json.subscription.xbt_address)}`
+        )
+      );
+      expect(idxRes.status).toBe(200);
+    } finally {
+      if (prevCode === undefined) delete process.env.PRO_TEST_CUSTOMER_CODE;
+      else process.env.PRO_TEST_CUSTOMER_CODE = prevCode;
+      if (prevAddr === undefined) delete process.env.PRO_TEST_CUSTOMER_ADDRESS;
+      else process.env.PRO_TEST_CUSTOMER_ADDRESS = prevAddr;
     }
   });
 });

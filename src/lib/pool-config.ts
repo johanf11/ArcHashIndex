@@ -3,6 +3,7 @@ export interface ArcPoolConfig {
   POOL_FEE_LABEL: string;
   STRATUM_URL: string;
   DATUM_URL: string;
+  DATUM_STRATUM_URL: string;
   WORKER_FORMAT: string;
   POOL_PASSWORD: string;
   SETUP_GUIDE_URL: string;
@@ -23,14 +24,21 @@ export const ARC_POOL_INTERNAL_LISTENERS = {
   KNOTS_FILTERED_RESERVED_PORT: 23337,
 } as const;
 
+function toStratumScheme(hostPort: string): string {
+  const trimmed = hostPort.trim();
+  return /^stratum\+tcp:\/\//i.test(trimmed) ? trimmed : `stratum+tcp://${trimmed}`;
+}
+
 export function getArcPoolConfig(
   env: Record<string, string | undefined> = process.env
 ): ArcPoolConfig {
+  const datumUrl = env.NEXT_PUBLIC_ARC_POOL_DATUM?.trim() || DEFAULT_ARC_POOL_DATUM;
   return {
     POOL_NAME: "Arc Pool",
     POOL_FEE_LABEL: "1% DATUM",
     STRATUM_URL: env.NEXT_PUBLIC_ARC_POOL_STRATUM?.trim() || DEFAULT_ARC_POOL_STRATUM,
-    DATUM_URL: env.NEXT_PUBLIC_ARC_POOL_DATUM?.trim() || DEFAULT_ARC_POOL_DATUM,
+    DATUM_URL: datumUrl,
+    DATUM_STRATUM_URL: toStratumScheme(datumUrl),
     WORKER_FORMAT: "YourXBTAddress.rig1",
     POOL_PASSWORD: "x",
     SETUP_GUIDE_URL: env.NEXT_PUBLIC_ARC_POOL_GUIDE_URL?.trim() || DEFAULT_ARC_POOL_GUIDE_URL,
